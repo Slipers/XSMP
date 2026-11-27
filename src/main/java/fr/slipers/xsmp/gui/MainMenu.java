@@ -1,0 +1,178 @@
+package fr.slipers.xsmp.gui;
+
+import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.access.AccessManager;
+import fr.slipers.xsmp.data.Whitelist;
+import fr.slipers.xsmp.schedule.AccessMode;
+import fr.slipers.xsmp.schedule.OpenWindow;
+import fr.slipers.xsmp.update.Updater;
+import fr.slipers.xsmp.util.Durations;
+import fr.slipers.xsmp.util.Items;
+import fr.slipers.xsmp.util.Text;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Panneau principal /xsmp.
+ */
+public final class MainMenu extends Menu {
+
+    public MainMenu(XSMPPlugin plugin, Player viewer) {
+        super(plugin, viewer);
+    }
+
+    @Override
+    protected int rows() {
+        return 5;
+    }
+
+    @Override
+    protected String title() {
+        return "<gradient:#ff9a3c:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>• Administration";
+    }
+
+    @Override
+    protected void build() {
+        AccessManager access = plugin.access();
+        boolean open = access.isOpen();
+
+        // ── État ──
+        List<String> statusLore = new ArrayList<>();
+        statusLore.add("");
+        statusLore.addAll(access.statusLines());
+        statusLore.add("");
+        statusLore.add("<dark_gray>Heure du serveur : " + Durations.formatAbsolute(access.now()));
+        set(4, Items.glow(Items.item(open ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                open ? "<green><bold>● SERVEUR OUVERT" : "<red><bold>● SERVEUR FERMÉ", statusLore)));
+
+        // ── Horaires ──
+        List<String> scheduleLore = new ArrayList<>();
+        scheduleLore.add("<gray>Créneaux où le serveur est ouvert à tous :");
+        List<OpenWindow> windows = plugin.data().schedule().windows();
+        if (windows.isEmpty()) {
+            scheduleLore.add("<red>  Aucun créneau (fermé en permanence en mode planning)");
+        }
+        for (OpenWindow w : windows.subList(0, Math.min(6, windows.size()))) {
+            scheduleLore.add("<dark_gray>  • <green>" + w.start().display() + "</green> <gray>→</gray> <red>" + w.end().display());
+        }
+        if (windows.size() > 6) {
+            scheduleLore.add("<dark_gray>  ... et " + (windows.size() - 6) + " autre(s)");
+        }
+        scheduleLore.add("");
+        scheduleLore.add("<yellow>▸ Clic pour modifier les horaires");
+        set(20, Items.item(Material.CLOCK, "<gold><bold>Horaires d'ouverture", scheduleLore),
+                click -> navigate(new ScheduleMenu(plugin, viewer)));
+
+        // ── Mode ──
+        AccessMode mode = access.mode();
+        List<String> modeLore = new ArrayList<>();
+        modeLore.add("<gray>Comment le serveur décide s'il est ouvert :");
+        modeLore.add("");
+        for (AccessMode m : AccessMode.values()) {
+            boolean current = m == mode;
+            modeLore.add((current ? "<white>▶ " : "<dark_gray>  ") + "<" + m.color() + ">" + m.label() + (current ? "</" + m.color() + "> <white>◀" : ""));
+        }
+        modeLore.add("");
+        modeLore.add("<dark_gray>Planning : ouvert pendant les créneaux.");
+        modeLore.add("<dark_gray>Toujours ouvert / Fermé : planning ignoré.");
+        modeLore.add("");
+        modeLore.add("<yellow>▸ Clic gauche : mode suivant");
+        modeLore.add("<yellow>▸ Clic droit : mode précédent");
+        Material modeIcon = switch (mode) {
+            case AUTO -> Material.REPEATER;
+            case OPEN -> Material.LIME_DYE;
+            case CLOSED -> Material.RED_DYE;
+        };
+        set(22, Items.item(modeIcon, "<aqua><bold>Mode d'accès : <" + mode.color() + ">" + mode.label(), modeLore), click -> {
+            AccessMode next = click.isRightClick() ? mode.previous() : mode.next();
+            access.setMode(next);
+            Text.send(viewer, "<prefix><gray>Mode d'accès : <" + next.color() + ">" + next.label() + "</" + next.color() + ">.");
+            if (access.isUnplannedClosing()) {
+                Text.send(viewer, "<prefix><yellow>Les joueurs hors whitelist seront déconnectés dans "
+                        + plugin.getConfig().getLong("access.unplanned-close-delay", 15) + " secondes.");
+            }
+            refresh();
+        });
+
+        // ── Whitelist ──
+        List<Whitelist.Entry> entries = plugin.data().whitelist().entries();
+        List<String> wlLore = new ArrayList<>();
+        wlLore.add("<gray>Joueurs autorisés quand le serveur est fermé.");
+        wlLore.add("<gray>Total : <white>" + entries.size() + " joueur(s)");
+        for (Whitelist.Entry e : entries.subList(0, Math.min(8, entries.size()))) {
+            wlLore.add("<dark_gray>  • <white>" + Text.escape(e.name()));
+        }
+        if (entries.size() > 8) {
+            wlLore.add("<dark_gray>  ... et " + (entries.size() - 8) + " autre(s)");
+        }
+        if (plugin.getConfig().getBoolean("access.ops-bypass", true)) {
+            wlLore.add("<dark_gray>Les ops ont toujours accès.");
+        }
+        wlLore.add("");
+        wlLore.add("<yellow>▸ Clic pour gérer la whitelist");
+        set(24, Items.item(Material.NAME_TAG, "<green><bold>Whitelist", wlLore),
+                click -> navigate(new WhitelistMenu(plugin, viewer, 0)));
+
+        // ── Rappels ──
+        List<String> remLore = new ArrayList<>();
+        remLore.add("<gray>Messages envoyés avant la fermeture :");
+        List<Integer> reminders = plugin.data().reminders();
+        if (reminders.isEmpty()) {
+            remLore.add("<red>  Aucun rappel");
+        }
+        for (int r : reminders) {
+            remLore.add("<dark_gray>  • <white>" + Durations.formatLong(r) + " avant");
+        }
+        int countdown = plugin.data().countdown();
+        remLore.add("<gray>Compte à rebours final : <white>" + (countdown > 0 ? countdown + " s" : "désactivé"));
+        remLore.add("");
+        remLore.add("<yellow>▸ Clic pour modifier les rappels");
+        set(29, Items.item(Material.BELL, "<yellow><bold>Rappels de fermeture", remLore),
+                click -> navigate(new RemindersMenu(plugin, viewer)));
+
+        // ── Redémarrage ──
+        List<String> restartLore = new ArrayList<>();
+        if (plugin.restart().isScheduled()) {
+            restartLore.add("<gold>Redémarrage prévu dans " + Durations.formatLong(plugin.restart().remainingSeconds()));
+            restartLore.add("");
+            restartLore.add("<red>▸ Clic : annuler le redémarrage");
+        } else {
+            restartLore.add("<gray>Redémarre proprement le serveur avec un");
+            restartLore.add("<gray>compte à rebours (et installe les mises à jour).");
+            restartLore.add("");
+            restartLore.add("<yellow>▸ Clic gauche : dans 1 minute");
+            restartLore.add("<yellow>▸ Clic droit : dans 5 minutes");
+            restartLore.add("<yellow>▸ Shift + clic : dans 10 secondes");
+            restartLore.add("<dark_gray>Ou : /xsmp restart \\<temps>");
+        }
+        set(31, Items.item(Material.RESPAWN_ANCHOR, "<gold><bold>Redémarrer le serveur", restartLore), click -> {
+            if (plugin.restart().isScheduled()) {
+                plugin.restart().cancel();
+            } else {
+                long seconds = click.isShiftClick() ? 10 : click.isRightClick() ? 300 : 60;
+                plugin.restart().schedule(seconds, viewer);
+            }
+            closeLater();
+        });
+
+        // ── Mise à jour ──
+        Updater updater = plugin.updater();
+        List<String> updateLore = new ArrayList<>();
+        updateLore.add("<gray>Version installée : <white>v" + updater.currentVersion());
+        if (updater.pendingVersion() != null) {
+            updateLore.add("<green>v" + updater.pendingVersion() + " téléchargée, installée au prochain redémarrage");
+        }
+        updateLore.add("");
+        updateLore.add("<yellow>▸ Clic : chercher et télécharger une mise à jour");
+        set(33, Items.item(Material.EXPERIENCE_BOTTLE, "<light_purple><bold>Mises à jour", updateLore), click -> {
+            closeLater();
+            Bukkit.getScheduler().runTask(plugin, () -> viewer.performCommand("xsmp reload"));
+        });
+
+        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+    }
+}

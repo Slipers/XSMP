@@ -1,0 +1,135 @@
+# ╔══════════════════════════════════════════════════════════════╗
+# ║                     XSMP - Configuration                     ║
+# ╚══════════════════════════════════════════════════════════════╝
+#
+# Les HORAIRES, la WHITELIST et les RAPPELS se gèrent en jeu : tape /xsmp
+# (ils sont enregistrés dans data.yml, pas besoin d'y toucher).
+#
+# Les textes utilisent le format MiniMessage (couleurs, dégradés, gras...) :
+#   https://docs.papermc.io/adventure/minimessage/format
+# Balises disponibles partout : <prefix> et <server>
+# Après une modification : /xsmp reload
+
+# Nom du serveur affiché dans les messages de kick et le MOTD
+server-name: "<gradient:#ffb347:#ff5e62><bold>✦ X SMP ✦</bold></gradient>"
+
+# Fuseau horaire utilisé pour les horaires d'ouverture
+timezone: "Europe/Paris"
+
+access:
+  # Les opérateurs (op) peuvent toujours se connecter, même serveur fermé
+  ops-bypass: true
+  # Quand une fermeture n'était pas prévue (tu passes en mode "Fermé" depuis le GUI,
+  # ou tu modifies un créneau en cours), les joueurs ont ce délai (en secondes)
+  # avant d'être déconnectés. Le compte à rebours final s'affiche pendant ce délai.
+  unplanned-close-delay: 15
+  # Affiche l'état du serveur (ouvert/fermé) dans la liste des serveurs
+  motd:
+    enabled: true
+
+updater:
+  enabled: true
+  # Repo GitHub où sont publiées les releases (fichier XSMP.jar)
+  repository: "Slipers/XSMP"
+  # Le repo est PRIVÉ : il faut un token GitHub pour télécharger les mises à jour.
+  # Crée un token "Fine-grained" sur https://github.com/settings/personal-access-tokens/new
+  #   - Repository access : Only select repositories -> Slipers/XSMP
+  #   - Permissions : Contents -> Read-only (rien d'autre)
+  # puis colle-le ici entre les guillemets.
+  token: ""
+  # Vérifie la présence d'une nouvelle version à chaque démarrage du serveur
+  check-on-startup: true
+  # Télécharge automatiquement la nouvelle version trouvée au démarrage
+  # (elle est installée au redémarrage suivant)
+  download-on-startup: true
+
+restart:
+  # SHUTDOWN : arrête proprement le serveur, ton panel le relance automatiquement
+  #            (vérifie que l'option de redémarrage automatique du panel est activée)
+  # SCRIPT   : utilise le "restart-script" de spigot.yml (serveur lancé par un script en boucle)
+  method: SHUTDOWN
+  # Cherche et télécharge une mise à jour du plugin pendant le compte à rebours
+  check-update: true
+  # Barre de progression (boss bar) pendant le compte à rebours
+  bossbar: true
+
+afk:
+  enabled: true
+  # Minutes sans bouger avant d'être considéré AFK
+  timeout-minutes: 5
+  # Les joueurs AFK ne bloquent pas le passage de la nuit (dormir)
+  ignore-sleep: true
+  # Annonce dans le chat quand un joueur devient / n'est plus AFK
+  announce: true
+
+death-coords:
+  # Envoie au joueur ses coordonnées de mort (en privé)
+  enabled: true
+
+messages:
+  prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "
+
+  # ───── Fermeture du serveur ─────
+  # <time> = temps restant, <reopen> = date de réouverture
+  closing-reminder: "<prefix><yellow>⚠</yellow> <white>Le serveur ferme dans <gold><bold><time></bold></gold> !</white> <gray>Réouverture <reopen>.</gray>"
+  closing-reminder-whitelisted: "<prefix><gray>Tu es dans la whitelist : tu pourras rester connecté.</gray>"
+  closing-actionbar: "<yellow>⚠ Fermeture du serveur dans <gold><bold><time></bold></gold></yellow>"
+  # <seconds> = secondes restantes
+  closing-countdown-title: "<gradient:#ff5e62:#ff9966><bold><seconds></bold></gradient>"
+  closing-countdown-subtitle: "<gray>Fermeture du serveur...</gray>"
+  closing-countdown-actionbar: "<gray>Fermeture au public dans <gold><seconds></gold> s <dark_gray>(tu restes connecté)</dark_gray></gray>"
+  closing-cancelled: "<prefix><green>La fermeture du serveur est annulée, bon jeu !</green>"
+  closed-staying: "<prefix><gray>Le serveur est maintenant <red>fermé</red> au public. Tu restes connecté grâce à la whitelist.</gray>"
+  closed-join-info: "<prefix><gray>Le serveur est <red>fermé</red> au public, tu es là grâce à la whitelist.</gray><newline><reopen_line>"
+  opened-broadcast: "<prefix><green>Le serveur est maintenant <bold>ouvert</bold> à tous, bon jeu !</green>"
+
+  # <reopen_line> dans les kicks : une de ces deux lignes (<date> et <in> disponibles)
+  reopen-line: "<gray>Réouverture <gold><bold><date></bold></gold></gray><newline><dark_gray>(dans <in>)</dark_gray>"
+  reopen-line-unknown: "<gray>Réouverture <gold><bold>prochainement</bold></gold></gray>"
+
+  # Message de déconnexion à la fermeture
+  kick-closed: |-
+    <server>
+    <dark_gray><st>                                        </st></dark_gray>
+
+    <white>Le serveur est maintenant <red><bold>FERMÉ</bold></red></white>
+    <gray>Merci d'avoir joué avec nous, à très vite !</gray> <red>❤</red>
+
+    <reopen_line>
+    <dark_gray><st>                                        </st></dark_gray>
+
+  # Message quand quelqu'un essaie de se connecter serveur fermé
+  join-denied: |-
+    <server>
+    <dark_gray><st>                                        </st></dark_gray>
+
+    <white>Le serveur est <red><bold>FERMÉ</bold></red> pour le moment</white>
+    <gray>Seuls les joueurs de la whitelist peuvent se connecter.</gray>
+
+    <reopen_line>
+    <dark_gray><st>                                        </st></dark_gray>
+
+  # ───── MOTD (liste des serveurs) ─────
+  # <until> = "jusqu'à ..." (vide si toujours ouvert), <reopen> = date de réouverture
+  motd-open: "<server> <dark_gray>|</dark_gray> <gray>SMP entre potes</gray><newline><green>● Ouvert</green> <gray><until></gray>"
+  motd-closed: "<server> <dark_gray>|</dark_gray> <gray>SMP entre potes</gray><newline><red>● Fermé</red> <gray>· réouverture <reopen></gray>"
+
+  # ───── Redémarrage ─────
+  restart-announce: "<prefix><white>Le serveur va <gold><bold>redémarrer</bold></gold> dans <gold><bold><time></bold></gold>.</white>"
+  restart-bossbar: "<white>Redémarrage du serveur dans <gold><bold><time></bold></gold></white>"
+  restart-waiting-update: "<white>Installation de la mise à jour...</white>"
+  restart-title: "<gradient:#ffb347:#ff5e62><bold><seconds></bold></gradient>"
+  restart-subtitle: "<gray>Redémarrage du serveur...</gray>"
+  restart-cancelled: "<prefix><green>Le redémarrage du serveur est annulé.</green>"
+  kick-restart: |-
+    <server>
+    <dark_gray><st>                                        </st></dark_gray>
+
+    <white>Le serveur <gold><bold>REDÉMARRE</bold></gold></white>
+    <gray>Reviens dans une minute environ, on t'attend !</gray>
+
+    <dark_gray><st>                                        </st></dark_gray>
+
+  # ───── AFK ─────  (<player> = pseudo)
+  afk-on: "<gray>✦ <player> est maintenant AFK</gray>"
+  afk-off: "<gray>✦ <player> n'est plus AFK</gray>"
