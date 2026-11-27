@@ -67,6 +67,9 @@ permissions:
   xsmp.chat.emoji:
     description: Peut utiliser les emojis (:sob:...) dans le chat
     default: true
+  xsmp.chat.mention.everyone:
+    description: Peut mentionner tout le monde avec @tous
+    default: op
   xsmp.coords:
     default: true
   xsmp.playtime:

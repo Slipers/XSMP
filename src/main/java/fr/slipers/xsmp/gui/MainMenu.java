@@ -145,6 +145,10 @@ public final class MainMenu extends Menu {
         } else {
             restartLore.add("<gray>Redémarre proprement le serveur avec un");
             restartLore.add("<gray>compte à rebours (et installe les mises à jour).");
+            java.time.LocalTime daily = plugin.restart().dailyTime();
+            if (daily != null) {
+                restartLore.add("<gray>Automatique chaque nuit à <white>" + daily + "</white> <dark_gray>(Réglages)");
+            }
             restartLore.add("");
             restartLore.add("<yellow>▸ Clic gauche : dans 1 minute");
             restartLore.add("<yellow>▸ Clic droit : dans 5 minutes");
@@ -205,6 +209,23 @@ public final class MainMenu extends Menu {
         set(32, Items.item(Material.WITHER_SKELETON_SKULL, "<#b87dff><bold>Morts & Minorant", deathLore),
                 click -> navigate(new DeathsMenu(plugin, viewer, 0)));
 
-        set(40,Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+        // ── Discord ──
+        List<String> discordLore = new ArrayList<>();
+        discordLore.add("<gray>Notifications envoyées sur ton salon Discord");
+        discordLore.add("<gray>(connexions, morts, ouverture, redémarrages...).");
+        discordLore.add("");
+        discordLore.add(plugin.discord().isEnabled() ? "<green>● Activé"
+                : plugin.discord().isConfigured() ? "<red>● Désactivé" : "<red>● Aucun lien de webhook");
+        discordLore.add("");
+        discordLore.add("<yellow>▸ Clic pour régler");
+        set(38, Items.item(Material.GLOW_ITEM_FRAME, "<#5865F2><bold>Discord", discordLore),
+                click -> navigate(new DiscordMenu(plugin, viewer)));
+
+        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+
+        // ── Réglages ──
+        set(42, Items.item(Material.COMPARATOR, "<gray><bold>Réglages",
+                        "<gray>Redémarrage chaque nuit, sauvegardes,", "<gray>monde figé, mentions, tab list...", "", "<yellow>▸ Clic pour ouvrir"),
+                click -> navigate(new SettingsMenu(plugin, viewer)));
     }
 }

@@ -24,6 +24,32 @@ if (git status --porcelain) {
 & .\gradlew.bat build -PpluginVersion=$Version --no-daemon -q
 if ($LASTEXITCODE -ne 0) { Write-Error "Le build a échoué." }
 
+# Pack de ressources : publié sur le repo PUBLIC Slipers/XSMP-pack sous packs/<sha1>.zip
+# (les joueurs le téléchargent de là ; la release GitHub Actions vérifie qu'il y est bien).
+$packRepo = "Slipers/XSMP-pack"
+$zip = Join-Path (Get-Location) "build\pack\xsmp-pack.zip"
+$sha = (Get-FileHash $zip -Algorithm SHA1).Hash.ToLowerInvariant()
+$packPath = "packs/$sha.zip"
+# (Windows PowerShell transforme la sortie d'erreur d'un exe en exception avec "Stop" : on assouplit le temps du test)
+$ErrorActionPreference = "Continue"
+gh api "repos/$packRepo/contents/$packPath" --silent 2>$null
+$packExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if ($packExists) {
+    Write-Host "Pack $($sha.Substring(0, 10)) déjà publié sur $packRepo."
+} else {
+    $body = @{
+        message   = "Pack $($sha.Substring(0, 10)) (XSMP $Version)"
+        content   = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($zip))
+        committer = @{ name = "Slipers"; email = "76475106+Slipers@users.noreply.github.com" }
+    } | ConvertTo-Json
+    $bodyFile = Join-Path (Get-Location) "build\pack\upload.json"
+    [System.IO.File]::WriteAllText($bodyFile, $body)
+    gh api -X PUT "repos/$packRepo/contents/$packPath" --input $bodyFile --silent
+    if ($LASTEXITCODE -ne 0) { Write-Error "Impossible de publier le pack sur $packRepo." }
+    Write-Host "Pack $($sha.Substring(0, 10)) publié sur $packRepo."
+}
+
 $props = Get-Content gradle.properties
 $props = $props -replace '^pluginVersion=.*$', "pluginVersion=$Version"
 [System.IO.File]::WriteAllLines((Resolve-Path gradle.properties), $props)

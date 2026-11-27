@@ -28,6 +28,16 @@ jobs:
           chmod +x gradlew
           ./gradlew build -PpluginVersion="${GITHUB_REF_NAME#v}" --no-daemon
 
+      # Le pack doit déjà être sur le repo public (scripts/release.ps1 l'y publie) et identique
+      # à celui du jar : sinon les joueurs ne pourraient pas le télécharger.
+      - name: Check resource pack on Slipers/XSMP-pack
+        run: |
+          sha=$(sha1sum build/pack/xsmp-pack.zip | cut -d' ' -f1)
+          url="https://raw.githubusercontent.com/Slipers/XSMP-pack/main/packs/$sha.zip"
+          echo "Pack attendu : $url"
+          curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "$url" -o remote-pack.zip
+          echo "$sha  remote-pack.zip" | sha1sum -c -
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -2,6 +2,8 @@ package fr.slipers.xsmp.command;
 
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.chat.Emojis;
+import fr.slipers.xsmp.discord.DiscordEvent;
+import fr.slipers.xsmp.discord.DiscordNotifier;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -60,6 +62,8 @@ public final class AnnounceCommand implements TabExecutor {
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.4f);
         }
         plugin.getLogger().info("[Annonce de " + sender.getName() + "] " + plain);
+        plugin.discord().send(DiscordEvent.ANNOUNCE, "📢 Annonce",
+                DiscordNotifier.escape(plain) + "\n\n*— " + DiscordNotifier.escape(sender.getName()) + "*");
         if (!(sender instanceof Player)) {
             Text.send(sender, "<prefix><green>Annonce envoyée.");
         }

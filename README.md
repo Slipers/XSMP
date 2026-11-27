@@ -20,15 +20,36 @@ Un badge s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **ta
 - La tab list est triée par rang, et le tag `[AFK]` s'affiche après le pseudo.
 
 ### Pack de ressources
-- Le plugin **héberge lui-même** le pack sur un 2ᵉ port (`resource-pack.port`, **25566** par défaut). Le lien utilise l'adresse que le joueur a tapée pour se connecter.
+- Le pack est hébergé sur le repo **public** [Slipers/XSMP-pack](https://github.com/Slipers/XSMP-pack). Il n'y a **aucun port à ouvrir**. Au démarrage, le plugin vérifie que le pack en ligne est bien identique au sien.
+- Autres modes possibles (`resource-pack.hosting`) : `SERVEUR`, hébergé par le plugin sur un 2ᵉ port à ouvrir, ou `URL`, un lien de ton choix.
 - Le pack est **obligatoire** : un joueur qui le refuse est déconnecté avec un message qui explique comment l'activer (les admins ne sont jamais déconnectés).
-- Si le téléchargement échoue (port fermé…), le joueur est prévenu sans être déconnecté. Tu peux changer ce comportement avec `resource-pack.kick-on-failure`. `/xsmp pack` affiche l'état du pack et te le renvoie.
+- Si le téléchargement échoue, le joueur est prévenu sans être déconnecté. Tu peux changer ce comportement avec `resource-pack.kick-on-failure`. `/xsmp pack` affiche l'état du pack et te le renvoie.
 
 ### Chat
 - Format : `[badge] Pseudo » message`, avec le pseudo à la couleur du rang. Au survol : le rang. Au clic : message privé.
 - **Emojis** : `:sob:`, `:joy:`, `:fire:`, `:heart:`, `:skull:`… (12 emojis, alias français comme `:mdr:` ou `:pleure:`). Ils s'autocomplètent avec Tab, et `/emojis` les liste.
+- **Mentions** : écris `@pseudo` dans un message. Le pseudo est mis en valeur, et le joueur entend un son et voit qui l'a mentionné. Si le joueur est AFK, l'auteur est prévenu. `@tous` mentionne tout le monde (permission `xsmp.chat.mention.everyone`, ops).
 - Messages de connexion et de déconnexion avec le badge.
 - `/annonce <message>` (ops) : grand message encadré, titre à l'écran et son. Le message accepte MiniMessage et les emojis.
+
+### Tab list
+En-tête et pied de la liste des joueurs : nom du serveur, état (ouvert jusqu'à…, ou fermé avec la date de réouverture), joueurs connectés, ping, TPS, heure et Minorant actuel. Les textes se modifient dans `tablist` (config.yml).
+
+### Notifications Discord
+`/xsmp` → **Discord** : colle le lien d'un webhook Discord, envoie un message de test et **choisis les notifications** à envoyer :
+- démarrage et arrêt du serveur ;
+- ouverture et fermeture au public ;
+- redémarrages, sauvegardes et mises à jour ;
+- connexions, déconnexions et nouveaux joueurs ;
+- morts, nouveau Minorant et progrès ;
+- annonces et messages du chat.
+
+Les mentions `@everyone` sont toujours bloquées.
+
+### Sauvegardes, redémarrage de nuit, monde figé
+- **Sauvegarde des mondes** en `.zip` dans `backups/` quand le serveur ferme au public, et juste avant chaque redémarrage. Les 5 plus récentes sont gardées (réglable). Le serveur n'est pas bloqué pendant la copie. Tu peux aussi lancer une sauvegarde depuis `/xsmp` → *Réglages*.
+- **Redémarrage chaque nuit**, à 05:00 par défaut, avec un préavis de 10 min. L'heure se règle dans *Réglages*.
+- **Monde figé** : quand le planning ferme le serveur (en semaine par exemple), le monde est figé comme avec `/tick freeze`. Le temps ne passe plus, les cultures ne poussent pas et les mobs ne bougent plus. Les joueurs de la whitelist peuvent quand même se connecter, et tout repart à la réouverture.
 
 ### Horaires d'ouverture + whitelist
 - **Créneaux d'ouverture** définis dans un GUI (`/xsmp`) : jour, heure et minute d'ouverture et de fermeture. Un créneau peut couvrir plusieurs jours (ex : *vendredi 12:00 → lundi 00:00*).
@@ -44,7 +65,7 @@ Un badge s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **ta
 - Si la fermeture n'était pas prévue (passage en mode *Fermé*, créneau modifié), les joueurs ont 15 s de préavis (réglable).
 
 ### Redémarrage et mises à jour
-- `/xsmp restart <temps>` : compte à rebours adapté au délai (chat, boss bar, titres), recherche et téléchargement de la dernière version, déconnexion des joueurs avec un message, puis arrêt propre (le panel relance le serveur).
+- `/xsmp restart <temps>` : compte à rebours adapté au délai (messages dans le chat, puis boss bar pour les 5 dernières minutes, puis titres). Le plugin cherche et télécharge la dernière version, déconnecte les joueurs avec un message, sauvegarde les mondes, puis s'arrête proprement (le panel relance le serveur).
 - `/xsmp reload` : recharge la config, cherche une nouvelle version sur GitHub, la télécharge et propose de redémarrer (boutons cliquables).
 - **À chaque démarrage**, le plugin vérifie s'il existe une nouvelle version (et la télécharge si tu le veux).
 
@@ -98,7 +119,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
    - *Permissions* → *Contents* : **Read-only** (rien d'autre) ;
    - colle le token dans `updater.token`, puis tape `/xsmp reload`.
 4. Sur ton panel, active le **redémarrage automatique** quand le serveur s'arrête, pour que `/xsmp restart` relance bien le serveur. Si tu lances le serveur avec un script en boucle, mets plutôt `restart.method: SCRIPT`.
-5. **Port du pack de ressources** : sur ton panel, ajoute une allocation / un port pour **25566** (ou change `resource-pack.port` pour un port que ton hébergeur t'a donné). Sans ça, les joueurs ne peuvent pas télécharger le pack et les badges s'affichent mal.
+5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Discord*.
 6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois et `/xsmp rang <pseudo> majorant` (ou `maire`).
 7. En jeu : `/xsmp` pour régler les horaires, la whitelist, les rappels, les commandes et les morts.
 
@@ -116,7 +137,7 @@ Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format 
 .\scripts\release.ps1 1.0.1
 ```
 
-Le script compile le plugin, met à jour la version, crée le tag `v1.0.1` et pousse le tout. GitHub Actions publie ensuite `XSMP.jar` dans une release. Sur le serveur, il reste à taper `/xsmp reload`, puis `/xsmp restart 1m`.
+Le script compile le plugin, publie le pack de ressources sur le repo public `Slipers/XSMP-pack` s'il a changé, met à jour la version, crée le tag `v1.0.1` et pousse le tout. GitHub Actions vérifie que le pack en ligne correspond, puis publie `XSMP.jar` dans une release. Sur le serveur, il reste à taper `/xsmp reload`, puis `/xsmp restart 1m`.
 
 ## Compiler soi-même
 

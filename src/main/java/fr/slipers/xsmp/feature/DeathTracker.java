@@ -2,6 +2,8 @@ package fr.slipers.xsmp.feature;
 
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.data.DataStore;
+import fr.slipers.xsmp.discord.DiscordEvent;
+import fr.slipers.xsmp.discord.DiscordNotifier;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -161,6 +163,10 @@ public final class DeathTracker implements Listener {
             p.sendMessage(message);
             p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SKELETON_AMBIENT, 0.8f, 0.7f);
         }
+        plugin.discord().send(DiscordEvent.MINORANT, "☠️ Nouveau Minorant",
+                "**" + DiscordNotifier.escape(nameOf(next)) + "** devient le Minorant avec " + deaths + " !"
+                        + (previous != null ? " " + DiscordNotifier.escape(nameOf(previous)) + " retrouve son rang." : ""),
+                next, nameOf(next));
         Player holder = Bukkit.getPlayer(next);
         if (holder != null) {
             holder.showTitle(Title.title(Text.msg("minorant-title"), Text.msg("minorant-subtitle", Text.ph("deaths", deaths)),

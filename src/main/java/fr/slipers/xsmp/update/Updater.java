@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -153,6 +154,8 @@ public final class Updater {
             pendingVersion = latest;
             availableVersion = null;
             plugin.getLogger().info("XSMP v" + latest + " téléchargée dans " + updateFolder().resolve(JAR_NAME));
+            plugin.discord().send(DiscordEvent.UPDATE, "⬆️ Mise à jour XSMP v" + latest,
+                    "Téléchargée : elle sera installée au prochain redémarrage du serveur.");
             return new Result(Status.DOWNLOADED, latest, null);
         } catch (UpdateException e) {
             return new Result(Status.ERROR, null, e.getMessage());

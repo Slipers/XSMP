@@ -26,6 +26,10 @@ access:
   # Affiche l'état du serveur (ouvert/fermé) dans la liste des serveurs
   motd:
     enabled: true
+  # Quand le PLANNING ferme le serveur, le monde est figé (comme /tick freeze) : le temps ne passe plus,
+  # rien ne pousse, les mobs ne bougent plus. Les joueurs de la whitelist peuvent toujours se connecter.
+  # Le monde repart tout seul à la réouverture. (Le mode "Fermé" manuel ne fige pas le monde.)
+  freeze-when-closed: true
 
 updater:
   enabled: true
@@ -52,6 +56,25 @@ restart:
   check-update: true
   # Barre de progression (boss bar) pendant le compte à rebours
   bossbar: true
+  # La boss bar n'apparaît que dans les dernières secondes (avant : seulement des messages dans le chat)
+  bossbar-from-seconds: 300
+  # Redémarrage automatique chaque nuit (avec compte à rebours, sauvegarde et mise à jour)
+  daily:
+    enabled: true
+    # Heure du redémarrage (fuseau "timezone")
+    time: "05:00"
+    # Les joueurs sont prévenus ce nombre de minutes avant
+    warning-minutes: 10
+
+backup:
+  # Sauvegarde des mondes (fichier .zip) quand le serveur ferme au public
+  on-close: true
+  # Sauvegarde des mondes juste avant chaque redémarrage (dont celui de la nuit)
+  before-restart: true
+  # Dossier des sauvegardes, à côté des mondes (pense à l'espace disque de ton hébergeur)
+  folder: "backups"
+  # Nombre de sauvegardes gardées : les plus anciennes sont supprimées automatiquement
+  keep: 5
 
 afk:
   enabled: true
@@ -69,18 +92,21 @@ death-coords:
 resource-pack:
   # Pack de ressources imposé (badges de rang + emojis), intégré au plugin.
   enabled: true
-  # Le plugin héberge lui-même le pack sur ce port (TCP). Ouvre / alloue ce port sur ton panel
-  # (onglet "Network", "Ports" ou "Allocations"). Il doit être différent du port du serveur Minecraft.
+  # Où les joueurs téléchargent le pack :
+  #   GITHUB  : depuis le repo public "github-repository" (rien à ouvrir sur ton panel, recommandé)
+  #   SERVEUR : hébergé par le plugin sur "port" (port à ouvrir / allouer sur ton panel)
+  #   URL     : depuis le lien "url" de ton choix (pack personnalisé possible)
+  hosting: GITHUB
+  github-repository: "Slipers/XSMP-pack"
+  # Mode SERVEUR : port TCP du mini serveur web (différent du port Minecraft)
   port: 25566
-  # Adresse utilisée dans le lien du pack. Vide = l'adresse que le joueur a tapée pour se connecter (recommandé).
-  # À remplir seulement si cette adresse ne pointe pas vers la machine du serveur (ex : proxy).
+  # Mode SERVEUR : adresse utilisée dans le lien. Vide = l'adresse que le joueur a tapée pour se connecter.
   host: ""
-  # Lien externe vers le zip si tu préfères l'héberger ailleurs (fichier plugins/XSMP/xsmp-pack.zip).
-  # Vide = serveur intégré.
+  # Mode URL : lien direct vers le zip (le fichier de base est plugins/XSMP/xsmp-pack.zip)
   url: ""
   # Les joueurs doivent accepter le pack pour jouer (sinon ils sont déconnectés). Les admins ne sont jamais déconnectés.
   required: true
-  # Déconnecter aussi les joueurs dont le téléchargement du pack échoue (port fermé, coupure...).
+  # Déconnecter aussi les joueurs dont le téléchargement du pack échoue (lien inaccessible, coupure...).
   # Désactivé par défaut : un souci côté serveur empêcherait tout le monde de jouer.
   kick-on-failure: false
 
@@ -93,6 +119,25 @@ chat:
   join-quit-messages: true
   # /annonce affiche aussi un titre au milieu de l'écran
   announce-title: true
+  # @pseudo dans un message : pseudo mis en valeur + son pour le joueur mentionné
+  # (@tous mentionne tout le monde, permission xsmp.chat.mention.everyone)
+  mentions: true
+
+tablist:
+  # En-tête et pied de la liste des joueurs (touche Tab), rafraîchis toutes les 2 secondes.
+  # Balises : <online> <max> <ping> <tps> <time> <date> <status> <player> <minorant>
+  enabled: true
+  header: "<newline><server><newline><gray>SMP entre potes</gray><newline>"
+  footer: "<newline><status><newline><gray>Joueurs : <white><online></white><dark_gray>/</dark_gray><white><max></white>  <dark_gray>|</dark_gray>  Ping : <white><ping> ms</white>  <dark_gray>|</dark_gray>  TPS : <tps></gray><newline><dark_gray>Il est <time> · Minorant : <#b87dff><minorant></#b87dff></dark_gray><newline>"
+
+discord:
+  # Notifications sur un salon Discord (webhook). Le plus simple : /xsmp -> Discord.
+  # Le choix des notifications envoyées se fait dans ce menu.
+  enabled: true
+  # Lien du webhook (Discord : paramètres du salon -> Intégrations -> Webhooks). C'est un secret !
+  webhook-url: ""
+  # Nom affiché pour les messages
+  username: "XSMP"
 
 minorant:
   # Le joueur qui a le plus de morts porte le badge Minorant (à la place de son rang),
@@ -220,3 +265,17 @@ messages:
   minorant-title: "<#b87dff><bold>☠ MINORANT ☠</bold></#b87dff>"
   minorant-subtitle: "<gray>Tu as le plus de morts du serveur (<white><deaths></white>)</gray>"
   minorant-reset: "<prefix><gray>Le compteur de morts a été remis à zéro : plus personne n'est <#b87dff>Minorant</#b87dff>.</gray>"
+
+  # ───── Monde figé (serveur fermé par le planning) ─────
+  freeze-on: "<prefix><aqua>❄</aqua> <gray>Le serveur est fermé : le monde est <aqua>figé</aqua> (le temps ne passe plus, rien ne pousse) jusqu'à la réouverture.</gray>"
+  freeze-off: "<prefix><green>☀</green> <gray>Le monde reprend vie : le temps passe à nouveau !</gray>"
+  freeze-join: "<prefix><aqua>❄</aqua> <gray>Le monde est <aqua>figé</aqua> tant que le serveur est fermé : le jour n'avance pas et rien ne pousse.</gray>"
+
+  # ───── Mentions ─────  <player> = pseudo mentionné (ou auteur pour l'action bar)
+  mention: "<gold><bold>@<player></bold></gold>"
+  mention-everyone: "<gold><bold>@tous</bold></gold>"
+  mention-actionbar: "<gold>✉ <white><player></white> t'a mentionné dans le chat"
+
+  # ───── Tab list ─────  <until> = "jusqu'à ...", <reopen> = date de réouverture
+  tab-status-open: "<green>● Serveur ouvert</green> <gray><until></gray>"
+  tab-status-closed: "<red>● Fermé au public</red> <gray>· réouverture <reopen></gray>"

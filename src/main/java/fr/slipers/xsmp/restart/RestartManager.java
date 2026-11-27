@@ -2,6 +2,8 @@ package fr.slipers.xsmp.restart;
 
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.discord.DiscordEvent;
+import fr.slipers.xsmp.discord.DiscordNotifier;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
@@ -13,19 +15,27 @@ import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.time.Duration;
+import java.lang.management.ManagementFactory;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Redémarrage propre : compte à rebours adapté au délai, recherche de mise à jour, kick avec message, arrêt.
+ * Redémarrage propre : compte à rebours adapté au délai, recherche de mise à jour, kick avec message,
+ * sauvegarde des mondes, arrêt. Gère aussi le redémarrage automatique chaque nuit.
  */
 public final class RestartManager implements Listener {
 
@@ -43,6 +53,9 @@ public final class RestartManager implements Listener {
     private long lastTitle = -1;
     private int waitedForUpdate;
     private CompletableFuture<Updater.Result> updateFuture;
+    private BukkitTask dailyTask;
+    private LocalDate lastDaily;
+    private volatile boolean finishing;
 
     public RestartManager(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -78,13 +91,8 @@ public final class RestartManager implements Listener {
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1f);
         }
         plugin.getLogger().info("Redémarrage programmé dans " + Durations.formatLong(total) + " (par " + by.getName() + ").");
-
-        if (plugin.getConfig().getBoolean("restart.bossbar", true)) {
-            bar = BossBar.bossBar(bossBarName(total), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                p.showBossBar(bar);
-            }
-        }
+        plugin.discord().send(DiscordEvent.RESTART, "🔄 Redémarrage prévu",
+                "Le serveur redémarre dans **" + Durations.formatLong(total) + "**" + (by instanceof Player ? " (par " + DiscordNotifier.escape(by.getName()) + ")" : "") + ".");
 
         if (plugin.getConfig().getBoolean("restart.check-update", true)) {
             updateFuture = plugin.updater().checkAndDownload();
@@ -129,12 +137,17 @@ public final class RestartManager implements Listener {
             p.sendMessage(message);
         }
         plugin.getLogger().info("Redémarrage annulé.");
+        plugin.discord().send(DiscordEvent.RESTART, "Redémarrage annulé", "Le redémarrage prévu est annulé.");
         return true;
     }
 
     /** Arrêt silencieux (désactivation du plugin). */
     public void shutdown() {
         stop();
+        if (dailyTask != null) {
+            dailyTask.cancel();
+            dailyTask = null;
+        }
     }
 
     private void stop() {
@@ -157,9 +170,17 @@ public final class RestartManager implements Listener {
 
     private void tick() {
         long remaining = remainingSeconds();
+        // La boss bar n'apparaît que pour les dernières minutes : avant, uniquement des messages dans le chat
+        long barFrom = Math.max(10, plugin.getConfig().getLong("restart.bossbar-from-seconds", 300));
+        if (bar == null && remaining > 0 && remaining <= barFrom && plugin.getConfig().getBoolean("restart.bossbar", true)) {
+            bar = BossBar.bossBar(bossBarName(remaining), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                p.showBossBar(bar);
+            }
+        }
         if (bar != null) {
             bar.name(bossBarName(remaining));
-            bar.progress(Math.max(0f, Math.min(1f, remaining / (float) total)));
+            bar.progress(Math.max(0f, Math.min(1f, remaining / (float) Math.min(total, barFrom))));
             bar.color(remaining <= 10 ? BossBar.Color.RED : remaining <= 60 ? BossBar.Color.YELLOW : BossBar.Color.GREEN);
         }
 
@@ -208,20 +229,79 @@ public final class RestartManager implements Listener {
 
     private void restartNow() {
         stop();
+        finishing = true;
         Component kick = Text.msg("kick-restart");
         for (Player p : List.copyOf(Bukkit.getOnlinePlayers())) {
             p.kick(kick);
         }
         plugin.data().save();
+        if (plugin.getConfig().getBoolean("backup.before-restart", true)) {
+            // Sauvegarde des mondes avant d'éteindre (les connexions sont refusées pendant ce temps)
+            plugin.backups().backup("redemarrage").whenComplete((path, error) -> Bukkit.getScheduler().runTask(plugin, this::shutdownServer));
+        } else {
+            Bukkit.getScheduler().runTaskLater(plugin, this::shutdownServer, 10L);
+        }
+    }
+
+    private void shutdownServer() {
         String method = plugin.getConfig().getString("restart.method", "SHUTDOWN");
         plugin.getLogger().info("Redémarrage du serveur (" + method + ")...");
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if ("SCRIPT".equalsIgnoreCase(method)) {
-                Bukkit.restart();
-            } else {
-                Bukkit.shutdown();
-            }
-        }, 10L);
+        if ("SCRIPT".equalsIgnoreCase(method)) {
+            Bukkit.restart();
+        } else {
+            Bukkit.shutdown();
+        }
+    }
+
+    // ───────────────────────── Redémarrage chaque nuit ─────────────────────────
+
+    /** Vérifie chaque 20 s s'il est l'heure de lancer le redémarrage quotidien. */
+    public void startDaily() {
+        dailyTask = Bukkit.getScheduler().runTaskTimer(plugin, this::checkDaily, 200L, 400L);
+    }
+
+    /** Heure du redémarrage quotidien, ou null si désactivé / invalide. */
+    public LocalTime dailyTime() {
+        if (!plugin.getConfig().getBoolean("restart.daily.enabled", true)) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(plugin.getConfig().getString("restart.daily.time", "05:00").trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private void checkDaily() {
+        LocalTime time = dailyTime();
+        if (time == null || isScheduled() || finishing) {
+            return;
+        }
+        // Juste après un démarrage, on ne relance pas (évite une boucle si le serveur redémarre vite)
+        if (ManagementFactory.getRuntimeMXBean().getUptime() < 5 * 60_000L) {
+            return;
+        }
+        long warning = Math.max(0, Math.min(60, plugin.getConfig().getLong("restart.daily.warning-minutes", 10)));
+        ZonedDateTime now = plugin.access().now();
+        ZonedDateTime target = now.with(time).withSecond(0).withNano(0);
+        if (target.isBefore(now.minusMinutes(1))) {
+            target = target.plusDays(1);
+        }
+        long seconds = Duration.between(now, target).toSeconds();
+        LocalDate day = target.toLocalDate();
+        if (seconds <= warning * 60 && seconds >= -30 && !day.equals(lastDaily)) {
+            lastDaily = day;
+            plugin.getLogger().info("Redémarrage quotidien de " + time + ".");
+            schedule(Math.max(10, seconds), Bukkit.getConsoleSender());
+        }
+    }
+
+    /** Refuse les connexions pendant la toute fin du redémarrage (sauvegarde en cours). */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (finishing) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, Text.msg("kick-restart"));
+        }
     }
 
     @EventHandler

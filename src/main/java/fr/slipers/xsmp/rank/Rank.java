@@ -12,10 +12,10 @@ import java.util.Locale;
  */
 public enum Rank {
 
-    MAJORANT("majorant", "Majorant", '', NamedTextColor.RED, TextColor.color(0xff5b50), 100, "majorant"),
-    MAIRE("maire", "Maire", '', NamedTextColor.YELLOW, TextColor.color(0xffd23f), 50, "maire"),
-    PREPARATIONNAIRE("preparationnaire", "Préparationnaire", '', NamedTextColor.GRAY, TextColor.color(0xbdbdc6), 0, "default"),
-    MINORANT("minorant", "Minorant", '', NamedTextColor.DARK_PURPLE, TextColor.color(0xb87dff), -10, null);
+    MAJORANT("majorant", "Majorant", '', NamedTextColor.RED, TextColor.color(0xff5b50), 300, "majorant"),
+    MAIRE("maire", "Maire", '', NamedTextColor.YELLOW, TextColor.color(0xffd23f), 200, "maire"),
+    PREPARATIONNAIRE("preparationnaire", "Préparationnaire", '', NamedTextColor.GRAY, TextColor.color(0xbdbdc6), 100, "default"),
+    MINORANT("minorant", "Minorant", '', NamedTextColor.DARK_PURPLE, TextColor.color(0xb87dff), 0, null);
 
     private final String id;
     private final String label;

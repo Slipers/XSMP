@@ -45,6 +45,9 @@ public final class ChatListener implements Listener {
         if (emojis(player)) {
             event.message(Emojis.apply(original));
         }
+        if (plugin.getConfig().getBoolean("chat.mentions", true)) {
+            event.message(Mentions.apply(plugin, player, event.message()));
+        }
         Component badge = ranks.badge(rank);
         Component consoleBadge = RankManager.textBadge(rank);
         Component name = ranks.chatName(player, rank);

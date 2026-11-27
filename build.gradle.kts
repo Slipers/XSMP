@@ -30,6 +30,21 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
 }
 
+// Pack de ressources (badges, emojis) : zip reproductible, identique sur toutes les machines
+// (sans compression, dates fixes, ordre trié). Le même fichier est mis dans le jar et publié
+// sur le repo public Slipers/XSMP-pack par scripts/release.ps1 : son sha1 doit correspondre.
+val packZip by tasks.registering(Zip::class) {
+    from("src/main/resources/pack")
+    archiveFileName.set("xsmp-pack.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("pack"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    includeEmptyDirs = false
+    entryCompression = ZipEntryCompression.STORED
+    filePermissions { unix("rw-r--r--") }
+    dirPermissions { unix("rwxr-xr-x") }
+}
+
 tasks.processResources {
     val props = mapOf("version" to project.version.toString())
     inputs.properties(props)
@@ -37,6 +52,8 @@ tasks.processResources {
     filesMatching("plugin.yml") {
         expand(props)
     }
+    exclude("pack/**")
+    from(packZip)
 }
 
 tasks.jar {

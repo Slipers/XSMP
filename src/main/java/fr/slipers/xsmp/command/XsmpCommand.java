@@ -187,13 +187,14 @@ public final class XsmpCommand implements TabExecutor {
         }
         Text.send(sender, "<newline><prefix><gold><bold>Pack de ressources</bold></gold>");
         Text.send(sender, "<gray>  Taille : <white>" + pack.size() / 1024 + " Ko</white> · sha1 <white>" + pack.sha1().substring(0, 10) + "...");
-        String external = plugin.getConfig().getString("resource-pack.url", "").trim();
-        if (!external.isEmpty()) {
-            Text.send(sender, "<gray>  Hébergé à l'adresse externe : <white>" + Text.escape(external));
-        } else {
-            Text.send(sender, "<gray>  Serveur intégré : " + (pack.isServing()
-                    ? "<green>actif</green> sur le port <white>" + plugin.getConfig().getInt("resource-pack.port", 25566)
-                    : "<red>arrêté</red>"));
+        String where = switch (pack.hosting()) {
+            case GITHUB -> "GitHub (repo public " + plugin.getConfig().getString("resource-pack.github-repository", "Slipers/XSMP-pack") + ")";
+            case SERVEUR -> "serveur intégré (port " + plugin.getConfig().getInt("resource-pack.port", 25566) + ")";
+            case URL -> "lien externe";
+        };
+        Text.send(sender, "<gray>  Hébergement : <white>" + Text.escape(where));
+        if (!pack.status().isEmpty()) {
+            Text.send(sender, "<gray>  État : " + (pack.problem() == null ? "<green>" : "<red>") + Text.escape(pack.status()));
         }
         if (sender instanceof Player player) {
             String url = pack.urlFor(player);
@@ -201,7 +202,7 @@ public final class XsmpCommand implements TabExecutor {
             pack.send(player);
             Text.send(sender, "<gray>  Pack renvoyé.");
         }
-        if (pack.problem() != null) {
+        if (pack.problem() != null && !pack.problem().equals(pack.status())) {
             Text.send(sender, "<red>  ⚠ " + Text.escape(pack.problem()));
         }
     }

@@ -41,6 +41,8 @@ public final class DataStore {
     private final Map<UUID, Integer> deaths = new ConcurrentHashMap<>();
     private volatile UUID minorant;
     private volatile boolean deathsImported;
+    /** Notifications Discord activées (null = réglages par défaut). */
+    private volatile java.util.Set<String> discordEvents;
 
     public DataStore(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -90,6 +92,10 @@ public final class DataStore {
         }
         minorant = parseUuid(yaml.getString("deaths.minorant"));
         deathsImported = yaml.getBoolean("deaths.imported", false);
+        discordEvents = yaml.contains("discord-events") ? ConcurrentHashMap.newKeySet() : null;
+        if (discordEvents != null) {
+            discordEvents.addAll(yaml.getStringList("discord-events"));
+        }
 
         if (fresh) {
             save();
@@ -121,6 +127,9 @@ public final class DataStore {
                 .sorted(Map.Entry.<UUID, Integer>comparingByValue().reversed())
                 .forEach(e -> counts.put(e.getKey().toString(), e.getValue()));
         yaml.set("deaths.counts", counts);
+        if (discordEvents != null) {
+            yaml.set("discord-events", discordEvents.stream().sorted().toList());
+        }
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -207,5 +216,16 @@ public final class DataStore {
 
     public void setDeathsImported(boolean value) {
         this.deathsImported = value;
+    }
+
+    /** Notifications Discord activées depuis le GUI, ou null si jamais modifiées (réglages par défaut). */
+    public java.util.Set<String> discordEvents() {
+        return discordEvents;
+    }
+
+    public void setDiscordEvents(java.util.Set<String> events) {
+        java.util.Set<String> copy = ConcurrentHashMap.newKeySet();
+        copy.addAll(events);
+        this.discordEvents = copy;
     }
 }

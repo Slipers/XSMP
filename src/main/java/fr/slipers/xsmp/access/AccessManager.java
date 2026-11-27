@@ -3,6 +3,7 @@ package fr.slipers.xsmp.access;
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.data.DataStore;
+import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
@@ -46,6 +47,7 @@ public final class AccessManager {
     private final Set<Integer> fired = new HashSet<>();
     private long lastCountdown = -1;
     private BukkitTask task;
+    private boolean frozenByUs;
 
     public AccessManager(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -71,6 +73,10 @@ public final class AccessManager {
         if (task != null) {
             task.cancel();
             task = null;
+        }
+        if (frozenByUs) {
+            Bukkit.getServerTickManager().setFrozen(false);
+            frozenByUs = false;
         }
     }
 
@@ -182,6 +188,7 @@ public final class AccessManager {
         ZonedDateTime now = now();
         Instant nowInstant = now.toInstant();
         boolean target = shouldBeOpen(now);
+        updateFreeze();
 
         if (!effectiveOpen) {
             if (target) {
@@ -221,6 +228,31 @@ public final class AccessManager {
     private static long secondsBetween(Instant from, Instant to) {
         long ms = Duration.between(from, to).toMillis();
         return ms <= 0 ? 0 : (ms + 999) / 1000;
+    }
+
+    // ───────────────────────── Monde figé ─────────────────────────
+
+    /** Le monde est figé (/tick freeze) quand le serveur est fermé par le planning. */
+    public boolean shouldFreeze() {
+        return !effectiveOpen && data().mode() == AccessMode.AUTO
+                && plugin.getConfig().getBoolean("access.freeze-when-closed", true);
+    }
+
+    public boolean isFrozenByPlugin() {
+        return frozenByUs;
+    }
+
+    /** Fige ou relance le monde selon l'état du serveur. */
+    public void updateFreeze() {
+        boolean want = shouldFreeze();
+        if (want == frozenByUs) {
+            return;
+        }
+        frozenByUs = want;
+        Bukkit.getServerTickManager().setFrozen(want);
+        plugin.getLogger().info(want ? "Monde figé : le serveur est fermé (le temps ne passe plus)." : "Le monde reprend : temps et pousses relancés.");
+        Component message = Text.msg(want ? "freeze-on" : "freeze-off");
+        broadcast(message);
     }
 
     private void setClosingAt(Instant next, Instant now) {
@@ -322,6 +354,12 @@ public final class AccessManager {
             }
         }
         plugin.getLogger().info("Serveur FERMÉ au public (" + kicked + " joueur(s) déconnecté(s)).");
+        plugin.discord().send(DiscordEvent.CLOSE, "🔒 Serveur fermé au public",
+                "Réouverture : " + nextOpening(now).map(t -> Durations.formatDate(t, now)).orElse("prochainement") + ".");
+        updateFreeze();
+        if (plugin.getConfig().getBoolean("backup.on-close", true)) {
+            plugin.backups().backup("fermeture");
+        }
     }
 
     private void open() {
@@ -336,6 +374,9 @@ public final class AccessManager {
             p.playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1f);
         }
         plugin.getLogger().info("Serveur OUVERT à tous.");
+        updateFreeze();
+        String until = nextScheduledChange(now(), false).map(t -> " jusqu'à " + Durations.formatDate(t, now())).orElse("");
+        plugin.discord().send(DiscordEvent.OPEN, "🔓 Serveur ouvert à tous", "Le serveur est ouvert" + until + ", bon jeu !");
     }
 
     /** Serveur fermé : déconnecte ceux qui ne sont (plus) autorisés, ex : retirés de la whitelist. */
@@ -391,6 +432,9 @@ public final class AccessManager {
         ZonedDateTime now = now();
         if (!effectiveOpen) {
             player.sendMessage(Text.msg("closed-join-info", Text.phc("reopen_line", reopenLine(now))));
+            if (frozenByUs) {
+                player.sendMessage(Text.msg("freeze-join"));
+            }
             return;
         }
         Instant c = closingAt;

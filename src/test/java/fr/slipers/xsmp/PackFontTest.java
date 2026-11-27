@@ -8,7 +8,12 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,15 +27,32 @@ class PackFontTest {
         return String.format("\\u%04x", (int) ch);
     }
 
+    // Les sources du pack ne sont plus copiées telles quelles dans le jar (seul le zip l'est) : on les lit sur le disque
+    private static final Path SRC = Path.of("src/main/resources");
+
     private String read(String path) throws IOException {
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream(path)) {
-            assertNotNull(in, path + " introuvable");
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
+        Path file = SRC.resolve(path);
+        assertTrue(Files.isRegularFile(file), path + " introuvable");
+        return Files.readString(file, StandardCharsets.UTF_8);
     }
 
     private void assertResource(String path) {
-        assertNotNull(getClass().getClassLoader().getResource(path), path + " introuvable");
+        assertTrue(Files.isRegularFile(SRC.resolve(path)), path + " introuvable");
+    }
+
+    @Test
+    void zipIsBundled() throws IOException {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("xsmp-pack.zip")) {
+            assertNotNull(in, "xsmp-pack.zip absent du jar");
+            try (ZipInputStream zip = new ZipInputStream(in)) {
+                boolean font = false;
+                for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                    assertEquals(ZipEntry.STORED, e.getMethod(), "entrée compressée : " + e.getName());
+                    font |= e.getName().equals("assets/xsmp/font/icons.json");
+                }
+                assertTrue(font, "icons.json absent du zip");
+            }
+        }
     }
 
     @Test
