@@ -2,16 +2,17 @@ name: XSMP
 version: '${version}'
 main: fr.slipers.xsmp.XSMPPlugin
 api-version: '26.3'
-description: Horaires d'ouverture, whitelist, redémarrages propres et petits outils pour un SMP entre potes.
+description: Horaires d'ouverture, whitelist, rangs, chat, redémarrages propres et petits outils pour un SMP entre potes.
 authors: [Slipers]
 website: https://github.com/Slipers/XSMP
 
+# Toutes les commandes joueurs marchent aussi en /xsmp <commande> (ex : /xsmp coords).
+# Les sous-commandes d'administration de /xsmp demandent xsmp.admin.
 commands:
   xsmp:
-    description: Panneau d'administration XSMP (horaires, whitelist, rappels, restart, mises à jour)
-    usage: /<command> [help]
+    description: Commandes XSMP (panneau d'administration pour les admins)
+    usage: /<command> [commande]
     aliases: [xmp]
-    permission: xsmp.admin
   coords:
     description: Partage ta position dans le chat (ou en privé à un joueur)
     usage: /<command> [joueur]
@@ -32,18 +33,40 @@ commands:
     usage: /<command>
     permission: xsmp.afk
   mort:
-    description: Affiche les coordonnées de ta dernière mort
-    usage: /<command>
+    description: Coordonnées de ta dernière mort, ou classement des morts (/mort top)
+    usage: /<command> [top]
     aliases: [death, lastdeath]
     permission: xsmp.death
+  emojis:
+    description: Liste des emojis utilisables dans le chat
+    usage: /<command>
+    aliases: [emoji]
+    permission: xsmp.emojis
+  annonce:
+    description: Envoie une annonce à tout le serveur
+    usage: /<command> <message>
+    aliases: [announcement, announce]
+    permission: xsmp.announce
 
 permissions:
   xsmp.admin:
-    description: Accès à /xsmp (GUI, whitelist, restart, reload, mises à jour)
+    description: Administration XSMP (GUI, whitelist, restart, reload, rangs, morts, commandes)
     default: op
   xsmp.bypass:
     description: Peut se connecter même quand le serveur est fermé (en plus de la whitelist)
     default: false
+  xsmp.announce:
+    description: Peut utiliser /annonce
+    default: op
+  xsmp.rank.majorant:
+    description: Affiche le rang Majorant (donnée par le groupe LuckPerms "majorant")
+    default: false
+  xsmp.rank.maire:
+    description: Affiche le rang Maire (donnée par le groupe LuckPerms "maire")
+    default: false
+  xsmp.chat.emoji:
+    description: Peut utiliser les emojis (:sob:...) dans le chat
+    default: true
   xsmp.coords:
     default: true
   xsmp.playtime:
@@ -53,4 +76,6 @@ permissions:
   xsmp.afk:
     default: true
   xsmp.death:
+    default: true
+  xsmp.emojis:
     default: true

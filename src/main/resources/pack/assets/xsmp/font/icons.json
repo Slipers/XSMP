@@ -1,0 +1,21 @@
+{
+  "providers": [
+    {"type": "space", "advances": {"\ue0f0": 2}},
+    {"type": "bitmap", "file": "xsmp:font/badge/preparationnaire.png", "height": 9, "ascent": 8, "chars": ["\ue003"]},
+    {"type": "bitmap", "file": "xsmp:font/badge/majorant.png", "height": 9, "ascent": 8, "chars": ["\ue001"]},
+    {"type": "bitmap", "file": "xsmp:font/badge/maire.png", "height": 9, "ascent": 8, "chars": ["\ue002"]},
+    {"type": "bitmap", "file": "xsmp:font/badge/minorant.png", "height": 9, "ascent": 8, "chars": ["\ue004"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/smile.png", "height": 9, "ascent": 8, "chars": ["\ue100"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/joy.png", "height": 9, "ascent": 8, "chars": ["\ue101"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/sob.png", "height": 9, "ascent": 8, "chars": ["\ue102"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/heart_eyes.png", "height": 9, "ascent": 8, "chars": ["\ue103"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/sunglasses.png", "height": 9, "ascent": 8, "chars": ["\ue104"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/angry.png", "height": 9, "ascent": 8, "chars": ["\ue105"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/skull.png", "height": 9, "ascent": 8, "chars": ["\ue106"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/fire.png", "height": 9, "ascent": 8, "chars": ["\ue107"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/heart.png", "height": 9, "ascent": 8, "chars": ["\ue108"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/thumbsup.png", "height": 9, "ascent": 8, "chars": ["\ue109"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/eyes.png", "height": 9, "ascent": 8, "chars": ["\ue10a"]},
+    {"type": "bitmap", "file": "xsmp:font/emoji/star.png", "height": 9, "ascent": 8, "chars": ["\ue10b"]}
+  ]
+}

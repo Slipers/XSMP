@@ -61,7 +61,6 @@ public final class AfkManager implements Listener {
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (afk.contains(p.getUniqueId())) {
-                p.playerListName(null);
                 p.setSleepingIgnored(false);
             }
         }
@@ -102,17 +101,11 @@ public final class AfkManager implements Listener {
         if (value ? !afk.add(id) : !afk.remove(id)) {
             return;
         }
-        if (value) {
-            player.playerListName(Text.mm("<gray>[AFK] " + player.getName() + "</gray>"));
-            if (ignoreSleep) {
-                player.setSleepingIgnored(true);
-            }
-        } else {
-            player.playerListName(null);
-            if (ignoreSleep) {
-                player.setSleepingIgnored(false);
-            }
+        if (ignoreSleep) {
+            player.setSleepingIgnored(value);
         }
+        // Le tag [AFK] est affiché par le système de rangs (suffixe de l'équipe : tab list + nametag)
+        plugin.ranks().refresh(player);
         Component message = Text.msg(value ? "afk-on" : "afk-off", Text.ph("player", player.getName()));
         if (announce) {
             Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(message));

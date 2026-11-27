@@ -66,6 +66,39 @@ death-coords:
   # Envoie au joueur ses coordonnées de mort (en privé)
   enabled: true
 
+resource-pack:
+  # Pack de ressources imposé (badges de rang + emojis), intégré au plugin.
+  enabled: true
+  # Le plugin héberge lui-même le pack sur ce port (TCP). Ouvre / alloue ce port sur ton panel
+  # (onglet "Network", "Ports" ou "Allocations"). Il doit être différent du port du serveur Minecraft.
+  port: 25566
+  # Adresse utilisée dans le lien du pack. Vide = l'adresse que le joueur a tapée pour se connecter (recommandé).
+  # À remplir seulement si cette adresse ne pointe pas vers la machine du serveur (ex : proxy).
+  host: ""
+  # Lien externe vers le zip si tu préfères l'héberger ailleurs (fichier plugins/XSMP/xsmp-pack.zip).
+  # Vide = serveur intégré.
+  url: ""
+  # Les joueurs doivent accepter le pack pour jouer (sinon ils sont déconnectés). Les admins ne sont jamais déconnectés.
+  required: true
+  # Déconnecter aussi les joueurs dont le téléchargement du pack échoue (port fermé, coupure...).
+  # Désactivé par défaut : un souci côté serveur empêcherait tout le monde de jouer.
+  kick-on-failure: false
+
+chat:
+  # Chat mis en forme : badge du rang + pseudo coloré (format : messages.chat-format)
+  enabled: true
+  # Emojis :nom: dans le chat (nécessite le pack de ressources). Liste : /emojis
+  emojis: true
+  # Messages de connexion / déconnexion personnalisés
+  join-quit-messages: true
+  # /annonce affiche aussi un titre au milieu de l'écran
+  announce-title: true
+
+minorant:
+  # Le joueur qui a le plus de morts porte le badge Minorant (à la place de son rang),
+  # jusqu'à ce que quelqu'un le dépasse. Compteurs modifiables dans /xsmp -> Morts & Minorant.
+  enabled: true
+
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "
 
@@ -133,3 +166,57 @@ messages:
   # ───── AFK ─────  (<player> = pseudo)
   afk-on: "<gray>✦ <player> est maintenant AFK</gray>"
   afk-off: "<gray>✦ <player> n'est plus AFK</gray>"
+  # Ajouté après le pseudo dans la tab list et au-dessus de la tête
+  afk-suffix: " <gray>[AFK]</gray>"
+
+  # ───── Chat ─────
+  # <badge> = badge du rang, <name> = pseudo coloré (survol = infos, clic = message privé), <message> = message
+  chat-format: "<badge> <name> <dark_gray>»</dark_gray> <white><message>"
+  # <rank> = nom du rang, <player> = pseudo
+  name-hover: "<rank><newline><gray><player></gray><newline><dark_gray>Clique pour lui envoyer un message"
+  join: "<dark_gray>[<green>+</green>]</dark_gray> <badge> <name>"
+  first-join: "<dark_gray>[<green>+</green>]</dark_gray> <badge> <name> <gold>rejoint le serveur pour la première fois, bienvenue !"
+  quit: "<dark_gray>[<red>-</red>]</dark_gray> <badge> <name>"
+
+  # ───── Annonces (/annonce) ─────  <message> = texte, <author> = auteur
+  announce: |-
+    <dark_gray><st>                                                    </st></dark_gray>
+    <gradient:#ffb347:#ff5e62><bold>  ✦ ANNONCE ✦</bold></gradient> <dark_gray>· par <author></dark_gray>
+
+      <white><message>
+
+    <dark_gray><st>                                                    </st></dark_gray>
+  announce-title: "<gradient:#ffb347:#ff5e62><bold>ANNONCE</bold></gradient>"
+  # Sous-titre quand le message est trop long pour tenir à l'écran
+  announce-subtitle-long: "<gray>Regarde le chat !</gray>"
+
+  # ───── Pack de ressources ─────
+  pack-prompt: "<gold>Pack XSMP</gold><newline><gray>Badges de rang et emojis du chat.</gray><newline><white>Il est nécessaire pour jouer sur le serveur."
+  kick-pack-declined: |-
+    <server>
+    <dark_gray><st>                                        </st></dark_gray>
+
+    <white>Le <gold>pack de ressources</gold> est <red><bold>obligatoire</bold></red></white>
+    <gray>Il contient les badges de rang et les emojis du chat.</gray>
+
+    <gray>Reconnecte-toi et clique sur <green>Oui</green>, ou active-le dans</gray>
+    <gray>Multijoueur → serveur → Modifier → Packs de ressources : <green>Activés</green></gray>
+    <dark_gray><st>                                        </st></dark_gray>
+  kick-pack-failed: |-
+    <server>
+    <dark_gray><st>                                        </st></dark_gray>
+
+    <white>Le <gold>pack de ressources</gold> n'a pas pu être <red>téléchargé</red></white>
+    <gray>Réessaie dans un instant. Si ça continue, préviens un admin.</gray>
+    <dark_gray><st>                                        </st></dark_gray>
+
+  # Envoyé au joueur si le pack n'a pas pu être téléchargé (et que kick-on-failure est désactivé)
+  pack-failed: "<prefix><red>Le pack de ressources n'a pas pu être téléchargé : les badges et emojis peuvent mal s'afficher.</red> <gray>Préviens un admin !</gray>"
+
+  # ───── Minorant (joueur avec le plus de morts) ─────
+  # <player> = nouveau Minorant, <deaths> = "3 morts", <previous> = ancien Minorant
+  minorant-new: "<prefix><#b87dff>☠ <bold><player></bold> devient le <bold>Minorant</bold> avec <deaths> !</#b87dff> <gray><previous> retrouve son rang.</gray>"
+  minorant-first: "<prefix><#b87dff>☠ <bold><player></bold> devient le premier <bold>Minorant</bold> du serveur (<deaths>) !</#b87dff>"
+  minorant-title: "<#b87dff><bold>☠ MINORANT ☠</bold></#b87dff>"
+  minorant-subtitle: "<gray>Tu as le plus de morts du serveur (<white><deaths></white>)</gray>"
+  minorant-reset: "<prefix><gray>Le compteur de morts a été remis à zéro : plus personne n'est <#b87dff>Minorant</#b87dff>.</gray>"

@@ -2,28 +2,29 @@ package fr.slipers.xsmp;
 
 import fr.slipers.xsmp.access.AccessListener;
 import fr.slipers.xsmp.access.AccessManager;
-import fr.slipers.xsmp.command.AfkCommand;
-import fr.slipers.xsmp.command.CoordsCommand;
-import fr.slipers.xsmp.command.DeathCommand;
-import fr.slipers.xsmp.command.PlaytimeCommand;
-import fr.slipers.xsmp.command.SeenCommand;
+import fr.slipers.xsmp.chat.ChatListener;
+import fr.slipers.xsmp.command.PlayerCommands;
 import fr.slipers.xsmp.command.XsmpCommand;
 import fr.slipers.xsmp.data.DataStore;
 import fr.slipers.xsmp.feature.AfkManager;
 import fr.slipers.xsmp.feature.DeathListener;
+import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.gui.ChatPrompt;
 import fr.slipers.xsmp.gui.MenuListener;
+import fr.slipers.xsmp.pack.ResourcePackManager;
+import fr.slipers.xsmp.rank.RankManager;
 import fr.slipers.xsmp.restart.RestartManager;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.command.PluginCommand;
-import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
+
 /**
- * XSMP : horaires d'ouverture + whitelist, redémarrages propres, mises à jour GitHub et petits outils SMP.
+ * XSMP : horaires d'ouverture + whitelist, redémarrages propres, mises à jour GitHub, rangs, chat et petits outils SMP.
  */
 public final class XSMPPlugin extends JavaPlugin {
 
@@ -32,7 +33,11 @@ public final class XSMPPlugin extends JavaPlugin {
     private RestartManager restart;
     private Updater updater;
     private ChatPrompt prompts;
+    private ResourcePackManager pack;
+    private DeathTracker deaths;
+    private RankManager ranks;
     private AfkManager afk;
+    private PlayerCommands commands;
 
     @Override
     public void onEnable() {
@@ -46,24 +51,37 @@ public final class XSMPPlugin extends JavaPlugin {
         updater = new Updater(this);
         restart = new RestartManager(this);
         prompts = new ChatPrompt(this);
+        pack = new ResourcePackManager(this);
+        deaths = new DeathTracker(this);
+        ranks = new RankManager(this);
         afk = new AfkManager(this);
+        commands = new PlayerCommands(this);
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
         pm.registerEvents(new MenuListener(), this);
         pm.registerEvents(prompts, this);
+        pm.registerEvents(pack, this);
+        pm.registerEvents(deaths, this);
+        pm.registerEvents(ranks, this);
+        pm.registerEvents(new ChatListener(this), this);
         pm.registerEvents(afk, this);
         pm.registerEvents(restart, this);
         pm.registerEvents(new DeathListener(this), this);
+        pm.registerEvents(commands, this);
 
-        register("xsmp", new XsmpCommand(this));
-        register("coords", new CoordsCommand());
-        register("playtime", new PlaytimeCommand(this));
-        register("seen", new SeenCommand(this));
-        register("afk", new AfkCommand(this));
-        register("mort", new DeathCommand());
+        PluginCommand xsmp = getCommand("xsmp");
+        if (xsmp != null) {
+            XsmpCommand executor = new XsmpCommand(this);
+            xsmp.setExecutor(executor);
+            xsmp.setTabCompleter(executor);
+        }
+        commands.registerShortcuts();
 
         access.start();
+        pack.start();
+        deaths.start();
+        ranks.start();
         afk.start();
 
         getLogger().info("XSMP v" + updater.currentVersion() + " activé : serveur " + (access.isOpen() ? "OUVERT" : "FERMÉ")
@@ -79,6 +97,12 @@ public final class XSMPPlugin extends JavaPlugin {
     public void onDisable() {
         if (afk != null) {
             afk.shutdown();
+        }
+        if (ranks != null) {
+            ranks.shutdown();
+        }
+        if (pack != null) {
+            pack.shutdown();
         }
         if (restart != null) {
             restart.shutdown();
@@ -106,6 +130,9 @@ public final class XSMPPlugin extends JavaPlugin {
         access.reload();
         access.scheduleChanged();
         afk.reload();
+        pack.reload();
+        ranks.refreshAll();
+        getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
 
     /** Après une mise à jour, ajoute les nouvelles options sans toucher à celles déjà modifiées. */
@@ -122,14 +149,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
     }
 
-    private void register(String name, TabExecutor executor) {
-        PluginCommand command = getCommand(name);
-        if (command == null) {
-            getLogger().severe("Commande absente de plugin.yml : " + name);
-            return;
-        }
-        command.setExecutor(executor);
-        command.setTabCompleter(executor);
+    /** Fichier .jar du plugin (le pack de ressources est lu dedans). */
+    public File jarFile() {
+        return getFile();
     }
 
     public DataStore data() {
@@ -152,7 +174,23 @@ public final class XSMPPlugin extends JavaPlugin {
         return prompts;
     }
 
+    public ResourcePackManager pack() {
+        return pack;
+    }
+
+    public DeathTracker deaths() {
+        return deaths;
+    }
+
+    public RankManager ranks() {
+        return ranks;
+    }
+
     public AfkManager afk() {
         return afk;
+    }
+
+    public PlayerCommands commands() {
+        return commands;
     }
 }

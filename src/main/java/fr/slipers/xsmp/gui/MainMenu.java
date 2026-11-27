@@ -2,7 +2,9 @@ package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.access.AccessManager;
+import fr.slipers.xsmp.command.PlayerCommands;
 import fr.slipers.xsmp.data.Whitelist;
+import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.update.Updater;
@@ -64,7 +66,7 @@ public final class MainMenu extends Menu {
         }
         scheduleLore.add("");
         scheduleLore.add("<yellow>▸ Clic pour modifier les horaires");
-        set(20, Items.item(Material.CLOCK, "<gold><bold>Horaires d'ouverture", scheduleLore),
+        set(19, Items.item(Material.CLOCK, "<gold><bold>Horaires d'ouverture", scheduleLore),
                 click -> navigate(new ScheduleMenu(plugin, viewer)));
 
         // ── Mode ──
@@ -87,7 +89,7 @@ public final class MainMenu extends Menu {
             case OPEN -> Material.LIME_DYE;
             case CLOSED -> Material.RED_DYE;
         };
-        set(22, Items.item(modeIcon, "<aqua><bold>Mode d'accès : <" + mode.color() + ">" + mode.label(), modeLore), click -> {
+        set(21, Items.item(modeIcon, "<aqua><bold>Mode d'accès : <" + mode.color() + ">" + mode.label(), modeLore), click -> {
             AccessMode next = click.isRightClick() ? mode.previous() : mode.next();
             access.setMode(next);
             Text.send(viewer, "<prefix><gray>Mode d'accès : <" + next.color() + ">" + next.label() + "</" + next.color() + ">.");
@@ -114,7 +116,7 @@ public final class MainMenu extends Menu {
         }
         wlLore.add("");
         wlLore.add("<yellow>▸ Clic pour gérer la whitelist");
-        set(24, Items.item(Material.NAME_TAG, "<green><bold>Whitelist", wlLore),
+        set(23, Items.item(Material.NAME_TAG, "<green><bold>Whitelist", wlLore),
                 click -> navigate(new WhitelistMenu(plugin, viewer, 0)));
 
         // ── Rappels ──
@@ -131,7 +133,7 @@ public final class MainMenu extends Menu {
         remLore.add("<gray>Compte à rebours final : <white>" + (countdown > 0 ? countdown + " s" : "désactivé"));
         remLore.add("");
         remLore.add("<yellow>▸ Clic pour modifier les rappels");
-        set(29, Items.item(Material.BELL, "<yellow><bold>Rappels de fermeture", remLore),
+        set(25, Items.item(Material.BELL, "<yellow><bold>Rappels de fermeture", remLore),
                 click -> navigate(new RemindersMenu(plugin, viewer)));
 
         // ── Redémarrage ──
@@ -149,7 +151,7 @@ public final class MainMenu extends Menu {
             restartLore.add("<yellow>▸ Shift + clic : dans 10 secondes");
             restartLore.add("<dark_gray>Ou : /xsmp restart \\<temps>");
         }
-        set(31, Items.item(Material.RESPAWN_ANCHOR, "<gold><bold>Redémarrer le serveur", restartLore), click -> {
+        set(28, Items.item(Material.RESPAWN_ANCHOR, "<gold><bold>Redémarrer le serveur", restartLore), click -> {
             if (plugin.restart().isScheduled()) {
                 plugin.restart().cancel();
             } else {
@@ -168,11 +170,41 @@ public final class MainMenu extends Menu {
         }
         updateLore.add("");
         updateLore.add("<yellow>▸ Clic : chercher et télécharger une mise à jour");
-        set(33, Items.item(Material.EXPERIENCE_BOTTLE, "<light_purple><bold>Mises à jour", updateLore), click -> {
+        set(34, Items.item(Material.EXPERIENCE_BOTTLE, "<light_purple><bold>Mises à jour", updateLore), click -> {
             closeLater();
             Bukkit.getScheduler().runTask(plugin, () -> viewer.performCommand("xsmp reload"));
         });
 
-        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+        // ── Commandes joueurs ──
+        List<String> cmdLore = new ArrayList<>();
+        cmdLore.add("<gray>Active ou désactive les commandes des joueurs :");
+        for (PlayerCommands.Entry e : plugin.commands().entries()) {
+            boolean enabled = plugin.commands().isEnabled(e);
+            cmdLore.add((enabled ? "<green>  ✔ " : "<red>  ✖ ") + "/" + e.id());
+        }
+        cmdLore.add("");
+        cmdLore.add("<yellow>▸ Clic pour gérer les commandes");
+        set(30, Items.item(Material.COMMAND_BLOCK, "<aqua><bold>Commandes", cmdLore),
+                click -> navigate(new CommandsMenu(plugin, viewer)));
+
+        // ── Morts & Minorant ──
+        List<String> deathLore = new ArrayList<>();
+        deathLore.add("<gray>Le joueur avec le plus de morts porte");
+        deathLore.add("<gray>le badge <#b87dff>Minorant</#b87dff>.");
+        deathLore.add("");
+        List<DeathTracker.Row> top = plugin.deaths().leaderboard();
+        if (top.isEmpty()) {
+            deathLore.add("<dark_gray>  Aucune mort pour l'instant");
+        }
+        for (int i = 0; i < Math.min(5, top.size()); i++) {
+            DeathTracker.Row row = top.get(i);
+            deathLore.add((i == 0 ? "<#b87dff>  ☠ " : "<dark_gray>  • <white>") + Text.escape(row.name()) + " <gray>— " + DeathTracker.label(row.deaths()));
+        }
+        deathLore.add("");
+        deathLore.add("<yellow>▸ Clic pour modifier les compteurs");
+        set(32, Items.item(Material.WITHER_SKELETON_SKULL, "<#b87dff><bold>Morts & Minorant", deathLore),
+                click -> navigate(new DeathsMenu(plugin, viewer, 0)));
+
+        set(40,Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
     }
 }

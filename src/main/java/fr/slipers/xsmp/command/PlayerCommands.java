@@ -1,0 +1,154 @@
+package fr.slipers.xsmp.command;
+
+import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.util.Text;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandSendEvent;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Commandes "joueurs" du plugin : accessibles en raccourci (/coords) et en sous-commande (/xsmp coords),
+ * activables / désactivables depuis le GUI. Masque les doublons /xsmp:... de l'autocomplétion.
+ */
+public final class PlayerCommands implements Listener {
+
+    public record Entry(String id, List<String> aliases, Material icon, String description, String usage,
+                        String permission, TabExecutor executor) {
+
+        public boolean matches(String input) {
+            String s = input.toLowerCase(Locale.ROOT);
+            return id.equals(s) || aliases.contains(s);
+        }
+    }
+
+    private final XSMPPlugin plugin;
+    private final Map<String, Entry> entries = new LinkedHashMap<>();
+
+    public PlayerCommands(XSMPPlugin plugin) {
+        this.plugin = plugin;
+        add(new Entry("coords", List.of("coord", "pos"), Material.COMPASS, "Partage ta position dans le chat (ou en privé)",
+                "[joueur]", "xsmp.coords", new CoordsCommand()));
+        add(new Entry("playtime", List.of("pt", "tempsdejeu"), Material.CLOCK, "Temps de jeu et classement",
+                "[joueur|top]", "xsmp.playtime", new PlaytimeCommand(plugin)));
+        add(new Entry("seen", List.of("vu"), Material.SPYGLASS, "Dernière connexion d'un joueur",
+                "<joueur>", "xsmp.seen", new SeenCommand(plugin)));
+        add(new Entry("afk", List.of(), Material.WHITE_BED, "Passer en AFK (ou en sortir)",
+                "", "xsmp.afk", new AfkCommand(plugin)));
+        add(new Entry("mort", List.of("death", "lastdeath"), Material.SKELETON_SKULL, "Coordonnées de ta dernière mort, classement des morts",
+                "[top]", "xsmp.death", new DeathCommand(plugin)));
+        add(new Entry("emojis", List.of("emoji"), Material.SUNFLOWER, "Liste des emojis du chat",
+                "", "xsmp.emojis", new EmojisCommand(plugin)));
+        add(new Entry("annonce", List.of("announcement", "announce"), Material.GOAT_HORN, "Grosse annonce à tout le serveur (admins)",
+                "<message>", "xsmp.announce", new AnnounceCommand(plugin)));
+    }
+
+    private void add(Entry entry) {
+        entries.put(entry.id(), entry);
+    }
+
+    public Collection<Entry> entries() {
+        return entries.values();
+    }
+
+    public Entry find(String input) {
+        for (Entry e : entries.values()) {
+            if (e.matches(input)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    public boolean isEnabled(Entry entry) {
+        return !plugin.data().disabledCommands().contains(entry.id());
+    }
+
+    public void setEnabled(Entry entry, boolean enabled) {
+        if (enabled) {
+            plugin.data().disabledCommands().remove(entry.id());
+        } else {
+            plugin.data().disabledCommands().add(entry.id());
+        }
+        plugin.data().save();
+        // Met à jour l'autocomplétion de tout le monde
+        Bukkit.getOnlinePlayers().forEach(Player::updateCommands);
+    }
+
+    /** Enregistre les raccourcis (/coords...) déclarés dans plugin.yml. */
+    public void registerShortcuts() {
+        for (Entry e : entries.values()) {
+            PluginCommand command = plugin.getCommand(e.id());
+            if (command == null) {
+                plugin.getLogger().severe("Commande absente de plugin.yml : " + e.id());
+                continue;
+            }
+            TabExecutor wrapper = new TabExecutor() {
+                @Override
+                public boolean onCommand(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String label, @NotNull String[] args) {
+                    return execute(e, sender, cmd, label, args);
+                }
+
+                @Override
+                public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String alias, @NotNull String[] args) {
+                    return complete(e, sender, cmd, alias, args);
+                }
+            };
+            command.setExecutor(wrapper);
+            command.setTabCompleter(wrapper);
+        }
+    }
+
+    public boolean canUse(CommandSender sender, Entry entry) {
+        return isEnabled(entry) && sender.hasPermission(entry.permission());
+    }
+
+    public boolean execute(Entry entry, CommandSender sender, Command command, String label, String[] args) {
+        if (!isEnabled(entry)) {
+            Text.send(sender, "<prefix><red>La commande <white>/" + entry.id() + "</white> est désactivée sur ce serveur.");
+            return true;
+        }
+        if (!sender.hasPermission(entry.permission())) {
+            Text.send(sender, "<prefix><red>Tu n'as pas la permission d'utiliser cette commande.");
+            return true;
+        }
+        return entry.executor().onCommand(sender, command, label, args);
+    }
+
+    public List<String> complete(Entry entry, CommandSender sender, Command command, String alias, String[] args) {
+        if (!canUse(sender, entry)) {
+            return List.of();
+        }
+        List<String> result = entry.executor().onTabComplete(sender, command, alias, args);
+        return result == null ? List.of() : result;
+    }
+
+    /** Masque /xsmp:... et les commandes désactivées de la liste envoyée au client. */
+    @EventHandler
+    public void onCommandSend(PlayerCommandSendEvent event) {
+        String namespace = plugin.getName().toLowerCase(Locale.ROOT) + ":";
+        event.getCommands().removeIf(c -> c.startsWith(namespace));
+        List<String> hidden = new ArrayList<>();
+        for (Entry e : entries.values()) {
+            if (!canUse(event.getPlayer(), e)) {
+                hidden.add(e.id());
+                hidden.addAll(e.aliases());
+            }
+        }
+        event.getCommands().removeAll(hidden);
+    }
+}

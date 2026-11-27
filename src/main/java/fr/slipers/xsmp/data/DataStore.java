@@ -5,6 +5,7 @@ import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.schedule.Schedule;
 import fr.slipers.xsmp.schedule.WeekTime;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
@@ -15,10 +16,12 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 /**
- * Données modifiées depuis le GUI : mode, créneaux, rappels, compte à rebours, whitelist (data.yml).
+ * Données modifiées depuis le GUI : mode, créneaux, rappels, compte à rebours, whitelist, commandes, morts (data.yml).
  */
 public final class DataStore {
 
@@ -34,6 +37,10 @@ public final class DataStore {
     private volatile AccessMode mode = AccessMode.AUTO;
     private volatile List<Integer> reminders = DEFAULT_REMINDERS;
     private volatile int countdown = DEFAULT_COUNTDOWN;
+    private final java.util.Set<String> disabledCommands = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> deaths = new ConcurrentHashMap<>();
+    private volatile UUID minorant;
+    private volatile boolean deathsImported;
 
     public DataStore(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -68,6 +75,21 @@ public final class DataStore {
         reminders = yaml.contains("reminders") ? sanitize(yaml.getIntegerList("reminders")) : DEFAULT_REMINDERS;
         countdown = Math.max(0, Math.min(MAX_COUNTDOWN, yaml.getInt("countdown", DEFAULT_COUNTDOWN)));
         whitelist.load(yaml.getMapList("whitelist"));
+        disabledCommands.clear();
+        disabledCommands.addAll(yaml.getStringList("disabled-commands"));
+        deaths.clear();
+        ConfigurationSection counts = yaml.getConfigurationSection("deaths.counts");
+        if (counts != null) {
+            for (String key : counts.getKeys(false)) {
+                UUID uuid = parseUuid(key);
+                int value = counts.getInt(key);
+                if (uuid != null && value > 0) {
+                    deaths.put(uuid, value);
+                }
+            }
+        }
+        minorant = parseUuid(yaml.getString("deaths.minorant"));
+        deathsImported = yaml.getBoolean("deaths.imported", false);
 
         if (fresh) {
             save();
@@ -91,10 +113,29 @@ public final class DataStore {
         yaml.set("reminders", reminders);
         yaml.set("countdown", countdown);
         yaml.set("whitelist", whitelist.serialize());
+        yaml.set("disabled-commands", disabledCommands.stream().sorted().toList());
+        yaml.set("deaths.imported", deathsImported);
+        yaml.set("deaths.minorant", minorant == null ? null : minorant.toString());
+        Map<String, Object> counts = new LinkedHashMap<>();
+        deaths.entrySet().stream()
+                .sorted(Map.Entry.<UUID, Integer>comparingByValue().reversed())
+                .forEach(e -> counts.put(e.getKey().toString(), e.getValue()));
+        yaml.set("deaths.counts", counts);
         try {
             yaml.save(file);
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, "Impossible d'enregistrer data.yml", e);
+        }
+    }
+
+    private static UUID parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -138,5 +179,33 @@ public final class DataStore {
 
     public void setCountdown(int seconds) {
         this.countdown = Math.max(0, Math.min(MAX_COUNTDOWN, seconds));
+    }
+
+    /** Commandes désactivées depuis le GUI (identifiants : coords, afk...). */
+    public java.util.Set<String> disabledCommands() {
+        return disabledCommands;
+    }
+
+    /** Nombre de morts par joueur (compteur du plugin, modifiable depuis le GUI). */
+    public Map<UUID, Integer> deaths() {
+        return deaths;
+    }
+
+    /** Joueur qui porte actuellement le tag Minorant (null si personne). */
+    public UUID minorant() {
+        return minorant;
+    }
+
+    public void setMinorant(UUID uuid) {
+        this.minorant = uuid;
+    }
+
+    /** Vrai une fois les morts des statistiques Minecraft importées (premier lancement). */
+    public boolean deathsImported() {
+        return deathsImported;
+    }
+
+    public void setDeathsImported(boolean value) {
+        this.deathsImported = value;
     }
 }

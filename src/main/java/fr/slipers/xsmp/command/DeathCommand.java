@@ -1,5 +1,6 @@
 package fr.slipers.xsmp.command;
 
+import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.Locations;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Location;
@@ -12,14 +13,24 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * /mort : coordonnées de la dernière mort, distance et direction.
+ * /mort : coordonnées de la dernière mort, distance et direction. /mort top : classement des morts (Minorant).
  */
 public final class DeathCommand implements TabExecutor {
 
+    private final XSMPPlugin plugin;
+
+    public DeathCommand(XSMPPlugin plugin) {
+        this.plugin = plugin;
+    }
+
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        if (args.length >= 1 && (args[0].equalsIgnoreCase("top") || args[0].equalsIgnoreCase("classement"))) {
+            plugin.deaths().sendLeaderboard(sender);
+            return true;
+        }
         if (!(sender instanceof Player player)) {
-            Text.send(sender, "<prefix><red>Commande réservée aux joueurs.");
+            plugin.deaths().sendLeaderboard(sender);
             return true;
         }
         Location death = player.getLastDeathLocation();
@@ -37,11 +48,17 @@ public final class DeathCommand implements TabExecutor {
         } else {
             Text.send(player, "<dark_gray>  » <gray>Dans une autre dimension que toi.");
         }
+        Text.send(player, "<dark_gray>  » <gray>Tu es mort <white>" + plugin.deaths().deaths(player.getUniqueId())
+                + " fois</white>. <click:run_command:'/mort top'><hover:show_text:'<gray>Voir le classement'>"
+                + "<#b87dff>[Classement]</#b87dff></hover></click>");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        if (args.length == 1) {
+            return XsmpCommand.filter(List.of("top"), args[0]);
+        }
         return List.of();
     }
 }

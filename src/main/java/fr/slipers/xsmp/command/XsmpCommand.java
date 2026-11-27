@@ -1,10 +1,17 @@
 package fr.slipers.xsmp.command;
 
+import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.access.AccessManager;
 import fr.slipers.xsmp.data.Whitelist;
+import fr.slipers.xsmp.feature.DeathTracker;
+import fr.slipers.xsmp.gui.CommandsMenu;
+import fr.slipers.xsmp.gui.DeathsMenu;
 import fr.slipers.xsmp.gui.MainMenu;
 import fr.slipers.xsmp.gui.WhitelistMenu;
+import fr.slipers.xsmp.pack.ResourcePackManager;
+import fr.slipers.xsmp.rank.Rank;
+import fr.slipers.xsmp.rank.RankManager;
 import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.update.Updater;
@@ -21,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * /xsmp (alias /xmp) : GUI, état, whitelist, restart, reload / mise à jour.
@@ -35,17 +43,36 @@ public final class XsmpCommand implements TabExecutor {
         this.plugin = plugin;
     }
 
+    private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
+            "version", "rang", "rangs", "morts", "commandes", "pack");
+
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        boolean admin = sender.hasPermission(Perms.ADMIN);
         if (args.length == 0) {
-            if (sender instanceof Player player) {
+            if (!admin) {
+                playerHelp(sender, label);
+            } else if (sender instanceof Player player) {
                 new MainMenu(plugin, player).open();
             } else {
                 help(sender, label);
             }
             return true;
         }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        // Commandes joueurs : /xsmp coords, /xsmp afk, /xsmp annonce...
+        PlayerCommands.Entry entry = plugin.commands().find(args[0]);
+        if (entry != null) {
+            return plugin.commands().execute(entry, sender, command, entry.id(), Arrays.copyOfRange(args, 1, args.length));
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (!admin) {
+            if (!sub.equals("help") && !sub.equals("aide")) {
+                Text.send(sender, "<prefix><red>Commande inconnue : <white>" + Text.escape(args[0]) + "</white>.");
+            }
+            playerHelp(sender, label);
+            return true;
+        }
+        switch (sub) {
             case "gui", "menu" -> {
                 if (sender instanceof Player player) {
                     new MainMenu(plugin, player).open();
@@ -61,9 +88,122 @@ public final class XsmpCommand implements TabExecutor {
             case "restart", "redemarrer", "reboot" -> restart(sender, label, args);
             case "reload", "update", "maj" -> reload(sender);
             case "version", "ver" -> version(sender);
+            case "rang", "rank" -> rank(sender, label, args);
+            case "rangs", "ranks" -> ranks(sender, label, args);
+            case "pack" -> pack(sender);
+            case "morts", "deaths", "minorant" -> deaths(sender, label, args);
+            case "commandes", "commands", "cmds" -> {
+                if (sender instanceof Player player) {
+                    new CommandsMenu(plugin, player).open();
+                } else {
+                    for (PlayerCommands.Entry e : plugin.commands().entries()) {
+                        Text.send(sender, (plugin.commands().isEnabled(e) ? "<green>✔ " : "<red>✖ ") + "/" + e.id() + " <dark_gray>— <gray>" + e.description());
+                    }
+                }
+            }
             default -> help(sender, label);
         }
         return true;
+    }
+
+    private static boolean luckPerms(CommandSender sender) {
+        if (Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
+            return true;
+        }
+        Text.send(sender, "<prefix><red>LuckPerms n'est pas installé : ajoute-le dans plugins/ pour gérer les rangs.");
+        return false;
+    }
+
+    private void rank(CommandSender sender, String label, String[] args) {
+        if (args.length < 3) {
+            Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " rang <joueur> <majorant|maire|prepa>"));
+            return;
+        }
+        Rank rank = Rank.byName(args[2]);
+        if (rank == null) {
+            Text.send(sender, "<prefix><red>Rang inconnu : <white>" + Text.escape(args[2]) + "</white> <gray>(majorant, maire, prepa)");
+            return;
+        }
+        if (rank.automatic()) {
+            Text.send(sender, "<prefix><gray>Le rang <#b87dff>Minorant</#b87dff> est automatique : il va au joueur qui a le plus de morts "
+                    + Text.escape("(/" + label + " morts)") + ".");
+            return;
+        }
+        if (!WhitelistMenu.NAME.matcher(args[1]).matches() || !luckPerms(sender)) {
+            if (!WhitelistMenu.NAME.matcher(args[1]).matches()) {
+                Text.send(sender, "<prefix><red>Pseudo invalide.");
+            }
+            return;
+        }
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + args[1] + " parent set " + rank.luckPermsGroup());
+        Text.send(sender, "<prefix><green><white>" + Text.escape(args[1]) + "</white> est maintenant <" + rank.nameColor().asHexString() + ">"
+                + rank.label() + "</" + rank.nameColor().asHexString() + ">.");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.ranks().refreshAll(), 20L);
+    }
+
+    private void ranks(CommandSender sender, String label, String[] args) {
+        if (args.length >= 2 && args[1].equalsIgnoreCase("setup")) {
+            if (!luckPerms(sender)) {
+                return;
+            }
+            for (String cmd : RankManager.luckPermsSetupCommands()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+            }
+            Text.send(sender, "<prefix><green>Groupes LuckPerms créés : <red>majorant</red> (toutes les permissions), "
+                    + "<yellow>maire</yellow>, et <gray>default</gray> = Préparationnaire.");
+            Text.send(sender, "<prefix><gray>Donne un rang avec " + Text.escape("/" + label + " rang <joueur> <rang>") + ".");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.ranks().refreshAll(), 20L);
+            return;
+        }
+        Text.send(sender, "<newline><prefix><gold><bold>Rangs</bold></gold> <gray>(attribués via les groupes LuckPerms)");
+        for (Rank r : Rank.values()) {
+            String hex = r.nameColor().asHexString();
+            String how;
+            if (r.automatic()) {
+                UUID holder = plugin.deaths().minorant();
+                how = "automatique : le joueur avec le plus de morts (" + (holder == null ? "personne" : Text.escape(DeathTracker.nameOf(holder))) + ")";
+            } else {
+                how = "groupe <white>" + r.luckPermsGroup() + "</white>" + (r == Rank.PREPARATIONNAIRE ? " (par défaut)" : ", permission " + r.permission());
+            }
+            Text.send(sender, "  <" + hex + "><bold>" + r.label() + "</bold></" + hex + "> <dark_gray>— " + how);
+        }
+        StringBuilder online = new StringBuilder();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Rank r = plugin.ranks().displayRank(p);
+            online.append("<").append(r.nameColor().asHexString()).append(">").append(p.getName()).append("</").append(r.nameColor().asHexString()).append("> ");
+        }
+        if (!online.isEmpty()) {
+            Text.send(sender, "<gray>En ligne : " + online.toString().trim());
+        }
+        Text.send(sender, "<dark_gray>Première installation : <click:suggest_command:'/" + label + " rangs setup'><gold>/" + label
+                + " rangs setup</gold></click> <dark_gray>(crée les groupes LuckPerms)");
+    }
+
+    private void pack(CommandSender sender) {
+        ResourcePackManager pack = plugin.pack();
+        if (!pack.isEnabled()) {
+            Text.send(sender, "<prefix><gray>Pack de ressources désactivé (resource-pack.enabled dans config.yml).");
+            return;
+        }
+        Text.send(sender, "<newline><prefix><gold><bold>Pack de ressources</bold></gold>");
+        Text.send(sender, "<gray>  Taille : <white>" + pack.size() / 1024 + " Ko</white> · sha1 <white>" + pack.sha1().substring(0, 10) + "...");
+        String external = plugin.getConfig().getString("resource-pack.url", "").trim();
+        if (!external.isEmpty()) {
+            Text.send(sender, "<gray>  Hébergé à l'adresse externe : <white>" + Text.escape(external));
+        } else {
+            Text.send(sender, "<gray>  Serveur intégré : " + (pack.isServing()
+                    ? "<green>actif</green> sur le port <white>" + plugin.getConfig().getInt("resource-pack.port", 25566)
+                    : "<red>arrêté</red>"));
+        }
+        if (sender instanceof Player player) {
+            String url = pack.urlFor(player);
+            Text.send(sender, "<gray>  Ton URL : <white>" + (url == null ? "<red>inconnue" : Text.escape(url)));
+            pack.send(player);
+            Text.send(sender, "<gray>  Pack renvoyé.");
+        }
+        if (pack.problem() != null) {
+            Text.send(sender, "<red>  ⚠ " + Text.escape(pack.problem()));
+        }
     }
 
     private void help(CommandSender sender, String label) {
@@ -76,7 +216,85 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "restart <temps> | cancel", "Redémarre proprement (ex : 30s, 5m, 1h)");
         line(sender, l, "reload", "Recharge la config et installe la dernière version");
         line(sender, l, "version", "Vérifie s'il existe une nouvelle version");
-        Text.send(sender, "<dark_gray>Joueurs : /coords, /playtime, /seen, /afk, /mort");
+        line(sender, l, "rang <joueur> <rang>", "Donne un rang (majorant, maire, prepa)");
+        line(sender, l, "rangs [setup]", "Liste les rangs / crée les groupes LuckPerms");
+        line(sender, l, "pack", "État du pack de ressources (et te le renvoie)");
+        line(sender, l, "morts [set|reset]", "Compteur de morts / tag Minorant (GUI)");
+        line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
+        Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
+                + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
+    }
+
+    /** Aide pour les joueurs : leurs commandes disponibles. */
+    private void playerHelp(CommandSender sender, String label) {
+        Text.send(sender, "<newline><gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>— commandes disponibles");
+        boolean any = false;
+        for (PlayerCommands.Entry e : plugin.commands().entries()) {
+            if (!plugin.commands().canUse(sender, e)) {
+                continue;
+            }
+            any = true;
+            String usage = e.usage().isEmpty() ? "" : " " + e.usage();
+            Text.send(sender, "<click:suggest_command:'/" + e.id() + (usage.isEmpty() ? "" : " ") + "'><hover:show_text:'<gray>Aussi : "
+                    + Text.escape("/" + label + " " + e.id()) + "'><gold>" + Text.escape("/" + e.id() + usage)
+                    + "</gold></hover></click> <dark_gray>—</dark_gray> <gray>" + e.description());
+        }
+        if (!any) {
+            Text.send(sender, "<gray>  Aucune commande disponible.");
+        }
+    }
+
+    private void deaths(CommandSender sender, String label, String[] args) {
+        DeathTracker deaths = plugin.deaths();
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (action) {
+            case "set", "mettre" -> {
+                if (args.length < 4) {
+                    Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " morts set <joueur> <nombre>"));
+                    return;
+                }
+                UUID uuid = deaths.find(args[2]);
+                if (uuid == null) {
+                    Text.send(sender, "<prefix><red>Joueur inconnu : <white>" + Text.escape(args[2]) + "</white> (il doit s'être déjà connecté).");
+                    return;
+                }
+                int value;
+                try {
+                    value = Integer.parseInt(args[3]);
+                } catch (NumberFormatException e) {
+                    value = -1;
+                }
+                if (value < 0 || value > DeathTracker.MAX_DEATHS) {
+                    Text.send(sender, "<prefix><red>Nombre invalide : <white>" + Text.escape(args[3]));
+                    return;
+                }
+                deaths.set(uuid, value, sender);
+                Text.send(sender, "<prefix><gray><white>" + Text.escape(DeathTracker.nameOf(uuid)) + "</white> a maintenant <white>"
+                        + DeathTracker.label(value) + "</white>.");
+            }
+            case "reset", "raz" -> {
+                if (args.length >= 3) {
+                    UUID uuid = deaths.find(args[2]);
+                    if (uuid == null) {
+                        Text.send(sender, "<prefix><red>Joueur inconnu : <white>" + Text.escape(args[2]));
+                        return;
+                    }
+                    deaths.set(uuid, 0, sender);
+                    Text.send(sender, "<prefix><gray>Morts de <white>" + Text.escape(DeathTracker.nameOf(uuid)) + "</white> remises à zéro.");
+                } else {
+                    deaths.resetAll(sender);
+                    Text.send(sender, "<prefix><gray>Compteur de morts remis à zéro pour tout le monde.");
+                }
+            }
+            default -> {
+                if (sender instanceof Player player && action.isEmpty()) {
+                    new DeathsMenu(plugin, player, 0).open();
+                    return;
+                }
+                deaths.sendLeaderboard(sender);
+                Text.send(sender, "<dark_gray>" + Text.escape("/" + label + " morts set <joueur> <nombre> | reset [joueur]"));
+            }
+        }
     }
 
     private static void line(CommandSender sender, String label, String sub, String description) {
@@ -210,10 +428,43 @@ public final class XsmpCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        boolean admin = sender.hasPermission(Perms.ADMIN);
         if (args.length == 1) {
-            return filter(List.of("status", "auto", "open", "close", "whitelist", "restart", "reload", "version", "help"), args[0]);
+            List<String> options = new ArrayList<>();
+            for (PlayerCommands.Entry e : plugin.commands().entries()) {
+                if (plugin.commands().canUse(sender, e)) {
+                    options.add(e.id());
+                }
+            }
+            if (admin) {
+                options.addAll(ADMIN_SUBCOMMANDS);
+            }
+            options.add("help");
+            return filter(options, args[0]);
+        }
+        PlayerCommands.Entry entry = plugin.commands().find(args[0]);
+        if (entry != null) {
+            return plugin.commands().complete(entry, sender, command, entry.id(), Arrays.copyOfRange(args, 1, args.length));
+        }
+        if (!admin) {
+            return List.of();
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if ((sub.equals("morts") || sub.equals("deaths") || sub.equals("minorant")) && args.length == 2) {
+            return filter(List.of("set", "reset"), args[1]);
+        }
+        if ((sub.equals("morts") || sub.equals("deaths") || sub.equals("minorant")) && args.length == 3) {
+            return filter(plugin.deaths().everyone().stream().map(DeathTracker.Row::name).toList(), args[2]);
+        }
+        if ((sub.equals("rang") || sub.equals("rank")) && args.length == 2) {
+            return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
+        }
+        if ((sub.equals("rang") || sub.equals("rank")) && args.length == 3) {
+            return filter(List.of("majorant", "maire", "prepa"), args[2]);
+        }
+        if ((sub.equals("rangs") || sub.equals("ranks")) && args.length == 2) {
+            return filter(List.of("setup"), args[1]);
+        }
         if ((sub.equals("whitelist") || sub.equals("wl")) && args.length == 2) {
             return filter(List.of("add", "remove", "list"), args[1]);
         }

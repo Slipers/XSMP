@@ -42,6 +42,13 @@ class ConfigMessagesTest {
                 Placeholder.unparsed("in", "4 jours"),
                 Placeholder.unparsed("until", "jusqu'à lundi à 00:00"),
                 Placeholder.unparsed("player", "Steve"),
+                Placeholder.unparsed("author", "Slipers"),
+                Placeholder.unparsed("deaths", "3 morts"),
+                Placeholder.unparsed("previous", "Alex"),
+                Placeholder.component("badge", Component.text("[Majorant]")),
+                Placeholder.component("name", Component.text("Steve")),
+                Placeholder.component("rank", Component.text("Majorant")),
+                Placeholder.component("message", Component.text("Salut")),
                 Placeholder.component("reopen_line", Component.text("Réouverture vendredi à 12:00")));
 
         assertTrue(messages.size() > 20);
