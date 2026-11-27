@@ -283,7 +283,10 @@ public final class DiscordNotifier implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
-        int online = Bukkit.getOnlinePlayers().size();
+        if (plugin.vanish().isVanished(p)) {
+            return;
+        }
+        int online = plugin.vanish().visibleCount();
         if (!p.hasPlayedBefore()) {
             send(DiscordEvent.FIRST_JOIN, null, "**" + escape(p.getName()) + "** rejoint le serveur pour la première fois, bienvenue ! 🎉",
                     p.getUniqueId(), p.getName());
@@ -295,7 +298,10 @@ public final class DiscordNotifier implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player p = event.getPlayer();
-        int online = Math.max(0, Bukkit.getOnlinePlayers().size() - 1);
+        if (plugin.vanish().isVanished(p)) {
+            return;
+        }
+        int online = Math.max(0, plugin.vanish().visibleCount() - 1);
         send(DiscordEvent.QUIT, null, "**" + escape(p.getName()) + "** s'est déconnecté (" + online + " en ligne)", p.getUniqueId(), p.getName());
     }
 

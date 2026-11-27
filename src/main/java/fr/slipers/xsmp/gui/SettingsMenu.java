@@ -15,7 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Réglages du serveur : redémarrage chaque nuit, sauvegardes, monde figé, mentions, tab list, Minorant.
+ * Réglages du serveur : redémarrage chaque nuit, sauvegardes, monde figé, mentions, tab list, Minorant,
+ * coordonnées de mort, kills, mises à jour à chaud, alertes TopLuck.
  * Les valeurs sont enregistrées dans config.yml.
  */
 public final class SettingsMenu extends Menu {
@@ -163,6 +164,18 @@ public final class SettingsMenu extends Menu {
         toggle(24, Material.WITHER_SKELETON_SKULL, "Tag Minorant", "minorant.enabled", true,
                 List.of("<gray>Le joueur avec le plus de morts porte", "<gray>le badge <#b87dff>Minorant</#b87dff>."),
                 () -> plugin.ranks().refreshAll());
+
+        // ── Morts / mises à jour / anti x-ray ──
+        toggle(28, Material.RECOVERY_COMPASS, "Coordonnées de mort", "death-coords.enabled", true,
+                List.of("<gray>Le joueur reçoit en privé les coordonnées", "<gray>de sa mort, et les retrouve avec /mort.",
+                        "<gray>Désactivé : plus aucune coordonnée de mort."), null);
+        toggle(30, Material.IRON_SWORD, "Un kill rachète une mort", "minorant.kill-removes-death", true,
+                List.of("<gray>Tuer un autre joueur retire 1 mort", "<gray>au tueur (jamais en dessous de 0)."), null);
+        toggle(32, Material.EXPERIENCE_BOTTLE, "Mises à jour sans redémarrage", "updater.hot-reload", true,
+                List.of("<gray>Une nouvelle version de XSMP s'installe", "<gray>toute seule en 1 seconde, sans redémarrer",
+                        "<gray>le serveur. Sinon : au prochain redémarrage."), null);
+        toggle(34, Material.DIAMOND_ORE, "Alertes TopLuck (x-ray)", "topluck.alerts", true,
+                List.of("<gray>Préviens les admins (et Discord) quand", "<gray>un joueur trouve beaucoup trop de", "<gray>minerais rares (/xsmp topluck)."), null);
 
         set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
         set(40, Items.item(Material.BOOK, "<yellow><bold>Réglages",

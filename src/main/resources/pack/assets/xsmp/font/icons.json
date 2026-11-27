@@ -5,6 +5,7 @@
     {"type": "bitmap", "file": "xsmp:font/badge/majorant.png", "height": 9, "ascent": 8, "chars": ["\ue001"]},
     {"type": "bitmap", "file": "xsmp:font/badge/maire.png", "height": 9, "ascent": 8, "chars": ["\ue002"]},
     {"type": "bitmap", "file": "xsmp:font/badge/minorant.png", "height": 9, "ascent": 8, "chars": ["\ue004"]},
+    {"type": "bitmap", "file": "xsmp:font/badge/mvp.png", "height": 9, "ascent": 8, "chars": ["\ue005"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/smile.png", "height": 9, "ascent": 8, "chars": ["\ue100"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/joy.png", "height": 9, "ascent": 8, "chars": ["\ue101"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/sob.png", "height": 9, "ascent": 8, "chars": ["\ue102"]},

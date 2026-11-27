@@ -74,9 +74,17 @@ public final class AccessManager {
             task.cancel();
             task = null;
         }
-        if (frozenByUs) {
+        // Pendant une installation à chaud, le monde reste figé : la nouvelle version le reprend en main
+        if (frozenByUs && !plugin.isHotSwapping()) {
             Bukkit.getServerTickManager().setFrozen(false);
             frozenByUs = false;
+        }
+    }
+
+    /** Installation à chaud : le monde a été figé par l'ancienne version, on le reprend sans message. */
+    public void adoptFreeze() {
+        if (Bukkit.getServerTickManager().isFrozen()) {
+            frozenByUs = true;
         }
     }
 

@@ -75,7 +75,7 @@ public final class TabListManager implements Listener {
         String tpsColor = tps >= 18 ? "green" : tps >= 15 ? "yellow" : "red";
         UUID minorant = plugin.deaths().isEnabled() ? plugin.deaths().minorant() : null;
         return TagResolver.resolver(
-                Text.ph("online", String.valueOf(Bukkit.getOnlinePlayers().size())),
+                Text.ph("online", String.valueOf(plugin.vanish().visibleCount())),
                 Text.ph("max", String.valueOf(Bukkit.getMaxPlayers())),
                 Text.phc("tps", Text.mm("<" + tpsColor + ">" + String.format("%.1f", tps))),
                 Text.ph("time", now.format(HOUR)),

@@ -43,6 +43,8 @@ public final class DataStore {
     private volatile boolean deathsImported;
     /** Notifications Discord activées (null = réglages par défaut). */
     private volatile java.util.Set<String> discordEvents;
+    /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
+    private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
     public DataStore(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -92,6 +94,13 @@ public final class DataStore {
         }
         minorant = parseUuid(yaml.getString("deaths.minorant"));
         deathsImported = yaml.getBoolean("deaths.imported", false);
+        vanished.clear();
+        for (String s : yaml.getStringList("vanished")) {
+            UUID uuid = parseUuid(s);
+            if (uuid != null) {
+                vanished.add(uuid);
+            }
+        }
         discordEvents = yaml.contains("discord-events") ? ConcurrentHashMap.newKeySet() : null;
         if (discordEvents != null) {
             discordEvents.addAll(yaml.getStringList("discord-events"));
@@ -127,6 +136,7 @@ public final class DataStore {
                 .sorted(Map.Entry.<UUID, Integer>comparingByValue().reversed())
                 .forEach(e -> counts.put(e.getKey().toString(), e.getValue()));
         yaml.set("deaths.counts", counts);
+        yaml.set("vanished", vanished.stream().map(UUID::toString).sorted().toList());
         if (discordEvents != null) {
             yaml.set("discord-events", discordEvents.stream().sorted().toList());
         }
@@ -191,6 +201,10 @@ public final class DataStore {
     }
 
     /** Commandes désactivées depuis le GUI (identifiants : coords, afk...). */
+    public java.util.Set<UUID> vanished() {
+        return vanished;
+    }
+
     public java.util.Set<String> disabledCommands() {
         return disabledCommands;
     }

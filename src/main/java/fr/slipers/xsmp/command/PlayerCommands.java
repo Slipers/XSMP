@@ -55,6 +55,10 @@ public final class PlayerCommands implements Listener {
                 "", "xsmp.emojis", new EmojisCommand(plugin)));
         add(new Entry("annonce", List.of("announcement", "announce"), Material.GOAT_HORN, "Grosse annonce à tout le serveur (admins)",
                 "<message>", "xsmp.announce", new AnnounceCommand(plugin)));
+        add(new Entry("vanish", List.of("v"), Material.GLASS, "Devenir invisible pour les joueurs (admins)",
+                "[joueur|list]", "xsmp.vanish", new VanishCommand(plugin)));
+        add(new Entry("restartwhen", List.of("redemarrage"), Material.RECOVERY_COMPASS, "Heure du prochain redémarrage du serveur",
+                "", "xsmp.restartwhen", new RestartWhenCommand(plugin)));
     }
 
     private void add(Entry entry) {

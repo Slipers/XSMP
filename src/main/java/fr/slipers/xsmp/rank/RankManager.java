@@ -174,18 +174,33 @@ public final class RankManager implements Listener {
         remove(event.getPlayer());
     }
 
+    /** Commandes LuckPerms pour créer le groupe d'un rang (sans effet s'il existe déjà). */
+    public static List<String> groupSetupCommands(Rank rank) {
+        if (rank.automatic() || rank == Rank.PREPARATIONNAIRE) {
+            return List.of();
+        }
+        String g = rank.luckPermsGroup();
+        return List.of("lp creategroup " + g,
+                "lp group " + g + " setweight " + rank.listOrder(),
+                "lp group " + g + " permission set " + rank.permission() + " true");
+    }
+
     /** Commandes LuckPerms pour créer les groupes de rangs. */
     public static List<String> luckPermsSetupCommands() {
         return List.of(
                 "lp creategroup majorant",
                 "lp creategroup maire",
+                "lp creategroup mvp",
                 "lp group majorant setweight 300",
                 "lp group maire setweight 200",
+                "lp group mvp setweight 150",
                 "lp group majorant permission set xsmp.rank.majorant true",
                 "lp group majorant permission set * true",
                 "lp group maire permission set xsmp.rank.maire true",
+                "lp group mvp permission set xsmp.rank.mvp true",
                 "lp group majorant setdisplayname Majorant",
                 "lp group maire setdisplayname Maire",
+                "lp group mvp setdisplayname MVP",
                 "lp group default setdisplayname Préparationnaire");
     }
 }

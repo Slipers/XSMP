@@ -5,6 +5,8 @@ import fr.slipers.xsmp.access.AccessManager;
 import fr.slipers.xsmp.command.PlayerCommands;
 import fr.slipers.xsmp.data.Whitelist;
 import fr.slipers.xsmp.feature.DeathTracker;
+import fr.slipers.xsmp.feature.MobCaps;
+import fr.slipers.xsmp.feature.VanishManager;
 import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.update.Updater;
@@ -19,12 +21,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Panneau principal /xsmp.
+ * Panneau principal /xsmp, sur deux pages :
+ * 1. Serveur (ouverture, horaires, whitelist, rappels, redémarrage, mises à jour, réglages)
+ * 2. Joueurs & monde (commandes, morts, TopLuck, Discord, vanish, mobs)
  */
 public final class MainMenu extends Menu {
 
+    public static final int PAGES = 2;
+    /** Page « Joueurs & monde » (les sous-menus de cette page y reviennent). */
+    public static final int PAGE_PLAYERS = 1;
+
+    private final int page;
+
     public MainMenu(XSMPPlugin plugin, Player viewer) {
+        this(plugin, viewer, 0);
+    }
+
+    public MainMenu(XSMPPlugin plugin, Player viewer, int page) {
         super(plugin, viewer);
+        this.page = Math.max(0, Math.min(PAGES - 1, page));
     }
 
     @Override
@@ -34,11 +49,27 @@ public final class MainMenu extends Menu {
 
     @Override
     protected String title() {
-        return "<gradient:#ff9a3c:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>• Administration";
+        return "<gradient:#ff9a3c:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>• "
+                + (page == PAGE_PLAYERS ? "Joueurs & monde" : "Administration") + " (" + (page + 1) + "/" + PAGES + ")";
     }
 
     @Override
     protected void build() {
+        if (page == PAGE_PLAYERS) {
+            buildPlayers();
+            set(36, Items.item(Material.ARROW, "<gray>◀ Page précédente", "<dark_gray>Serveur : ouverture, horaires,", "<dark_gray>whitelist, redémarrage, réglages..."),
+                    click -> navigate(new MainMenu(plugin, viewer, 0)));
+        } else {
+            buildServer();
+            set(44, Items.item(Material.ARROW, "<gray>Page suivante ▶", "<dark_gray>Joueurs & monde : commandes, morts,", "<dark_gray>TopLuck, Discord, vanish, mobs..."),
+                    click -> navigate(new MainMenu(plugin, viewer, PAGE_PLAYERS)));
+        }
+        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+    }
+
+    // ───────────────────────────── Page 1 : serveur ─────────────────────────────
+
+    private void buildServer() {
         AccessManager access = plugin.access();
         boolean open = access.isOpen();
 
@@ -144,7 +175,7 @@ public final class MainMenu extends Menu {
             restartLore.add("<red>▸ Clic : annuler le redémarrage");
         } else {
             restartLore.add("<gray>Redémarre proprement le serveur avec un");
-            restartLore.add("<gray>compte à rebours (et installe les mises à jour).");
+            restartLore.add("<gray>compte à rebours.");
             java.time.LocalTime daily = plugin.restart().dailyTime();
             if (daily != null) {
                 restartLore.add("<gray>Automatique chaque nuit à <white>" + daily + "</white> <dark_gray>(Réglages)");
@@ -155,7 +186,7 @@ public final class MainMenu extends Menu {
             restartLore.add("<yellow>▸ Shift + clic : dans 10 secondes");
             restartLore.add("<dark_gray>Ou : /xsmp restart \\<temps>");
         }
-        set(28, Items.item(Material.RESPAWN_ANCHOR, "<gold><bold>Redémarrer le serveur", restartLore), click -> {
+        set(29, Items.item(Material.RESPAWN_ANCHOR, "<gold><bold>Redémarrer le serveur", restartLore), click -> {
             if (plugin.restart().isScheduled()) {
                 plugin.restart().cancel();
             } else {
@@ -167,17 +198,32 @@ public final class MainMenu extends Menu {
 
         // ── Mise à jour ──
         Updater updater = plugin.updater();
+        boolean hot = updater.hotReloadEnabled();
         List<String> updateLore = new ArrayList<>();
         updateLore.add("<gray>Version installée : <white>v" + updater.currentVersion());
         if (updater.pendingVersion() != null) {
-            updateLore.add("<green>v" + updater.pendingVersion() + " téléchargée, installée au prochain redémarrage");
+            updateLore.add("<green>v" + updater.pendingVersion() + " téléchargée"
+                    + (hot ? ", installation sans redémarrage" : ", installée au prochain redémarrage"));
         }
+        updateLore.add("<gray>Installation automatique à chaud : " + (hot ? "<green>activée" : "<red>désactivée") + " <dark_gray>(Réglages)");
         updateLore.add("");
-        updateLore.add("<yellow>▸ Clic : chercher et télécharger une mise à jour");
-        set(34, Items.item(Material.EXPERIENCE_BOTTLE, "<light_purple><bold>Mises à jour", updateLore), click -> {
+        updateLore.add("<yellow>▸ Clic : chercher et installer une mise à jour");
+        set(31, Items.item(Material.EXPERIENCE_BOTTLE, "<light_purple><bold>Mises à jour", updateLore), click -> {
             closeLater();
             Bukkit.getScheduler().runTask(plugin, () -> viewer.performCommand("xsmp reload"));
         });
+
+        // ── Réglages ──
+        set(33, Items.item(Material.COMPARATOR, "<gray><bold>Réglages",
+                        "<gray>Redémarrage chaque nuit, sauvegardes,", "<gray>monde figé, mentions, tab list...", "", "<yellow>▸ Clic pour ouvrir"),
+                click -> navigate(new SettingsMenu(plugin, viewer)));
+    }
+
+    // ───────────────────────────── Page 2 : joueurs & monde ─────────────────────────────
+
+    private void buildPlayers() {
+        set(4, Items.item(Material.PLAYER_HEAD, "<gold><bold>Joueurs & monde",
+                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>vanish et apparition des mobs."));
 
         // ── Commandes joueurs ──
         List<String> cmdLore = new ArrayList<>();
@@ -188,7 +234,7 @@ public final class MainMenu extends Menu {
         }
         cmdLore.add("");
         cmdLore.add("<yellow>▸ Clic pour gérer les commandes");
-        set(30, Items.item(Material.COMMAND_BLOCK, "<aqua><bold>Commandes", cmdLore),
+        set(19, Items.item(Material.COMMAND_BLOCK, "<aqua><bold>Commandes", cmdLore),
                 click -> navigate(new CommandsMenu(plugin, viewer)));
 
         // ── Morts & Minorant ──
@@ -206,8 +252,14 @@ public final class MainMenu extends Menu {
         }
         deathLore.add("");
         deathLore.add("<yellow>▸ Clic pour modifier les compteurs");
-        set(32, Items.item(Material.WITHER_SKELETON_SKULL, "<#b87dff><bold>Morts & Minorant", deathLore),
+        set(21, Items.item(Material.WITHER_SKELETON_SKULL, "<#b87dff><bold>Morts & Minorant", deathLore),
                 click -> navigate(new DeathsMenu(plugin, viewer, 0)));
+
+        // ── TopLuck (anti x-ray) ──
+        set(23, Items.item(Material.DIAMOND_ORE, "<#ff7a59><bold>TopLuck",
+                        "<gray>Minerais rares trouvés par chaque joueur", "<gray>comparés aux blocs minés (anti x-ray).", "",
+                        "<yellow>▸ Clic pour ouvrir"),
+                click -> navigate(new TopLuckMenu(plugin, viewer)));
 
         // ── Discord ──
         List<String> discordLore = new ArrayList<>();
@@ -218,14 +270,44 @@ public final class MainMenu extends Menu {
                 : plugin.discord().isConfigured() ? "<red>● Désactivé" : "<red>● Aucun lien de webhook");
         discordLore.add("");
         discordLore.add("<yellow>▸ Clic pour régler");
-        set(38, Items.item(Material.GLOW_ITEM_FRAME, "<#5865F2><bold>Discord", discordLore),
+        set(25, Items.item(Material.GLOW_ITEM_FRAME, "<#5865F2><bold>Discord", discordLore),
                 click -> navigate(new DiscordMenu(plugin, viewer)));
 
-        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+        // ── Vanish ──
+        VanishManager vanish = plugin.vanish();
+        boolean hidden = vanish.isVanished(viewer);
+        List<String> vanishLore = new ArrayList<>();
+        vanishLore.add("<gray>Invisible pour les joueurs, absent de la tab");
+        vanishLore.add("<gray>list, faux message de déconnexion.");
+        vanishLore.add("");
+        vanishLore.add("<gray>Toi : " + (hidden ? "<aqua>invisible" : "<white>visible"));
+        List<Player> vanished = vanish.vanishedOnline();
+        if (!vanished.isEmpty()) {
+            vanishLore.add("<gray>En vanish : <aqua>" + Text.escape(String.join(", ", vanished.stream().map(Player::getName).toList())));
+        }
+        vanishLore.add("");
+        vanishLore.add("<yellow>▸ Clic : " + (hidden ? "redevenir visible" : "passer en vanish"));
+        vanishLore.add("<dark_gray>Ou : /vanish [joueur|list]");
+        set(30, hidden ? Items.glow(Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore))
+                : Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore), click -> {
+            if (!viewer.hasPermission("xsmp.vanish")) {
+                playError();
+                Text.send(viewer, "<prefix><red>Il te faut la permission xsmp.vanish.");
+                return;
+            }
+            vanish.toggle(viewer, viewer);
+            refresh();
+        });
 
-        // ── Réglages ──
-        set(42, Items.item(Material.COMPARATOR, "<gray><bold>Réglages",
-                        "<gray>Redémarrage chaque nuit, sauvegardes,", "<gray>monde figé, mentions, tab list...", "", "<yellow>▸ Clic pour ouvrir"),
-                click -> navigate(new SettingsMenu(plugin, viewer)));
+        // ── Mobs ──
+        MobCaps mobs = plugin.mobs();
+        int passive = mobs.percent(MobCaps.Kind.PASSIVE);
+        int hostile = mobs.percent(MobCaps.Kind.HOSTILE);
+        set(32, Items.item(Material.ZOMBIE_HEAD, "<green><bold>Apparition des mobs",
+                        "<gray>Plus ou moins de mobs dans le monde,", "<gray>en % du nombre normal.", "",
+                        "<gray>Passifs : " + MobCaps.coloredPercent(passive),
+                        "<gray>Agressifs : " + MobCaps.coloredPercent(hostile), "",
+                        "<yellow>▸ Clic pour régler"),
+                click -> navigate(new MobsMenu(plugin, viewer)));
     }
 }

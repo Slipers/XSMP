@@ -44,8 +44,13 @@ updater:
   # Vérifie la présence d'une nouvelle version à chaque démarrage du serveur
   check-on-startup: true
   # Télécharge automatiquement la nouvelle version trouvée au démarrage
-  # (elle est installée au redémarrage suivant)
   download-on-startup: true
+  # Vérifie aussi régulièrement pendant que le serveur tourne (en minutes, 0 = jamais)
+  check-interval-minutes: 10
+  # Installe la mise à jour téléchargée tout de suite, SANS redémarrer le serveur
+  # (le plugin est déchargé puis rechargé en 1 seconde ; reporté pendant un redémarrage,
+  # une sauvegarde ou juste avant une fermeture). false = installée au prochain redémarrage.
+  hot-reload: true
 
 restart:
   # SHUTDOWN : arrête proprement le serveur, ton panel le relance automatiquement
@@ -85,8 +90,13 @@ afk:
   # Annonce dans le chat quand un joueur devient / n'est plus AFK
   announce: true
 
+vanish:
+  # /vanish : les joueurs en vanish ne ramassent pas les objets (sinon les autres les voient disparaître)
+  no-pickup: true
+
 death-coords:
-  # Envoie au joueur ses coordonnées de mort (en privé)
+  # Envoie au joueur ses coordonnées de mort (en privé) et les montre dans /mort
+  # (false = plus aucune coordonnée de mort affichée ; réglable aussi dans /xsmp → Réglages)
   enabled: true
 
 resource-pack:
@@ -143,6 +153,34 @@ minorant:
   # Le joueur qui a le plus de morts porte le badge Minorant (à la place de son rang),
   # jusqu'à ce que quelqu'un le dépasse. Compteurs modifiables dans /xsmp -> Morts & Minorant.
   enabled: true
+  # Tuer un autre joueur retire 1 mort au tueur (jamais en dessous de 0)
+  kill-removes-death: true
+
+mobs:
+  # Nombre de mobs qui apparaissent naturellement, en % du normal (100 = vanilla), modifiable dans
+  # /xsmp -> page 2 -> Apparition des mobs, ou /xsmp mobs <passifs|agressifs> <%>. De 0 (aucun) à 500.
+  # Passifs : animaux, poissons, chauves-souris, axolotls... Agressifs : zombies, squelettes, creepers...
+  # Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
+  passive-percent: 100
+  hostile-percent: 100
+
+topluck:
+  # /xsmp topluck : minerais rares trouvés par chaque joueur comparés aux blocs minés (anti x-ray).
+  # Les chiffres viennent des statistiques Minecraft : tout l'historique compte, joueurs hors ligne compris.
+  # Prévient les admins en jeu (et Discord) quand un joueur dépasse un seuil
+  alerts: true
+  # Score de chance à partir duquel on alerte (50 = seuil atteint, 100 = deux fois le seuil)
+  alert-score: 50
+  # Délai minimum entre deux alertes pour un même joueur (minutes)
+  alert-cooldown-minutes: 15
+  # Blocs minés minimum (pierre, deepslate... ou netherrack...) avant de juger un joueur
+  min-blocks: 300
+  # Seuils suspects, en % des blocs minés (un joueur normal tourne autour de 0,2-0,5 % de diamants).
+  # Attention : miner à la TNT ou aux lits ne compte pas les blocs détruits (faux positifs possibles sur les débris).
+  thresholds:
+    diamond: 1.0
+    emerald: 0.5
+    ancient-debris: 2.0
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "
@@ -211,6 +249,16 @@ messages:
   # ───── AFK ─────  (<player> = pseudo)
   afk-on: "<gray>✦ <player> est maintenant AFK</gray>"
   afk-off: "<gray>✦ <player> n'est plus AFK</gray>"
+
+  # ───── Vanish (/vanish) ─────
+  vanish-on: "<prefix><aqua>Tu es invisible.</aqua> <gray>Les joueurs te croient déconnecté ; les admins te voient toujours."
+  vanish-off: "<prefix><green>Tu es de nouveau visible.</green> <gray>Les joueurs voient ta « connexion »."
+  vanish-still: "<prefix><aqua>Tu es toujours en vanish</aqua> <gray>(personne n'a vu ta connexion). /vanish pour réapparaître."
+  vanish-actionbar: "<aqua>✦ Vanish : tu es invisible ✦</aqua>"
+  # Aux admins (xsmp.vanish.see) : <player>
+  vanish-admin-on: "<prefix><gray><player> passe en <aqua>vanish</aqua>."
+  vanish-admin-off: "<prefix><gray><player> sort du <aqua>vanish</aqua>."
+  vanish-admin-join: "<prefix><gray><player> s'est connecté en <aqua>vanish</aqua>."
   # Ajouté après le pseudo dans la tab list et au-dessus de la tête
   afk-suffix: " <gray>[AFK]</gray>"
 
@@ -265,6 +313,8 @@ messages:
   minorant-title: "<#b87dff><bold>☠ MINORANT ☠</bold></#b87dff>"
   minorant-subtitle: "<gray>Tu as le plus de morts du serveur (<white><deaths></white>)</gray>"
   minorant-reset: "<prefix><gray>Le compteur de morts a été remis à zéro : plus personne n'est <#b87dff>Minorant</#b87dff>.</gray>"
+  # Message au tueur : <player> = joueur tué, <deaths> = ses morts restantes ("3 morts")
+  kill-death-removed: "<prefix><green>⚔ Tu as tué <white><player></white> : une mort rachetée !</green> <gray>Tu es maintenant à <white><deaths></white>.</gray>"
 
   # ───── Monde figé (serveur fermé par le planning) ─────
   freeze-on: "<prefix><aqua>❄</aqua> <gray>Le serveur est fermé : le monde est <aqua>figé</aqua> (le temps ne passe plus, rien ne pousse) jusqu'à la réouverture.</gray>"

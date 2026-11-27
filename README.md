@@ -13,10 +13,13 @@ Un badge s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **ta
 |---|---|---|
 | **Majorant** | rouge | groupe LuckPerms `majorant` (permission `xsmp.rank.majorant`, toutes les permissions) |
 | **Maire** | jaune | groupe LuckPerms `maire` (permission `xsmp.rank.maire`, tu ajoutes ses permissions toi-même) |
+| **MVP** | cyan (icône diamant) | groupe LuckPerms `mvp` (permission `xsmp.rank.mvp`), créé tout seul au premier `/xsmp rang <joueur> mvp` |
 | **Préparationnaire** | gris | tous les autres joueurs (groupe `default`) |
 | **Minorant** | violet | **automatique** : le joueur qui a le **plus de morts**. Le badge remplace son rang jusqu'à ce que quelqu'un le dépasse, puis il retrouve son rang. |
 
 - Le compteur de morts démarre avec les statistiques Minecraft déjà existantes. Dans le GUI (`/xsmp` → *Morts & Minorant*), tu peux le modifier pour chaque joueur (+1, -1, valeur exacte) ou tout remettre à zéro.
+- **Tuer un autre joueur rachète une mort** : le tueur perd 1 mort (jamais en dessous de 0), ce qui peut lui faire perdre le tag Minorant. Désactivable dans `/xsmp` → *Réglages*.
+- Les **coordonnées de mort** (message privé à la mort + `/mort`) se désactivent aussi dans *Réglages*.
 - La tab list est triée par rang, et le tag `[AFK]` s'affiche après le pseudo.
 
 ### Pack de ressources
@@ -66,8 +69,22 @@ Les mentions `@everyone` sont toujours bloquées.
 
 ### Redémarrage et mises à jour
 - `/xsmp restart <temps>` : compte à rebours adapté au délai (messages dans le chat, puis boss bar pour les 5 dernières minutes, puis titres). Le plugin cherche et télécharge la dernière version, déconnecte les joueurs avec un message, sauvegarde les mondes, puis s'arrête proprement (le panel relance le serveur).
-- `/xsmp reload` : recharge la config, cherche une nouvelle version sur GitHub, la télécharge et propose de redémarrer (boutons cliquables).
-- **À chaque démarrage**, le plugin vérifie s'il existe une nouvelle version (et la télécharge si tu le veux).
+- **Mises à jour sans redémarrage** : toutes les 10 minutes (et à chaque démarrage), le plugin regarde s'il y a une nouvelle release. Si oui, il la télécharge et **l'installe à chaud** : il se décharge et se recharge en une seconde, sans redémarrer le serveur ni déconnecter personne. Les admins connectés sont prévenus (et Discord). L'installation attend la fin d'un redémarrage prévu, d'une sauvegarde, ou d'une fermeture imminente. Si la nouvelle version n'arrive pas à démarrer, l'ancienne est remise en place automatiquement.
+- `/xsmp reload` : recharge la config et fait la même chose tout de suite.
+- Pour revenir à l'ancien fonctionnement (installation au prochain redémarrage), mets `updater.hot-reload: false` ou décoche *Mises à jour sans redémarrage* dans *Réglages*.
+
+### TopLuck (anti x-ray)
+`/xsmp topluck` ouvre un classement des joueurs selon leur « chance » aux minerais rares : diamants, émeraudes et débris antiques trouvés, comparés aux blocs minés autour (pierre, deepslate, netherrack...). Les chiffres viennent des statistiques Minecraft, donc **tout l'historique du serveur** compte, joueurs hors ligne compris.
+- Pour chaque joueur : blocs minés, nombre et % de chaque minerai, comparaison à la moyenne du serveur, **score de chance** sur 100 (50 = seuil suspect atteint) et ses dernières trouvailles avec les coordonnées.
+- Clic gauche : se téléporter au joueur, clic droit : voir son inventaire, Maj + clic : son coffre de l'Ender, touche Q : détail dans le chat (avec boutons [TP] vers chaque filon trouvé).
+- **Alertes** : quand un joueur dépasse un seuil, les admins connectés sont prévenus (et Discord, notification *Alertes TopLuck*). Seuils réglables dans `config.yml` (section `topluck`).
+- Attention aux faux positifs : miner à la TNT ou aux lits ne compte pas les blocs détruits, et trouver des diamants dans une grotte en minant peu de pierre fait monter le score. C'est un indice pour aller vérifier, pas une preuve.
+
+### Apparition des mobs
+Dans `/xsmp` (page 2) ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`).
+- Pas assez de vaches ? Monte les passifs. Trop de monstres la nuit ? Baisse les agressifs.
+- Baisser les passifs n'enlève pas les animaux déjà là (ça empêche seulement d'en faire apparaître d'autres) ; les monstres en trop, eux, disparaissent d'eux-mêmes.
+- Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
 
 ### Commandes pour les joueurs
 Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coords`). Les doublons `/xsmp:…` sont masqués de l'autocomplétion. Chaque commande peut être **désactivée** dans le GUI (`/xsmp` → *Commandes*). Elle ne marche alors plus pour personne et disparaît de l'autocomplétion.
@@ -81,6 +98,8 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/mort [top]` | Coordonnées de ta dernière mort, distance et direction (tu les reçois aussi en privé à chaque mort). `/mort top` : classement des morts. |
 | `/emojis` | Liste des emojis, clic pour les insérer. |
 | `/annonce <message>` | Annonce à tout le serveur (permission `xsmp.announce`, ops par défaut). |
+| `/vanish [joueur\|list]` (`/v`) | Devient invisible pour les joueurs : disparaît de la tab list, du compteur de joueurs et de Discord, avec un faux message de déconnexion / connexion ; les monstres l'ignorent. Les admins (`xsmp.vanish.see`) le voient toujours. Gardé à la déconnexion (permission `xsmp.vanish`, ops par défaut). |
+| `/restartwhen` | Heure du prochain redémarrage du serveur (celui de la nuit, ou un redémarrage déjà lancé). |
 
 `/xsmp` sans argument affiche aux joueurs la liste de leurs commandes.
 
@@ -88,7 +107,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 
 | Commande | Description |
 |---|---|
-| `/xsmp` (ou `/xmp`) | Ouvre le panneau d'administration |
+| `/xsmp` (ou `/xmp`) | Ouvre le panneau d'administration (2 pages : serveur, puis joueurs & monde) |
 | `/xsmp status` | État du serveur, prochaine fermeture/réouverture |
 | `/xsmp auto` / `open` / `close` | Change le mode d'accès |
 | `/xsmp whitelist add <pseudo...>` | Ajoute un ou plusieurs joueurs |
@@ -98,16 +117,19 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp restart cancel` | Annule le redémarrage |
 | `/xsmp reload` | Recharge la config et télécharge la dernière version |
 | `/xsmp version` | Vérifie la version sans rien télécharger |
-| `/xsmp rangs setup` | Crée les groupes LuckPerms `majorant` et `maire` (à faire une fois) |
+| `/xsmp rangs setup` | Crée les groupes LuckPerms `majorant`, `maire` et `mvp` (à faire une fois) |
 | `/xsmp rangs` | Liste les rangs et les joueurs connectés |
-| `/xsmp rang <joueur> <majorant\|maire\|prepa>` | Donne un rang (via LuckPerms) |
+| `/xsmp rang <joueur> <majorant\|maire\|mvp\|prepa>` | Donne un rang (via LuckPerms) |
 | `/xsmp morts` | GUI des compteurs de morts / Minorant |
 | `/xsmp morts set <joueur> <nombre>` | Change le nombre de morts d'un joueur |
 | `/xsmp morts reset [joueur]` | Remet à zéro un joueur ou tout le monde |
 | `/xsmp commandes` | GUI pour activer / désactiver les commandes joueurs |
 | `/xsmp pack` | État du pack de ressources (et te le renvoie) |
+| `/xsmp topluck [joueur]` | Classement TopLuck (GUI), ou détail d'un joueur dans le chat |
+| `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
+| `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
 
-**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis` (tout le monde).
+**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen` (tout le monde).
 
 ## Installation
 
@@ -120,7 +142,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
    - colle le token dans `updater.token`, puis tape `/xsmp reload`.
 4. Sur ton panel, active le **redémarrage automatique** quand le serveur s'arrête, pour que `/xsmp restart` relance bien le serveur. Si tu lances le serveur avec un script en boucle, mets plutôt `restart.method: SCRIPT`.
 5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Discord*.
-6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois et `/xsmp rang <pseudo> majorant` (ou `maire`).
+6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois et `/xsmp rang <pseudo> majorant` (ou `maire`, `mvp`).
 7. En jeu : `/xsmp` pour régler les horaires, la whitelist, les rappels, les commandes et les morts.
 
 Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format [MiniMessage](https://docs.papermc.io/adventure/minimessage/format). Les horaires, la whitelist et les rappels sont stockés dans `plugins/XSMP/data.yml`.
@@ -129,7 +151,10 @@ Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format 
 
 1. Le plugin interroge l'API GitHub (`/releases/latest`) avec ton token.
 2. Si la version de la release est plus récente, `XSMP.jar` est téléchargé et vérifié, puis placé dans `plugins/update/`.
-3. Au démarrage suivant, Paper remplace automatiquement l'ancien jar par celui-ci.
+3. Installation à chaud : XSMP vérifie le nouveau jar, se désactive (données enregistrées), puis Paper charge la nouvelle version à sa place. Le code qui fait l'échange est pris dans le **nouveau** jar, donc il peut lui-même être amélioré d'une version à l'autre. En cas d'échec, l'ancienne version est rechargée.
+4. Si l'installation à chaud est désactivée ou reportée, Paper installe le jar au démarrage suivant.
+
+> La première installation de la v1.3.0 (depuis la v1.2.0) demande encore un redémarrage : c'est la v1.3.0 qui apporte l'installation à chaud.
 
 ## Publier une nouvelle version
 
@@ -137,7 +162,7 @@ Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format 
 .\scripts\release.ps1 1.0.1
 ```
 
-Le script compile le plugin, publie le pack de ressources sur le repo public `Slipers/XSMP-pack` s'il a changé, met à jour la version, crée le tag `v1.0.1` et pousse le tout. GitHub Actions vérifie que le pack en ligne correspond, puis publie `XSMP.jar` dans une release. Sur le serveur, il reste à taper `/xsmp reload`, puis `/xsmp restart 1m`.
+Le script compile le plugin, publie le pack de ressources sur le repo public `Slipers/XSMP-pack` s'il a changé, met à jour la version, crée le tag `v1.0.1` et pousse le tout. GitHub Actions vérifie que le pack en ligne correspond, puis publie `XSMP.jar` dans une release. Sur le serveur, la nouvelle version s'installe toute seule dans les 10 minutes (ou tout de suite avec `/xsmp reload`), sans redémarrage.
 
 ## Compiler soi-même
 

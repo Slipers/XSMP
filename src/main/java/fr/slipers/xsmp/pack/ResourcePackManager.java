@@ -296,6 +296,15 @@ public final class ResourcePackManager implements Listener {
         return "http://" + host + ":" + port() + "/xsmp-pack-" + sha1.substring(0, 10) + ".zip";
     }
 
+    /** Après une installation à chaud : renvoie le pack aux joueurs connectés seulement s'il a changé. */
+    public void resendIfChanged(String previousSha) {
+        if (!enabled || sha1 == null || sha1.equals(previousSha) || Bukkit.getOnlinePlayers().isEmpty()) {
+            return;
+        }
+        plugin.getLogger().info("Le pack de ressources a changé : envoi de la nouvelle version aux joueurs connectés.");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> Bukkit.getOnlinePlayers().forEach(this::send), 40L);
+    }
+
     public boolean send(Player player) {
         if (!enabled) {
             return false;

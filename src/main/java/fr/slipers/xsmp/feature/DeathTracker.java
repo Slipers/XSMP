@@ -98,9 +98,27 @@ public final class DeathTracker implements Listener {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
         int count = plugin.data().deaths().merge(id, 1, (a, b) -> Math.min(MAX_DEATHS, a + b));
-        UUID holder = minorant();
-        if (!id.equals(holder) && (holder == null || count > deaths(holder))) {
-            setMinorant(id, true);
+
+        // Tuer un autre joueur rachète une mort (jamais en dessous de 0)
+        Player killer = player.getKiller();
+        if (killer != null && !killer.equals(player) && plugin.getConfig().getBoolean("minorant.kill-removes-death", true)) {
+            UUID kid = killer.getUniqueId();
+            int before = deaths(kid);
+            if (before > 0) {
+                if (before == 1) {
+                    plugin.data().deaths().remove(kid);
+                } else {
+                    plugin.data().deaths().put(kid, before - 1);
+                }
+                killer.sendMessage(Text.msg("kill-death-removed", Text.ph("player", player.getName()),
+                        Text.ph("deaths", label(before - 1))));
+            }
+            recompute(true);
+        } else {
+            UUID holder = minorant();
+            if (!id.equals(holder) && (holder == null || count > deaths(holder))) {
+                setMinorant(id, true);
+            }
         }
         plugin.data().save();
     }

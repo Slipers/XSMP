@@ -5,9 +5,13 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.access.AccessManager;
 import fr.slipers.xsmp.data.Whitelist;
 import fr.slipers.xsmp.feature.DeathTracker;
+import fr.slipers.xsmp.feature.MobCaps;
+import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.gui.CommandsMenu;
 import fr.slipers.xsmp.gui.DeathsMenu;
 import fr.slipers.xsmp.gui.MainMenu;
+import fr.slipers.xsmp.gui.MobsMenu;
+import fr.slipers.xsmp.gui.TopLuckMenu;
 import fr.slipers.xsmp.gui.WhitelistMenu;
 import fr.slipers.xsmp.pack.ResourcePackManager;
 import fr.slipers.xsmp.rank.Rank;
@@ -18,6 +22,7 @@ import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -44,7 +49,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -91,6 +96,8 @@ public final class XsmpCommand implements TabExecutor {
             case "rang", "rank" -> rank(sender, label, args);
             case "rangs", "ranks" -> ranks(sender, label, args);
             case "pack" -> pack(sender);
+            case "topluck", "luck", "xray" -> topLuck(sender, label, args);
+            case "mobs", "mob", "spawn" -> mobs(sender, label, args);
             case "morts", "deaths", "minorant" -> deaths(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
@@ -116,12 +123,12 @@ public final class XsmpCommand implements TabExecutor {
 
     private void rank(CommandSender sender, String label, String[] args) {
         if (args.length < 3) {
-            Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " rang <joueur> <majorant|maire|prepa>"));
+            Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " rang <joueur> <majorant|maire|mvp|prepa>"));
             return;
         }
         Rank rank = Rank.byName(args[2]);
         if (rank == null) {
-            Text.send(sender, "<prefix><red>Rang inconnu : <white>" + Text.escape(args[2]) + "</white> <gray>(majorant, maire, prepa)");
+            Text.send(sender, "<prefix><red>Rang inconnu : <white>" + Text.escape(args[2]) + "</white> <gray>(majorant, maire, mvp, prepa)");
             return;
         }
         if (rank.automatic()) {
@@ -134,6 +141,10 @@ public final class XsmpCommand implements TabExecutor {
                 Text.send(sender, "<prefix><red>Pseudo invalide.");
             }
             return;
+        }
+        // Crée le groupe s'il manque (ex : rang MVP ajouté après le premier setup)
+        for (String cmd : RankManager.groupSetupCommands(rank)) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
         }
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + args[1] + " parent set " + rank.luckPermsGroup());
         Text.send(sender, "<prefix><green><white>" + Text.escape(args[1]) + "</white> est maintenant <" + rank.nameColor().asHexString() + ">"
@@ -150,7 +161,7 @@ public final class XsmpCommand implements TabExecutor {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
             }
             Text.send(sender, "<prefix><green>Groupes LuckPerms créés : <red>majorant</red> (toutes les permissions), "
-                    + "<yellow>maire</yellow>, et <gray>default</gray> = Préparationnaire.");
+                    + "<yellow>maire</yellow>, <aqua>mvp</aqua>, et <gray>default</gray> = Préparationnaire.");
             Text.send(sender, "<prefix><gray>Donne un rang avec " + Text.escape("/" + label + " rang <joueur> <rang>") + ".");
             Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.ranks().refreshAll(), 20L);
             return;
@@ -207,6 +218,125 @@ public final class XsmpCommand implements TabExecutor {
         }
     }
 
+    /** /xsmp topluck [joueur] [tp|inv|ec] */
+    private void topLuck(CommandSender sender, String label, String[] args) {
+        TopLuck luck = plugin.topLuck();
+        if (args.length < 2) {
+            if (sender instanceof Player player) {
+                new TopLuckMenu(plugin, player).open();
+                return;
+            }
+            List<TopLuck.Stats> all = new ArrayList<>(luck.all());
+            all.sort(java.util.Comparator.comparingDouble((TopLuck.Stats s) -> luck.score(s)).reversed());
+            Text.send(sender, "<newline><prefix><#ff7a59><bold>TopLuck</bold> <gray>(score de chance aux minerais rares)");
+            for (int i = 0; i < all.size() && i < 10; i++) {
+                TopLuck.Stats s = all.get(i);
+                Text.send(sender, "  <gray>" + (i + 1) + ". <white>" + s.name() + "</white> <dark_gray>— " + luck.verdict(s)
+                        + (luck.judged(s) ? " <dark_gray>(" + Math.round(luck.score(s)) + "/100)" : ""));
+            }
+            return;
+        }
+        String name = args[1];
+        TopLuck.Stats stats = null;
+        for (TopLuck.Stats s : luck.all()) {
+            if (s.name().equalsIgnoreCase(name)) {
+                stats = s;
+                break;
+            }
+        }
+        if (stats == null) {
+            Text.send(sender, "<prefix><red>Aucune statistique de minage pour <white>" + Text.escape(name) + "</white>.");
+            return;
+        }
+        Player target = Bukkit.getPlayer(stats.uuid());
+        if (args.length >= 3) {
+            if (!(sender instanceof Player viewer)) {
+                Text.send(sender, "<prefix><red>Réservé aux joueurs.");
+                return;
+            }
+            if (target == null) {
+                Text.send(sender, "<prefix><red>" + stats.name() + " n'est pas connecté.");
+                return;
+            }
+            switch (args[2].toLowerCase(Locale.ROOT)) {
+                case "tp" -> viewer.teleport(target);
+                case "inv", "inventaire" -> viewer.openInventory(target.getInventory());
+                case "ec", "enderchest" -> viewer.openInventory(target.getEnderChest());
+                default -> Text.send(sender, "<prefix><red>Action inconnue : tp, inv ou ec.");
+            }
+            return;
+        }
+        var avg = luck.averages(luck.all());
+        String n = stats.name();
+        Text.send(sender, "<newline><prefix><#ff7a59><bold>TopLuck · " + n + "</bold></#ff7a59> " + (stats.online() ? "<green>● en ligne" : "<gray>● hors ligne"));
+        Text.send(sender, "  <gray>Score de chance : " + (luck.judged(stats)
+                ? "<" + TopLuck.scoreColor(luck.score(stats)) + "><bold>" + Math.round(luck.score(stats)) + "/100</bold> " : "") + luck.verdict(stats));
+        Text.send(sender, "  <dark_gray>Monde normal : <white>" + stats.overworld() + "</white> blocs minés · Nether : <white>"
+                + stats.nether() + "</white> blocs minés");
+        for (TopLuck.Ore ore : TopLuck.Ore.values()) {
+            String c = ore.color();
+            Text.send(sender, "  <" + c + ">" + ore.label() + "</" + c + "> <dark_gray>: <white>" + stats.count(ore) + "</white> <gray>"
+                    + (stats.base(ore) == 0 ? "" : "(" + TopLuck.percent(stats.percent(ore)) + TopLuck.times(stats.percent(ore), avg.get(ore)) + ")")
+                    + (ore.rare() && luck.score(stats, ore) >= 50 ? " <#ff7a59>⚠ au-dessus du seuil (" + TopLuck.percent(luck.threshold(ore)) + ")" : ""));
+        }
+        List<TopLuck.Find> finds = luck.finds(stats.uuid());
+        if (!finds.isEmpty()) {
+            Text.send(sender, "  <gray>Dernières trouvailles :");
+            for (TopLuck.Find f : finds.subList(0, Math.min(8, finds.size()))) {
+                World world = Bukkit.getWorld(f.world());
+                String coords = f.x() + " " + f.y() + " " + f.z();
+                String tp = world == null ? "" : " <click:run_command:'/execute in " + world.getKey() + " run tp @s " + coords
+                        + "'><hover:show_text:'<gray>Aller voir'><aqua>[TP]</aqua></hover></click>";
+                Text.send(sender, "   <dark_gray>• <" + f.ore().color() + ">" + f.count() + "× " + f.ore().single() + "</" + f.ore().color()
+                        + "> <gray>en <white>" + coords + "</white> <dark_gray>(" + Text.escape(f.world()) + ", " + TopLuck.ago(f.time()) + ")</dark_gray>" + tp);
+            }
+        }
+        if (target != null) {
+            String base = "/" + label + " topluck " + n;
+            Text.send(sender, "  <click:run_command:'" + base + " tp'><hover:show_text:'<gray>Se téléporter à " + n + "'><aqua>[TP]</aqua></hover></click> "
+                    + "<click:run_command:'" + base + " inv'><hover:show_text:'<gray>Voir son inventaire'><gold>[Inventaire]</gold></hover></click> "
+                    + "<click:run_command:'" + base + " ec'><hover:show_text:'<gray>Voir son coffre de l\\'Ender'><light_purple>[Ender chest]</light_purple></hover></click>");
+        }
+    }
+
+    private void mobs(CommandSender sender, String label, String[] args) {
+        MobCaps mobs = plugin.mobs();
+        if (args.length == 1 && sender instanceof Player player) {
+            new MobsMenu(plugin, player).open();
+            return;
+        }
+        if (args.length >= 2 && (args[1].equalsIgnoreCase("reset") || args[1].equalsIgnoreCase("normal"))) {
+            mobs.setPercent(MobCaps.Kind.PASSIVE, 100);
+            mobs.setPercent(MobCaps.Kind.HOSTILE, 100);
+            Text.send(sender, "<prefix><gray>Apparition des mobs remise à la normale <dark_gray>(100 %)</dark_gray>.");
+            return;
+        }
+        if (args.length >= 2) {
+            MobCaps.Kind kind = MobCaps.Kind.parse(args[1]);
+            if (kind == null) {
+                Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " mobs <passifs|agressifs> <pourcentage>") + " <gray>(ex : 150, +10, reset)");
+                return;
+            }
+            if (args.length >= 3) {
+                Integer wanted = MobCaps.parsePercent(args[2], mobs.percent(kind));
+                if (wanted == null) {
+                    Text.send(sender, "<prefix><red>Pourcentage invalide : <white>" + Text.escape(args[2]) + "</white> <gray>(ex : 150, 50%, +10, -20, reset)");
+                    return;
+                }
+                int value = mobs.setPercent(kind, wanted);
+                Text.send(sender, "<prefix><gray>" + kind.label() + " : " + MobCaps.coloredPercent(value)
+                        + (value != wanted ? " <dark_gray>(entre " + MobCaps.MIN + " et " + MobCaps.MAX + " %)" : "") + "<gray>.");
+                return;
+            }
+        }
+        Text.send(sender, "<prefix><gray>Apparition des mobs <dark_gray>(en % du normal)</dark_gray> :");
+        for (MobCaps.Kind kind : MobCaps.Kind.values()) {
+            Text.send(sender, "<dark_gray>  » <gray>" + kind.label() + " : " + MobCaps.coloredPercent(mobs.percent(kind))
+                    + " <dark_gray>— limite " + mobs.limit(kind) + " (normal " + mobs.normalLimit(kind) + "), " + mobs.loaded(kind) + " chargés");
+        }
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " mobs <passifs|agressifs> <%>") + " pour changer.");
+    }
+
     private void help(CommandSender sender, String label) {
         String l = "/" + label;
         Text.send(sender, "<newline><gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>v" + plugin.updater().currentVersion() + " — commandes admin");
@@ -217,11 +347,13 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "restart <temps> | cancel", "Redémarre proprement (ex : 30s, 5m, 1h)");
         line(sender, l, "reload", "Recharge la config et installe la dernière version");
         line(sender, l, "version", "Vérifie s'il existe une nouvelle version");
-        line(sender, l, "rang <joueur> <rang>", "Donne un rang (majorant, maire, prepa)");
+        line(sender, l, "rang <joueur> <rang>", "Donne un rang (majorant, maire, mvp, prepa)");
         line(sender, l, "rangs [setup]", "Liste les rangs / crée les groupes LuckPerms");
         line(sender, l, "pack", "État du pack de ressources (et te le renvoie)");
         line(sender, l, "morts [set|reset]", "Compteur de morts / tag Minorant (GUI)");
         line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
+        line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
+        line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }
@@ -402,8 +534,16 @@ public final class XsmpCommand implements TabExecutor {
         plugin.updater().checkAndDownload().thenAccept(result -> Bukkit.getScheduler().runTask(plugin, () -> {
             switch (result.status()) {
                 case UP_TO_DATE -> Text.send(sender, "<prefix><green>Tu as déjà la dernière version <white>(v" + plugin.updater().currentVersion() + ")</white>.");
-                case DOWNLOADED, ALREADY_DOWNLOADED -> Text.send(sender, "<prefix><green>XSMP <white>v" + result.latest()
-                        + "</white> est téléchargée !</green> <gray>Relance le serveur pour l'installer :</gray><newline>" + Updater.RESTART_BUTTONS);
+                case DOWNLOADED, ALREADY_DOWNLOADED -> {
+                    if (plugin.updater().autoInstall(sender)) {
+                        if (!(sender instanceof org.bukkit.entity.Player)) {
+                            Text.send(sender, "<prefix><green>XSMP v" + result.latest() + " téléchargée : installation à chaud dans 5 secondes.");
+                        }
+                    } else {
+                        Text.send(sender, "<prefix><green>XSMP <white>v" + result.latest()
+                                + "</white> est téléchargée !</green> <gray>Relance le serveur pour l'installer :</gray><newline>" + Updater.RESTART_BUTTONS);
+                    }
+                }
                 case DISABLED -> Text.send(sender, "<prefix><gray>Mises à jour désactivées (updater.enabled dans config.yml).");
                 case ERROR -> Text.send(sender, "<prefix><red>Impossible de vérifier les mises à jour : " + Text.escape(result.message()));
                 default -> {
@@ -461,10 +601,22 @@ public final class XsmpCommand implements TabExecutor {
             return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
         }
         if ((sub.equals("rang") || sub.equals("rank")) && args.length == 3) {
-            return filter(List.of("majorant", "maire", "prepa"), args[2]);
+            return filter(List.of("majorant", "maire", "mvp", "prepa"), args[2]);
         }
         if ((sub.equals("rangs") || sub.equals("ranks")) && args.length == 2) {
             return filter(List.of("setup"), args[1]);
+        }
+        if ((sub.equals("topluck") || sub.equals("luck") || sub.equals("xray")) && args.length == 2) {
+            return filter(plugin.topLuck().all().stream().map(TopLuck.Stats::name).toList(), args[1]);
+        }
+        if ((sub.equals("topluck") || sub.equals("luck") || sub.equals("xray")) && args.length == 3) {
+            return filter(List.of("tp", "inv", "ec"), args[2]);
+        }
+        if ((sub.equals("mobs") || sub.equals("mob") || sub.equals("spawn")) && args.length == 2) {
+            return filter(List.of("passifs", "agressifs", "reset"), args[1]);
+        }
+        if ((sub.equals("mobs") || sub.equals("mob") || sub.equals("spawn")) && args.length == 3 && MobCaps.Kind.parse(args[1]) != null) {
+            return filter(List.of("50", "75", "100", "150", "200", "+10", "-10", "reset"), args[2]);
         }
         if ((sub.equals("whitelist") || sub.equals("wl")) && args.length == 2) {
             return filter(List.of("add", "remove", "list"), args[1]);

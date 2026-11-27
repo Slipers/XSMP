@@ -21,7 +21,8 @@ public enum DiscordEvent {
     MINORANT("Nouveau Minorant", Material.WITHER_SKELETON_SKULL, 0xB87DFF, true),
     ADVANCEMENT("Progrès (advancements)", Material.KNOWLEDGE_BOOK, 0xF1C40F, true),
     CHAT("Messages du chat", Material.PAPER, 0x2B2D31, false),
-    ANNOUNCE("Annonces (/annonce)", Material.GOAT_HORN, 0xFFB347, true);
+    ANNOUNCE("Annonces (/annonce)", Material.GOAT_HORN, 0xFFB347, true),
+    TOPLUCK("Alertes TopLuck (x-ray ?)", Material.DIAMOND_ORE, 0xFF7A59, true);
 
     private final String label;
     private final Material icon;

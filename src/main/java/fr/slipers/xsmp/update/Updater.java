@@ -8,10 +8,19 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
+import fr.slipers.xsmp.Perms;
 
+import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URI;
@@ -34,7 +43,7 @@ import java.util.zip.ZipFile;
 
 /**
  * Mises à jour depuis les releases GitHub. La nouvelle version est téléchargée dans le dossier
- * plugins/update/ : Paper l'installe automatiquement au prochain démarrage du serveur.
+ * plugins/update/, puis installée à chaud (sans redémarrer, voir {@link HotSwap}) ou au prochain démarrage.
  */
 public final class Updater {
 
@@ -57,6 +66,10 @@ public final class Updater {
     private volatile String pendingVersion;
     private volatile String availableVersion;
     private CompletableFuture<Result> running;
+    private BukkitTask periodic;
+    private BukkitTask scheduledSwap;
+    private boolean swapping;
+    private String lastDeferReason;
 
     public Updater(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -69,6 +82,184 @@ public final class Updater {
             t.setDaemon(true);
             return t;
         });
+        // Retour à cette version après un échec d'installation à chaud : la mise à jour attend le redémarrage
+        String failed = System.getProperty(HotSwap.PROP_FAILED);
+        if (failed != null && Files.exists(updateFolder().resolve(JAR_NAME))) {
+            pendingVersion = failed;
+        }
+    }
+
+    public boolean hotReloadEnabled() {
+        return plugin.getConfig().getBoolean("updater.hot-reload", true);
+    }
+
+    /** Vérification régulière (updater.check-interval-minutes) : une nouvelle release est installée peu après sa sortie. */
+    public void start() {
+        long minutes = plugin.getConfig().getLong("updater.check-interval-minutes", 10);
+        if (minutes <= 0) {
+            return;
+        }
+        long ticks = Math.max(1, minutes) * 60L * 20L;
+        periodic = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!plugin.getConfig().getBoolean("updater.enabled", true) || plugin.restart().isScheduled()) {
+                return;
+            }
+            check(true).thenAccept(result -> {
+                if (result.status() == Status.DOWNLOADED || result.status() == Status.ALREADY_DOWNLOADED) {
+                    Bukkit.getScheduler().runTask(plugin, () -> autoInstall(null));
+                }
+            });
+        }, ticks, ticks);
+    }
+
+    /**
+     * Après un téléchargement : installe la mise à jour à chaud dans quelques secondes si c'est possible.
+     *
+     * @return true si l'installation est programmée
+     */
+    public boolean autoInstall(CommandSender requester) {
+        if (!hotReloadEnabled() || pendingVersion == null) {
+            return false;
+        }
+        String reason = deferReason();
+        if (reason != null) {
+            if (!reason.equals(lastDeferReason)) {
+                lastDeferReason = reason;
+                plugin.getLogger().info("Installation à chaud de v" + pendingVersion + " reportée : " + reason + ".");
+            }
+            if (requester != null) {
+                Text.send(requester, "<prefix><yellow>Installation à chaud impossible pour l'instant : " + Text.escape(reason)
+                        + ".</yellow> <gray>Elle sera retentée automatiquement (ou faite au prochain redémarrage).");
+            }
+            return false;
+        }
+        if (scheduledSwap != null) {
+            return true;
+        }
+        String version = pendingVersion;
+        notifyAdmins("<prefix><aqua>⬆ Installation de XSMP <white>v" + version + "</white> dans 5 secondes</aqua> <gray>(sans redémarrage du serveur)...");
+        scheduledSwap = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            scheduledSwap = null;
+            String late = deferReason();
+            if (late != null) {
+                plugin.getLogger().info("Installation à chaud reportée : " + late + ".");
+                return;
+            }
+            hotSwap(version);
+        }, 100L);
+        return true;
+    }
+
+    /** Raison d'attendre avant une installation à chaud (ou null si c'est le bon moment). */
+    private String deferReason() {
+        if (swapping) {
+            return "installation déjà en cours";
+        }
+        if (pendingVersion != null && pendingVersion.equals(System.getProperty(HotSwap.PROP_FAILED))) {
+            return "l'installation à chaud de cette version a déjà échoué";
+        }
+        if (!Files.exists(updateFolder().resolve(JAR_NAME))) {
+            return "fichier de mise à jour introuvable";
+        }
+        if (plugin.restart().isScheduled()) {
+            return "un redémarrage est prévu (il installera la mise à jour)";
+        }
+        if (plugin.backups().isRunning()) {
+            return "une sauvegarde est en cours";
+        }
+        if (plugin.access().isUnplannedClosing()) {
+            return "une fermeture est en cours";
+        }
+        var closing = plugin.access().nextClosing();
+        if (closing.isPresent() && Duration.between(plugin.access().now(), closing.get()).toMinutes() < 5) {
+            return "le serveur ferme dans moins de 5 minutes";
+        }
+        return null;
+    }
+
+    /**
+     * Décharge cette version et charge la nouvelle (thread principal). Le code d'échange est pris dans le NOUVEAU jar.
+     * Après l'appel, cette instance du plugin est désactivée : ne plus utiliser de classe de XSMP ici.
+     */
+    private void hotSwap(String version) {
+        Path update = updateFolder().resolve(JAR_NAME);
+        File work = new File(plugin.getDataFolder(), ".hotswap");
+        Path loaderJar = work.toPath().resolve("loader-" + System.currentTimeMillis() + ".jar");
+        URLClassLoader loader;
+        Method swap;
+        try {
+            Files.createDirectories(work.toPath());
+            Files.copy(update, loaderJar, StandardCopyOption.REPLACE_EXISTING);
+            loader = new URLClassLoader("XSMP-HotSwap", new URL[]{loaderJar.toUri().toURL()}, Bukkit.class.getClassLoader());
+            try {
+                Class<?> type = Class.forName("fr.slipers.xsmp.update.HotSwap", true, loader);
+                swap = type.getMethod("swap", Plugin.class, File.class, File.class);
+            } catch (ReflectiveOperationException | LinkageError e) {
+                loader.close();
+                Files.deleteIfExists(loaderJar);
+                plugin.getLogger().warning("XSMP v" + version + " ne sait pas s'installer à chaud : elle sera installée au prochain redémarrage.");
+                notifyAdmins("<prefix><yellow>XSMP v" + version + " sera installée au prochain redémarrage.</yellow> " + RESTART_BUTTONS);
+                System.setProperty(HotSwap.PROP_FAILED, version);
+                return;
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Installation à chaud impossible : " + e.getMessage());
+            return;
+        }
+
+        // État transmis à la nouvelle version
+        System.setProperty(HotSwap.PROP_FROM, currentVersion());
+        System.setProperty(HotSwap.PROP_TARGET, version);
+        if (plugin.pack().sha1() != null) {
+            System.setProperty(HotSwap.PROP_PACK, plugin.pack().sha1());
+        }
+        if (plugin.access().isFrozenByPlugin()) {
+            System.setProperty(HotSwap.PROP_FROZEN, "true");
+        }
+        swapping = true;
+        plugin.setHotSwapping(true);
+        java.util.logging.Logger log = plugin.getLogger();
+        log.info("Installation à chaud de XSMP v" + version + " (v" + currentVersion() + " va être déchargée)...");
+        try {
+            swap.invoke(null, plugin, plugin.jarFile(), work);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            log.warning("Installation à chaud échouée (" + cause.getMessage() + ") : XSMP v" + currentVersion() + " reste en place.");
+        } catch (Throwable t) {
+            log.warning("Installation à chaud échouée : " + t);
+        } finally {
+            // Le chargeur de cette version est fermé : seulement du code du JDK à partir d'ici
+            try {
+                loader.close();
+            } catch (IOException ignored) {
+                // rien
+            }
+        }
+        if (plugin.isEnabled()) {
+            // Échec avant même le déchargement (jar refusé) : cette version continue de tourner,
+            // et le jar refusé ne doit pas être installé par Paper au prochain redémarrage
+            try {
+                Files.deleteIfExists(update);
+            } catch (IOException ignored) {
+                // tant pis
+            }
+            pendingVersion = null;
+            swapping = false;
+            plugin.setHotSwapping(false);
+            System.clearProperty(HotSwap.PROP_FROM);
+            System.clearProperty(HotSwap.PROP_TARGET);
+            System.clearProperty(HotSwap.PROP_PACK);
+            System.clearProperty(HotSwap.PROP_FROZEN);
+            System.setProperty(HotSwap.PROP_FAILED, version);
+        }
+    }
+
+    private static void notifyAdmins(String message) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.hasPermission(Perms.ADMIN)) {
+                Text.send(p, message);
+            }
+        }
     }
 
     public String currentVersion() {
@@ -81,7 +272,25 @@ public final class Updater {
     }
 
     public void shutdown() {
+        if (periodic != null) {
+            periodic.cancel();
+            periodic = null;
+        }
+        if (scheduledSwap != null) {
+            scheduledSwap.cancel();
+            scheduledSwap = null;
+        }
         executor.shutdownNow();
+    }
+
+    /** Supprime les fichiers temporaires d'une ancienne installation à chaud. */
+    public void cleanup() {
+        File[] files = new File(plugin.getDataFolder(), ".hotswap").listFiles((dir, name) -> name.startsWith("loader-") && name.endsWith(".jar"));
+        if (files != null) {
+            for (File f : files) {
+                f.delete();
+            }
+        }
     }
 
     /** Vérifie (et télécharge si {@code download}) en arrière-plan. */
@@ -104,8 +313,12 @@ public final class Updater {
                 case UP_TO_DATE -> plugin.getLogger().info("XSMP est à jour (v" + currentVersion() + ").");
                 case UPDATE_AVAILABLE -> plugin.getLogger().warning("Nouvelle version disponible : v" + result.latest()
                         + " (tu as v" + currentVersion() + "). Tape /xsmp reload pour la télécharger.");
-                case DOWNLOADED, ALREADY_DOWNLOADED -> plugin.getLogger().warning("XSMP v" + result.latest()
-                        + " téléchargée : elle sera installée au prochain redémarrage (/xsmp restart 1m).");
+                case DOWNLOADED, ALREADY_DOWNLOADED -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!autoInstall(null)) {
+                        plugin.getLogger().warning("XSMP v" + result.latest()
+                                + " téléchargée : elle sera installée au prochain redémarrage (/xsmp restart 1m).");
+                    }
+                });
                 case DISABLED -> plugin.getLogger().info("Vérification des mises à jour désactivée.");
                 case ERROR -> plugin.getLogger().warning("Vérification des mises à jour impossible : " + result.message());
             }
@@ -117,7 +330,9 @@ public final class Updater {
         String pending = pendingVersion;
         if (pending != null) {
             Text.send(player, "<prefix><green>La mise à jour <white>v" + pending + "</white> est prête !</green> "
-                    + "<gray>Elle sera installée au prochain redémarrage.</gray><newline>" + RESTART_BUTTONS);
+                    + (hotReloadEnabled() && !pending.equals(System.getProperty(HotSwap.PROP_FAILED))
+                    ? "<gray>Elle s'installera toute seule dès que possible (ou au prochain redémarrage).</gray>"
+                    : "<gray>Elle sera installée au prochain redémarrage.</gray><newline>" + RESTART_BUTTONS));
         } else if (availableVersion != null) {
             Text.send(player, "<prefix><yellow>Nouvelle version <white>v" + availableVersion + "</white> disponible.</yellow> "
                     + "<click:run_command:'/xsmp reload'><hover:show_text:'<gray>Télécharger la mise à jour'><gold>[Télécharger]</gold></hover></click>");
@@ -139,6 +354,9 @@ public final class Updater {
                 availableVersion = null;
                 return new Result(Status.UP_TO_DATE, latest, null);
             }
+            if (latest.equals(System.getProperty(HotSwap.PROP_FAILED)) && !Files.exists(updateFolder().resolve(JAR_NAME))) {
+                return new Result(Status.ERROR, latest, "la v" + latest + " n'a pas pu s'installer (voir la console) : en attente d'une version corrigée");
+            }
             if (latest.equals(pendingVersion) && Files.exists(updateFolder().resolve(JAR_NAME))) {
                 return new Result(Status.ALREADY_DOWNLOADED, latest, null);
             }
@@ -154,8 +372,10 @@ public final class Updater {
             pendingVersion = latest;
             availableVersion = null;
             plugin.getLogger().info("XSMP v" + latest + " téléchargée dans " + updateFolder().resolve(JAR_NAME));
-            plugin.discord().send(DiscordEvent.UPDATE, "⬆️ Mise à jour XSMP v" + latest,
-                    "Téléchargée : elle sera installée au prochain redémarrage du serveur.");
+            if (!hotReloadEnabled()) {
+                plugin.discord().send(DiscordEvent.UPDATE, "⬆️ Mise à jour XSMP v" + latest,
+                        "Téléchargée : elle sera installée au prochain redémarrage du serveur.");
+            }
             return new Result(Status.DOWNLOADED, latest, null);
         } catch (UpdateException e) {
             return new Result(Status.ERROR, null, e.getMessage());

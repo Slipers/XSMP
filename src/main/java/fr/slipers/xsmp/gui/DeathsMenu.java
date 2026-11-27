@@ -99,7 +99,7 @@ public final class DeathsMenu extends Menu {
             });
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
         if (current > 0) {
             set(47, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"), click -> navigate(new DeathsMenu(plugin, viewer, current - 1)));
         }

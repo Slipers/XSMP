@@ -272,6 +272,20 @@ public final class RestartManager implements Listener {
         }
     }
 
+    /** Prochain redémarrage de la nuit (ou null s'il est désactivé). */
+    public ZonedDateTime nextDaily() {
+        LocalTime time = dailyTime();
+        if (time == null) {
+            return null;
+        }
+        ZonedDateTime now = plugin.access().now();
+        ZonedDateTime target = now.with(time).withSecond(0).withNano(0);
+        if (!target.isAfter(now) || target.toLocalDate().equals(lastDaily)) {
+            target = target.plusDays(1);
+        }
+        return target;
+    }
+
     private void checkDaily() {
         LocalTime time = dailyTime();
         if (time == null || isScheduled() || finishing) {

@@ -33,6 +33,13 @@ public final class DeathCommand implements TabExecutor {
             plugin.deaths().sendLeaderboard(sender);
             return true;
         }
+        if (!plugin.getConfig().getBoolean("death-coords.enabled", true)) {
+            Text.send(player, "<prefix><gray>Les coordonnées de mort sont désactivées sur ce serveur.");
+            Text.send(player, "<dark_gray>  » <gray>Tu es mort <white>" + plugin.deaths().deaths(player.getUniqueId())
+                    + " fois</white>. <click:run_command:'/mort top'><hover:show_text:'<gray>Voir le classement'>"
+                    + "<#b87dff>[Classement]</#b87dff></hover></click>");
+            return true;
+        }
         Location death = player.getLastDeathLocation();
         if (death == null || death.getWorld() == null) {
             Text.send(player, "<prefix><gray>Aucune mort enregistrée... pour l'instant !");

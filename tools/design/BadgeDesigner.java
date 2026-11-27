@@ -20,6 +20,7 @@ public class BadgeDesigner {
     static final Palette RED = new Palette(c(0x420a0d), c(0xf5534a), c(0xb8221e), c(0x8f1816), c(0x5e0e0e), c(0xa91f1c), c(0x741212), c(0xff5b50), c(0xffd23f));
     static final Palette GOLD = new Palette(c(0x543700), c(0xffd23a), c(0xe89800), c(0xc27f00), c(0x7a4c00), c(0xd18f00), c(0xa06900), c(0xffd23f), c(0xff4a4a));
     static final Palette PURPLE = new Palette(c(0x2a0b3d), c(0xa45cf0), c(0x6a2bb8), c(0x55209a), c(0x3a1263), c(0x5e24a3), c(0x3f1673), c(0xb87dff), c(0x2a0b3d));
+    static final Palette AQUA = new Palette(c(0x04323a), c(0x52e8f6), c(0x0fa5ba), c(0x0b8698), c(0x06505a), c(0x0d90a4), c(0x086a78), c(0x5ce9f5), c(0x2fb8d0));
 
     // Police 8 lignes, traits de 2 px (= 1 px d'interface), coins arrondis
     static final Map<Character, String[]> FONT = new HashMap<>();
@@ -36,6 +37,7 @@ public class BadgeDesigner {
         put('P', "######.", "#######", "##...##", "#######", "######.", "##.....", "##.....", "##.....");
         put('R', "######.", "#######", "##...##", "#######", "######.", "##.##..", "##..##.", "##...##");
         put('T', "######", "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..");
+        put('V', "##...##", "##...##", "##...##", "##...##", "###.###", ".#####.", "..###..", "...#...");
     }
 
     // Icônes 9x8 : '#' blanc, 'x' couleur d'accent
@@ -43,6 +45,7 @@ public class BadgeDesigner {
     static final String[] STAR = {"....#....", "...###...", "#########", ".#######.", "..#####..", "..##.##..", ".##...##.", ".#.....#."};
     static final String[] CROWN = {"#...#...#", "##..#..##", "##.###.##", "#########", "#x##x##x#", "#########", "#########", "........."};
     static final String[] SKULL = {"..#####..", ".#######.", "#########", "##xx#xx##", "##xx#xx##", ".###x###.", "..#####..", "..#.#.#.."};
+    static final String[] DIAMOND = {"..#####..", ".##x#x##.", "#########", ".#x###x#.", "..##x##..", "...###...", "....#....", "........."};
 
     static final int H = 18;
 
@@ -293,7 +296,7 @@ public class BadgeDesigner {
 
     // ───────────── Pack de ressources ─────────────
     // Ces caractères DOIVENT correspondre à fr.slipers.xsmp.rank.Rank et fr.slipers.xsmp.chat.Emojis
-    static final Map<String, Character> BADGE_CHARS = Map.of("minorant", '',"majorant", '', "maire", '', "preparationnaire", '');
+    static final Map<String, Character> BADGE_CHARS = Map.of("minorant", '',"majorant", '', "maire", '', "preparationnaire", '', "mvp", (char) 0xE005);
     static final char SPACE_CHAR = '';
     static final int EMOJI_BASE = 0xE100;
 
@@ -361,11 +364,11 @@ public class BadgeDesigner {
         new File(out, "badges").mkdirs();
         new File(out, "emojis").mkdirs();
 
-        Palette[] pals = {GRAY, RED, GOLD, PURPLE};
-        String[][] icons = {HOURGLASS, STAR, CROWN, SKULL};
-        String[] ids = {"preparationnaire", "majorant", "maire", "minorant"};
-        String[] full = {"PRÉPARATIONNAIRE", "MAJORANT", "MAIRE", "MINORANT"};
-        String[] shortN = {"PRÉPA", "MAJORANT", "MAIRE", "MINORANT"};
+        Palette[] pals = {GRAY, RED, GOLD, PURPLE, AQUA};
+        String[][] icons = {HOURGLASS, STAR, CROWN, SKULL, DIAMOND};
+        String[] ids = {"preparationnaire", "majorant", "maire", "minorant", "mvp"};
+        String[] full = {"PRÉPARATIONNAIRE", "MAJORANT", "MAIRE", "MINORANT", "MVP"};
+        String[] shortN = {"PRÉPA", "MAJORANT", "MAIRE", "MINORANT", "MVP"};
 
         BufferedImage[] a = new BufferedImage[ids.length], b = new BufferedImage[ids.length], fixed = new BufferedImage[ids.length];
         int fixedW = 0;
@@ -382,7 +385,7 @@ public class BadgeDesigner {
         for (var e : emo.entrySet()) ImageIO.write(e.getValue(), "png", new File(out, "emojis/" + e.getKey() + ".png"));
         writePack(root, ids, fixed, emo);
 
-        int W = 1500, Hh = 1820;
+        int W = 1800, Hh = 1960;
         BufferedImage canvas = new BufferedImage(W, Hh, BufferedImage.TYPE_INT_ARGB);
         g = canvas.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -420,18 +423,18 @@ public class BadgeDesigner {
         int line = 9 * 4;    // hauteur d'une ligne
         Font mc = new Font("Segoe UI Semibold", Font.PLAIN, 32);
         g.setPaint(new GradientPaint(0, y, c(0x6fa8e8), 0, y + 700, c(0x3d6b45)));
-        g.fillRect(40, y, W - 80, 700);
+        g.fillRect(40, y, W - 80, 820);
 
-        String[] players = {"Kiwi_", "Slipers", "Nova", "Bob"};
-        BufferedImage[] heads = {head(0xc98f6b, 0x3b2414, 0x2b5fd9), head(0xe0b08a, 0x8a5a2b, 0x2f8f3a), head(0xb5785a, 0x1e1e1e, 0x5a3a1e), head(0xd9a37e, 0xd8c060, 0x6a3fa0)};
-        int[] order = {1, 2, 0, 3};
+        String[] players = {"Kiwi_", "Slipers", "Nova", "Bob", "Luna"};
+        BufferedImage[] heads = {head(0xc98f6b, 0x3b2414, 0x2b5fd9), head(0xe0b08a, 0x8a5a2b, 0x2f8f3a), head(0xb5785a, 0x1e1e1e, 0x5a3a1e), head(0xd9a37e, 0xd8c060, 0x6a3fa0), head(0xf0c8a0, 0xf2f2f2, 0x1aa6b8)};
+        int[] order = {1, 2, 4, 0, 3};
         BufferedImage[][] tabSets = {fixed, b};
         String[] tabLabels = {"Tab list · style C (recommandé)", "Tab list · style B"};
         for (int t = 0; t < 2; t++) {
-            int tabX = 70 + t * 700, tabY = y + 30;
+            int tabX = 70 + t * 820, tabY = y + 30;
             g.setColor(new Color(0, 0, 0, 110));
-            g.fillRect(tabX, tabY, 640, 4 * (line + 4) + 16);
-            for (int r = 0; r < 4; r++) {
+            g.fillRect(tabX, tabY, 700, order.length * (line + 4) + 16);
+            for (int r = 0; r < order.length; r++) {
                 int i = order[r];
                 int ry = tabY + 8 + r * (line + 4);
                 img(heads[i], tabX + 8, ry + 2, 4);
@@ -439,15 +442,15 @@ public class BadgeDesigner {
                 bx += img(tabSets[t][i], bx, ry, S) + 4 * 3;
                 mcText(players[i], bx, ry + 29, pals[i].name(), 3, mc);
             }
-            label(tabLabels[t], tabX, tabY + 4 * (line + 4) + 50, SMALL, Color.WHITE);
+            label(tabLabels[t], tabX, tabY + order.length * (line + 4) + 50, SMALL, Color.WHITE);
         }
 
         // Nametag
-        int ntY = y + 250;
+        int ntY = y + 300;
         g.setFont(mc);
         int nameW = g.getFontMetrics().stringWidth("Slipers");
         int boxW = fixed[1].getWidth() * S + 12 + nameW + 20;
-        int ntX = 1050;
+        int ntX = 1250;
         g.setColor(new Color(0, 0, 0, 70));
         g.fillRect(ntX, ntY, boxW, line + 8);
         int bx = ntX + 10;
@@ -461,15 +464,16 @@ public class BadgeDesigner {
         label("Nametag au-dessus de la tête", ntX, ntY + 260, SMALL, Color.WHITE);
 
         // Chat
-        int chY = y + 450;
+        int chY = y + 520;
         g.setColor(new Color(0, 0, 0, 120));
-        g.fillRect(70, chY, 940, 4 * (line + 4) + 16);
+        g.fillRect(70, chY, 1000, 5 * (line + 4) + 16);
         String[][] lines = {
                 {"1", "Slipers", "Le serveur ferme dans 1h ", "fire"},
                 {"2", "Nova", "Réunion à la mairie ce soir ", "star"},
                 {"0", "Kiwi_", "J'ai encore perdu mon stuff ", "sob"},
-                {"3", "Bob", "Encore mort dans la lave ", "skull"}};
-        for (int r = 0; r < 4; r++) {
+                {"3", "Bob", "Encore mort dans la lave ", "skull"},
+                {"4", "Luna", "GG à tous pour le dragon ", "star"}};
+        for (int r = 0; r < lines.length; r++) {
             int i = Integer.parseInt(lines[r][0]);
             int ly = chY + 8 + r * (line + 4);
             int lx = 80;
@@ -479,10 +483,10 @@ public class BadgeDesigner {
             lx += mcText(lines[r][2], lx, ly + 29, Color.WHITE, 3, mc);
             img(emo.get(lines[r][3]), lx, ly, S);
         }
-        label("Chat : badge + pseudo couleur du rang + emojis", 70, chY + 4 * (line + 4) + 50, SMALL, Color.WHITE);
+        label("Chat : badge + pseudo couleur du rang + emojis", 70, chY + 5 * (line + 4) + 50, SMALL, Color.WHITE);
 
         // ── Emojis ──
-        y += 760;
+        y += 880;
         label("Emojis du chat (tape :nom: dans un message) — 18×18", 40, y, LABEL, gold);
         y += 28;
         int col = 0;

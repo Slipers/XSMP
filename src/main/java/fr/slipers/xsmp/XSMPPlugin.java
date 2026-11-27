@@ -13,17 +13,25 @@ import fr.slipers.xsmp.feature.AfkManager;
 import fr.slipers.xsmp.feature.DeathListener;
 import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.TabListManager;
+import fr.slipers.xsmp.feature.MobCaps;
+import fr.slipers.xsmp.feature.TopLuck;
+import fr.slipers.xsmp.feature.VanishManager;
 import fr.slipers.xsmp.gui.ChatPrompt;
 import fr.slipers.xsmp.gui.MenuListener;
 import fr.slipers.xsmp.pack.ResourcePackManager;
 import fr.slipers.xsmp.rank.RankManager;
 import fr.slipers.xsmp.restart.RestartManager;
+import fr.slipers.xsmp.update.HotSwap;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Text;
+import fr.slipers.xsmp.gui.Menu;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
 
 /**
  * XSMP : horaires d'ouverture + whitelist, redémarrages propres, mises à jour GitHub, rangs, chat et petits outils SMP.
@@ -43,12 +51,24 @@ public final class XSMPPlugin extends JavaPlugin {
     private DiscordNotifier discord;
     private BackupManager backups;
     private TabListManager tablist;
+    private TopLuck topLuck;
+    private MobCaps mobs;
+    private VanishManager vanish;
+    private boolean hotSwapping;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         addMissingConfigKeys();
         Text.init(this);
+        // Installation à chaud : état laissé par l'ancienne version (voir HotSwap)
+        String hotFrom = System.getProperty(HotSwap.PROP_FROM);
+        String hotError = System.getProperty(HotSwap.PROP_ERROR);
+        String hotPack = System.getProperty(HotSwap.PROP_PACK);
+        boolean hotFrozen = Boolean.parseBoolean(System.getProperty(HotSwap.PROP_FROZEN));
+        System.clearProperty(HotSwap.PROP_ERROR);
+        System.clearProperty(HotSwap.PROP_PACK);
+        System.clearProperty(HotSwap.PROP_FROZEN);
 
         data = new DataStore(this);
         data.load();
@@ -65,6 +85,10 @@ public final class XSMPPlugin extends JavaPlugin {
         afk = new AfkManager(this);
         commands = new PlayerCommands(this);
         tablist = new TabListManager(this);
+        vanish = new VanishManager(this);
+        topLuck = new TopLuck(this);
+        topLuck.load();
+        mobs = new MobCaps(this);
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -80,6 +104,9 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(commands, this);
         pm.registerEvents(discord, this);
         pm.registerEvents(tablist, this);
+        pm.registerEvents(topLuck, this);
+        pm.registerEvents(mobs, this);
+        pm.registerEvents(vanish, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
@@ -89,18 +116,32 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         commands.registerShortcuts();
 
+        if (hotFrom != null && hotFrozen) {
+            access.adoptFreeze();
+        }
         access.start();
         pack.start();
+        if (hotFrom != null) {
+            pack.resendIfChanged(hotPack);
+        }
         deaths.start();
         ranks.start();
         afk.start();
         tablist.start();
+        vanish.start();
+        mobs.start();
         restart.startDaily();
+        updater.cleanup();
+        updater.start();
 
         getLogger().info("XSMP v" + updater.currentVersion() + " activé : serveur " + (access.isOpen() ? "OUVERT" : "FERMÉ")
                 + " (mode " + access.mode().label() + ", " + data.schedule().size() + " créneau(x), "
                 + data.whitelist().size() + " joueur(s) en whitelist).");
 
+        if (hotFrom != null) {
+            announceHotSwap(hotFrom, hotError);
+            return;
+        }
         if (getConfig().getBoolean("updater.check-on-startup", true)) {
             updater.startupCheck();
         }
@@ -108,8 +149,40 @@ public final class XSMPPlugin extends JavaPlugin {
                 "XSMP v" + updater.currentVersion() + " · serveur " + (access.isOpen() ? "**ouvert**" : "**fermé** au public") + ".");
     }
 
+    /** Message de fin d'installation à chaud (version arrivée ou ancienne version remise après un échec). */
+    private void announceHotSwap(String from, String error) {
+        String now = updater.currentVersion();
+        String message;
+        if (error == null) {
+            getLogger().info("Mise à jour installée à chaud : v" + from + " → v" + now + " (sans redémarrage).");
+            message = "<prefix><green>✔ XSMP mis à jour : <white>v" + from + " → v" + now + "</white></green> <gray>(sans redémarrage)";
+            discord.send(DiscordEvent.UPDATE, "⬆️ XSMP mis à jour (v" + now + ")",
+                    "Installée à chaud : v" + from + " → v" + now + ", sans redémarrer le serveur.");
+        } else {
+            getLogger().warning("L'installation à chaud a échoué (" + error + ") : v" + now + " remise en place. Cette mise à jour ne sera pas réessayée avant une version corrigée (ou un redémarrage).");
+            message = "<prefix><red>La mise à jour de XSMP a échoué</red> <gray>(" + Text.escape(error) + "). La v" + now + " a été remise en place, tout fonctionne comme avant.</gray>";
+        }
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (p.hasPermission(Perms.ADMIN)) {
+                Text.send(p, message);
+            }
+        }
+    }
+
     @Override
     public void onDisable() {
+        // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu) {
+                p.closeInventory();
+            }
+        }
+        if (vanish != null) {
+            vanish.shutdown();
+        }
+        if (mobs != null) {
+            mobs.shutdown();
+        }
         if (tablist != null) {
             tablist.shutdown();
         }
@@ -134,11 +207,16 @@ public final class XSMPPlugin extends JavaPlugin {
         if (data != null) {
             data.save();
         }
+        if (topLuck != null) {
+            topLuck.save();
+        }
         if (updater != null) {
             updater.shutdown();
         }
         if (discord != null) {
-            discord.send(DiscordEvent.SERVER_STOP, "🔴 Serveur arrêté", "Le serveur s'est arrêté.");
+            if (!hotSwapping) {
+                discord.send(DiscordEvent.SERVER_STOP, "🔴 Serveur arrêté", "Le serveur s'est arrêté.");
+            }
             discord.shutdown();
         }
     }
@@ -153,6 +231,7 @@ public final class XSMPPlugin extends JavaPlugin {
         access.scheduleChanged();
         afk.reload();
         pack.reload();
+        mobs.applyAll();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
@@ -169,6 +248,19 @@ public final class XSMPPlugin extends JavaPlugin {
             saveConfig();
             getLogger().info("Nouvelles options ajoutées à config.yml.");
         }
+    }
+
+    /** Fichier jar du plugin (pour l'installation à chaud). */
+    public File jarFile() {
+        return getFile();
+    }
+
+    public boolean isHotSwapping() {
+        return hotSwapping;
+    }
+
+    public void setHotSwapping(boolean hotSwapping) {
+        this.hotSwapping = hotSwapping;
     }
 
     public DataStore data() {
@@ -221,5 +313,17 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public TabListManager tablist() {
         return tablist;
+    }
+
+    public TopLuck topLuck() {
+        return topLuck;
+    }
+
+    public VanishManager vanish() {
+        return vanish;
+    }
+
+    public MobCaps mobs() {
+        return mobs;
     }
 }

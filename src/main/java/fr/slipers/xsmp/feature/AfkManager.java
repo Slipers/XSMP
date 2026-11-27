@@ -107,7 +107,7 @@ public final class AfkManager implements Listener {
         // Le tag [AFK] est affiché par le système de rangs (suffixe de l'équipe : tab list + nametag)
         plugin.ranks().refresh(player);
         Component message = Text.msg(value ? "afk-on" : "afk-off", Text.ph("player", player.getName()));
-        if (announce) {
+        if (announce && !plugin.vanish().isVanished(player)) {
             Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(message));
         } else {
             player.sendMessage(message);

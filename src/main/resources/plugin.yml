@@ -47,6 +47,16 @@ commands:
     usage: /<command> <message>
     aliases: [announcement, announce]
     permission: xsmp.announce
+  vanish:
+    description: Devenir invisible pour les joueurs (ou visible), /vanish list pour la liste
+    usage: /<command> [joueur|list]
+    aliases: [v]
+    permission: xsmp.vanish
+  restartwhen:
+    description: Heure du prochain redémarrage du serveur (celui de la nuit ou un redémarrage lancé)
+    usage: /<command>
+    aliases: [redemarrage]
+    permission: xsmp.restartwhen
 
 permissions:
   xsmp.admin:
@@ -55,11 +65,20 @@ permissions:
   xsmp.bypass:
     description: Peut se connecter même quand le serveur est fermé (en plus de la whitelist)
     default: false
+  xsmp.vanish:
+    description: Peut utiliser /vanish (devenir invisible)
+    default: op
+  xsmp.vanish.see:
+    description: Voit les joueurs en vanish
+    default: op
   xsmp.announce:
     description: Peut utiliser /annonce
     default: op
   xsmp.rank.majorant:
     description: Affiche le rang Majorant (donnée par le groupe LuckPerms "majorant")
+    default: false
+  xsmp.rank.mvp:
+    description: Affiche le rang MVP (donnée par le groupe LuckPerms "mvp")
     default: false
   xsmp.rank.maire:
     description: Affiche le rang Maire (donnée par le groupe LuckPerms "maire")
@@ -81,4 +100,7 @@ permissions:
   xsmp.death:
     default: true
   xsmp.emojis:
+    default: true
+  xsmp.restartwhen:
+    description: Peut voir l'heure du prochain redémarrage (/restartwhen)
     default: true
