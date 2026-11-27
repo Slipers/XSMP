@@ -61,7 +61,7 @@ public final class MainMenu extends Menu {
                     click -> navigate(new MainMenu(plugin, viewer, 0)));
         } else {
             buildServer();
-            set(44, Items.item(Material.ARROW, "<gray>Page suivante ▶", "<dark_gray>Joueurs & monde : commandes, morts,", "<dark_gray>TopLuck, Discord, vanish, mobs..."),
+            set(44, Items.item(Material.ARROW, "<gray>Page suivante ▶", "<dark_gray>Joueurs & monde : commandes, morts,", "<dark_gray>TopLuck, Discord, vanish, mobs, coffres..."),
                     click -> navigate(new MainMenu(plugin, viewer, PAGE_PLAYERS)));
         }
         set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
@@ -223,7 +223,7 @@ public final class MainMenu extends Menu {
 
     private void buildPlayers() {
         set(4, Items.item(Material.PLAYER_HEAD, "<gold><bold>Joueurs & monde",
-                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>vanish et apparition des mobs."));
+                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>vanish, mobs et coffres de mort."));
 
         // ── Commandes joueurs ──
         List<String> cmdLore = new ArrayList<>();
@@ -288,7 +288,7 @@ public final class MainMenu extends Menu {
         vanishLore.add("");
         vanishLore.add("<yellow>▸ Clic : " + (hidden ? "redevenir visible" : "passer en vanish"));
         vanishLore.add("<dark_gray>Ou : /vanish [joueur|list]");
-        set(30, hidden ? Items.glow(Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore))
+        set(29, hidden ? Items.glow(Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore))
                 : Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore), click -> {
             if (!viewer.hasPermission("xsmp.vanish")) {
                 playError();
@@ -303,11 +303,22 @@ public final class MainMenu extends Menu {
         MobCaps mobs = plugin.mobs();
         int passive = mobs.percent(MobCaps.Kind.PASSIVE);
         int hostile = mobs.percent(MobCaps.Kind.HOSTILE);
-        set(32, Items.item(Material.ZOMBIE_HEAD, "<green><bold>Apparition des mobs",
+        set(31, Items.item(Material.ZOMBIE_HEAD, "<green><bold>Apparition des mobs",
                         "<gray>Plus ou moins de mobs dans le monde,", "<gray>en % du nombre normal.", "",
                         "<gray>Passifs : " + MobCaps.coloredPercent(passive),
                         "<gray>Agressifs : " + MobCaps.coloredPercent(hostile), "",
                         "<yellow>▸ Clic pour régler"),
                 click -> navigate(new MobsMenu(plugin, viewer)));
+
+        // ── Coffres de mort ──
+        fr.slipers.xsmp.feature.DeathChests deathChests = plugin.deathChests();
+        int waiting = deathChests.all().size();
+        set(33, Items.item(Material.CHEST, "<gold><bold>Coffres de mort",
+                        "<gray>À la mort, le stuff est rangé dans un", "<gray>coffre qui se vide si on tarde trop.", "",
+                        deathChests.enabled() ? "<green>● Activé" : "<red>● Désactivé",
+                        "<gray>Zone : <white>" + deathChests.radiusChunks() + " chunks</white> <dark_gray>• <gray>Délai : <white>" + deathChests.graceMinutes() + " min",
+                        "<gray>En attente : <white>" + waiting + " coffre" + (waiting > 1 ? "s" : ""), "",
+                        "<yellow>▸ Clic pour régler"),
+                click -> navigate(new DeathChestMenu(plugin, viewer, 0)));
     }
 }

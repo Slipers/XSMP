@@ -156,6 +156,23 @@ minorant:
   # Tuer un autre joueur retire 1 mort au tueur (jamais en dessous de 0)
   kill-removes-death: true
 
+death-chest:
+  # À la mort, le stuff du joueur est rangé dans un coffre protégé (avec un hologramme) là où il est mort.
+  # Tant que personne n'est dans la zone, il est en sécurité. Dès que quelqu'un y est, il a grace-minutes pour
+  # l'ouvrir ; ensuite le coffre perd 1 objet au hasard toutes les loss-interval-minutes, tant qu'il y a quelqu'un
+  # dans la zone. Seul le mort (et les admins) peut l'ouvrir. Réglable dans /xsmp -> page 2 -> Coffres de mort.
+  enabled: true
+  # Rayon de la zone autour du coffre, en chunks (1 chunk = 16 blocs)
+  radius-chunks: 10
+  # Délai pour retrouver le coffre une fois que quelqu'un est dans la zone (en pause si la zone est vide)
+  grace-minutes: 5
+  # Ensuite, 1 objet perdu toutes les X minutes passées dans la zone
+  loss-interval-minutes: 1
+  # Qui lance le compte à rebours : owner (le mort seulement) ou anyone (n'importe quel joueur)
+  trigger: owner
+  # Garde l'XP de la mort dans le coffre (rendue à l'ouverture)
+  store-xp: true
+
 mobs:
   # Nombre de mobs qui apparaissent naturellement, en % du normal (100 = vanilla), modifiable dans
   # /xsmp -> page 2 -> Apparition des mobs, ou /xsmp mobs <passifs|agressifs> <%>. De 0 (aucun) à 500.

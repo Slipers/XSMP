@@ -177,6 +177,9 @@ public final class SettingsMenu extends Menu {
         toggle(34, Material.DIAMOND_ORE, "Alertes TopLuck (x-ray)", "topluck.alerts", true,
                 List.of("<gray>Préviens les admins (et Discord) quand", "<gray>un joueur trouve beaucoup trop de", "<gray>minerais rares (/xsmp topluck)."), null);
 
+        set(38, Items.item(Material.CHEST, "<gold><bold>Coffres de mort ▸",
+                        "<gray>Zone de sécurité, délai pour retrouver", "<gray>le coffre, pertes d'objets...", "", "<yellow>▸ Clic pour ouvrir"),
+                click -> navigate(new DeathChestMenu(plugin, viewer, 0)));
         set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
         set(40, Items.item(Material.BOOK, "<yellow><bold>Réglages",
                 "<gray>Tout est enregistré dans config.yml.", "<gray>Les textes (tab list, messages) se", "<gray>modifient directement dans ce fichier."));

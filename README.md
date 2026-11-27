@@ -80,6 +80,15 @@ Les mentions `@everyone` sont toujours bloquées.
 - **Alertes** : quand un joueur dépasse un seuil, les admins connectés sont prévenus (et Discord, notification *Alertes TopLuck*). Seuils réglables dans `config.yml` (section `topluck`).
 - Attention aux faux positifs : miner à la TNT ou aux lits ne compte pas les blocs détruits, et trouver des diamants dans une grotte en minant peu de pierre fait monter le score. C'est un indice pour aller vérifier, pas une preuve.
 
+### Coffres de mort
+À la mort, le stuff du joueur (et son XP) est rangé dans un **coffre protégé** là où il est mort, avec un **hologramme** au-dessus : à qui il est, le temps restant et les objets perdus.
+- **Personne dans la zone** (10 chunks autour du coffre par défaut) : le coffre est en sécurité, le temps ne s'écoule pas.
+- **Le joueur entre dans la zone** : il a **5 minutes** pour ouvrir son coffre (compte à rebours sur l'hologramme et dans la barre d'action).
+- **Délai écoulé** : le coffre perd **1 objet au hasard par minute** passée dans la zone sans l'avoir ouvert. S'il sort de la zone, tout se met en pause.
+- Seul le mort (et les admins) peut l'ouvrir : ses objets reviennent **à leur place** dans l'inventaire (armure comprise). Les explosions, entonnoirs, withers et joueurs ne peuvent ni le casser ni le vider.
+- Réglable dans `/xsmp` (page 2) → *Coffres de mort* ou `/xsmp coffres` : zone, délai, intervalle des pertes, qui déclenche le compte à rebours (le mort seulement ou n'importe quel joueur), XP. Le menu liste aussi les coffres en attente (TP, contenu, suppression).
+- Si les coordonnées de mort sont désactivées, le joueur doit retrouver son coffre tout seul. Sinon, il reçoit ses coordonnées et la distance s'affiche pendant le compte à rebours. `/mort` montre l'état de ses coffres.
+
 ### Apparition des mobs
 Dans `/xsmp` (page 2) ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`).
 - Pas assez de vaches ? Monte les passifs. Trop de monstres la nuit ? Baisse les agressifs.
@@ -126,6 +135,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp commandes` | GUI pour activer / désactiver les commandes joueurs |
 | `/xsmp pack` | État du pack de ressources (et te le renvoie) |
 | `/xsmp topluck [joueur]` | Classement TopLuck (GUI), ou détail d'un joueur dans le chat |
+| `/xsmp coffres` | Coffres de mort : réglages et coffres en attente (GUI, ou liste dans la console) |
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
 

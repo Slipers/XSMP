@@ -38,6 +38,7 @@ public final class DeathCommand implements TabExecutor {
             Text.send(player, "<dark_gray>  » <gray>Tu es mort <white>" + plugin.deaths().deaths(player.getUniqueId())
                     + " fois</white>. <click:run_command:'/mort top'><hover:show_text:'<gray>Voir le classement'>"
                     + "<#b87dff>[Classement]</#b87dff></hover></click>");
+            plugin.deathChests().linesFor(player).forEach(line -> Text.send(player, line));
             return true;
         }
         Location death = player.getLastDeathLocation();
@@ -55,6 +56,7 @@ public final class DeathCommand implements TabExecutor {
         } else {
             Text.send(player, "<dark_gray>  » <gray>Dans une autre dimension que toi.");
         }
+        plugin.deathChests().linesFor(player).forEach(line -> Text.send(player, line));
         Text.send(player, "<dark_gray>  » <gray>Tu es mort <white>" + plugin.deaths().deaths(player.getUniqueId())
                 + " fois</white>. <click:run_command:'/mort top'><hover:show_text:'<gray>Voir le classement'>"
                 + "<#b87dff>[Classement]</#b87dff></hover></click>");

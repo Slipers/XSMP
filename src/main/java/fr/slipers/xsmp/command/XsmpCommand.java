@@ -4,10 +4,13 @@ import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.access.AccessManager;
 import fr.slipers.xsmp.data.Whitelist;
+import fr.slipers.xsmp.feature.DeathChest;
+import fr.slipers.xsmp.feature.DeathChests;
 import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.MobCaps;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.gui.CommandsMenu;
+import fr.slipers.xsmp.gui.DeathChestMenu;
 import fr.slipers.xsmp.gui.DeathsMenu;
 import fr.slipers.xsmp.gui.MainMenu;
 import fr.slipers.xsmp.gui.MobsMenu;
@@ -20,6 +23,7 @@ import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Durations;
+import fr.slipers.xsmp.util.Locations;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -49,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -98,6 +102,7 @@ public final class XsmpCommand implements TabExecutor {
             case "pack" -> pack(sender);
             case "topluck", "luck", "xray" -> topLuck(sender, label, args);
             case "mobs", "mob", "spawn" -> mobs(sender, label, args);
+            case "coffres", "coffre", "deathchests", "tombes" -> deathChests(sender);
             case "morts", "deaths", "minorant" -> deaths(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
@@ -299,6 +304,24 @@ public final class XsmpCommand implements TabExecutor {
         }
     }
 
+    private void deathChests(CommandSender sender) {
+        if (sender instanceof Player player) {
+            new DeathChestMenu(plugin, player, 0).open();
+            return;
+        }
+        DeathChests chests = plugin.deathChests();
+        List<DeathChest> all = chests.all();
+        Text.send(sender, "<prefix><gray>Coffres de mort " + (chests.enabled() ? "<green>activés</green>" : "<red>désactivés</red>")
+                + " <dark_gray>(zone " + chests.radiusChunks() + " chunks, délai " + chests.graceMinutes() + " min, 1 objet perdu / "
+                + chests.lossIntervalMinutes() + " min) <gray>: " + all.size() + " en attente.");
+        for (DeathChest chest : all) {
+            World world = Bukkit.getWorld(chest.pos().world());
+            Text.send(sender, "<dark_gray>  » <white>" + Text.escape(chest.ownerName()) + " <gray>" + Locations.dimension(world) + " "
+                    + chest.pos().x() + " " + chest.pos().y() + " " + chest.pos().z() + " <dark_gray>— " + chests.state(chest)
+                    + " <dark_gray>(" + chest.itemCount() + " objet(s), " + chest.lost() + " perdu(s))");
+        }
+    }
+
     private void mobs(CommandSender sender, String label, String[] args) {
         MobCaps mobs = plugin.mobs();
         if (args.length == 1 && sender instanceof Player player) {
@@ -354,6 +377,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
+        line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }

@@ -13,6 +13,7 @@ import fr.slipers.xsmp.feature.AfkManager;
 import fr.slipers.xsmp.feature.DeathListener;
 import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.TabListManager;
+import fr.slipers.xsmp.feature.DeathChests;
 import fr.slipers.xsmp.feature.MobCaps;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.VanishManager;
@@ -53,6 +54,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private TabListManager tablist;
     private TopLuck topLuck;
     private MobCaps mobs;
+    private DeathChests deathChests;
     private VanishManager vanish;
     private boolean hotSwapping;
 
@@ -89,6 +91,7 @@ public final class XSMPPlugin extends JavaPlugin {
         topLuck = new TopLuck(this);
         topLuck.load();
         mobs = new MobCaps(this);
+        deathChests = new DeathChests(this);
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -106,6 +109,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(tablist, this);
         pm.registerEvents(topLuck, this);
         pm.registerEvents(mobs, this);
+        pm.registerEvents(deathChests, this);
         pm.registerEvents(vanish, this);
 
         PluginCommand xsmp = getCommand("xsmp");
@@ -130,6 +134,7 @@ public final class XSMPPlugin extends JavaPlugin {
         tablist.start();
         vanish.start();
         mobs.start();
+        deathChests.start();
         restart.startDaily();
         updater.cleanup();
         updater.start();
@@ -182,6 +187,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (mobs != null) {
             mobs.shutdown();
+        }
+        if (deathChests != null) {
+            deathChests.shutdown();
         }
         if (tablist != null) {
             tablist.shutdown();
@@ -325,5 +333,9 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public MobCaps mobs() {
         return mobs;
+    }
+
+    public DeathChests deathChests() {
+        return deathChests;
     }
 }
