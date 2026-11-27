@@ -46,6 +46,10 @@ public final class HotSwap {
     public static final String PROP_FROZEN = "xsmp.hotswap.frozen";
     public static final String PROP_ERROR = "xsmp.hotswap.error";
     public static final String PROP_FAILED = "xsmp.hotswap.failed";
+    /** Posée par l'appelant (1.4.1+) : il garde lui-même la mise à jour pour le redémarrage en cas d'échec. */
+    public static final String PROP_KEEP = "xsmp.hotswap.keep-update";
+    /** Posée ici quand le nouveau jar est refusé (pas un plugin XSMP valide) : il ne faut pas l'installer. */
+    public static final String PROP_REJECTED = "xsmp.hotswap.rejected";
 
     private HotSwap() {
     }
@@ -53,24 +57,45 @@ public final class HotSwap {
     public static String swap(Plugin old, File jar, File work) throws Exception {
         Logger log = Bukkit.getLogger();
         PluginManager pm = Bukkit.getPluginManager();
-        Path dir = work.toPath();
-        Files.createDirectories(dir);
-        Path previous = dir.resolve("previous.jar");
-        Path incoming = dir.resolve("incoming.jar");
-        Path updates = Bukkit.getUpdateFolderFile().toPath();
-        Path update = updates.resolve(jar.getName());
-        if (!Files.exists(update)) {
-            update = updates.resolve("XSMP.jar");
+        System.clearProperty(PROP_REJECTED);
+        Path update = null;
+        Path installed;
+        Path previous;
+        try {
+            Path dir = work.toPath();
+            Files.createDirectories(dir);
+            previous = dir.resolve("previous.jar");
+            Path incoming = dir.resolve("incoming.jar");
+            Path updates = Bukkit.getUpdateFolderFile().toPath();
+            update = updates.resolve(jar.getName());
+            if (!Files.exists(update)) {
+                update = updates.resolve("XSMP.jar");
+            }
+            // Paper copie la mise à jour sur le jar actuel puis lui donne le nom du fichier de mise à jour
+            installed = jar.toPath().resolveSibling(update.getFileName());
+            if (!Files.exists(update)) {
+                System.setProperty(PROP_REJECTED, "true");
+                throw new IllegalStateException("aucune mise à jour dans " + updates);
+            }
+            // Vérifie le nouveau jar AVANT de décharger quoi que ce soit (l'ancienne version reste en place si ça ne va pas)
+            try {
+                validate(update, old.getName());
+            } catch (Exception e) {
+                System.setProperty(PROP_REJECTED, "true");
+                throw e;
+            }
+            Files.copy(jar.toPath(), previous, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(update, incoming, StandardCopyOption.REPLACE_EXISTING);
+        } catch (Throwable t) {
+            // Rien n'a encore été déchargé : l'ancienne version continue de tourner
+            if (System.getProperty(PROP_REJECTED) != null) {
+                log.warning("[XSMP] Mise à jour refusée : " + describe(t));
+                throw new Exception(describe(t), t);
+            }
+            log.log(Level.SEVERE, "[XSMP] Installation à chaud impossible (rien n'a été déchargé, l'ancienne version reste en place)", t);
+            String later = keepForRestart(update, log) ? " ; elle sera installée au prochain redémarrage" : "";
+            throw new Exception(describe(t) + later, t);
         }
-        // Paper copie la mise à jour sur le jar actuel puis lui donne le nom du fichier de mise à jour
-        Path installed = jar.toPath().resolveSibling(update.getFileName());
-        if (!Files.exists(update)) {
-            throw new IllegalStateException("aucune mise à jour dans " + updates);
-        }
-        // Vérifie le nouveau jar AVANT de décharger quoi que ce soit (l'ancienne version reste en place si ça ne va pas)
-        validate(update, old.getName());
-        Files.copy(jar.toPath(), previous, StandardCopyOption.REPLACE_EXISTING);
-        Files.copy(update, incoming, StandardCopyOption.REPLACE_EXISTING);
 
         unload(pm, old);
         Plugin fresh = null;
@@ -83,7 +108,7 @@ public final class HotSwap {
             return fresh.getPluginMeta().getVersion();
         } catch (Throwable t) {
             log.log(Level.SEVERE, "[XSMP] Échec de l'installation à chaud, retour à la version précédente", t);
-            String reason = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            String reason = describe(t);
             if (reason.contains("plugin providers")) {
                 reason = "la nouvelle version n'a pas pu être chargée, voir la console";
             }
@@ -167,16 +192,56 @@ public final class HotSwap {
 
     // ───────────────────────── Déchargement ─────────────────────────
 
+    /**
+     * Décharge complètement le plugin. Ne lève jamais d'exception : une étape qui échoue est notée dans la console
+     * et on continue, pour ne jamais laisser le serveur à moitié déchargé.
+     */
     private static void unload(PluginManager pm, Plugin plugin) {
+        Logger log = Bukkit.getLogger();
         ClassLoader loader = plugin.getClass().getClassLoader();
         if (plugin.isEnabled()) {
             // onDisable + écouteurs + tâches ; Paper ferme aussi le chargeur de classes du plugin
-            pm.disablePlugin(plugin);
+            try {
+                pm.disablePlugin(plugin);
+            } catch (Throwable t) {
+                log.log(Level.WARNING, "[XSMP] Erreur pendant la désactivation de " + plugin.getName() + " (on continue)", t);
+            }
         }
+        try {
+            removeCommands(plugin, loader);
+        } catch (Throwable t) {
+            log.log(Level.WARNING, "[XSMP] Les commandes de l'ancienne version n'ont pas toutes été retirées (on continue)", t);
+        }
+        try {
+            forget(pm, plugin);
+        } catch (Throwable t) {
+            log.log(Level.WARNING, "[XSMP] L'ancienne version n'a pas pu être retirée de toutes les listes de Paper (on continue)", t);
+        }
+        if (loader instanceof Closeable closeable) {
+            try {
+                closeable.close();
+            } catch (Throwable ignored) {
+                // déjà fermé
+            }
+        }
+    }
+
+    private static void removeCommands(Plugin plugin, ClassLoader loader) {
         CommandMap map = Bukkit.getCommandMap();
         Map<String, Command> known = map.getKnownCommands();
+        // Copie d'abord la liste (un autre thread peut lire l'arbre des commandes en même temps)
+        List<Map.Entry<String, Command>> entries = null;
+        for (int attempt = 0; entries == null; attempt++) {
+            try {
+                entries = new ArrayList<>(known.entrySet());
+            } catch (java.util.ConcurrentModificationException e) {
+                if (attempt >= 4) {
+                    throw e;
+                }
+            }
+        }
         List<String> labels = new ArrayList<>();
-        for (Map.Entry<String, Command> entry : known.entrySet()) {
+        for (Map.Entry<String, Command> entry : entries) {
             Command command = entry.getValue();
             boolean owned = command instanceof PluginIdentifiableCommand pic && pic.getPlugin() == plugin;
             if (owned || (command != null && command.getClass().getClassLoader() == loader)) {
@@ -184,19 +249,56 @@ public final class HotSwap {
             }
         }
         for (String label : labels) {
-            Command command = known.remove(label);
-            if (command != null) {
-                command.unregister(map);
-            }
-        }
-        forget(pm, plugin);
-        if (loader instanceof Closeable closeable) {
             try {
-                closeable.close();
-            } catch (IOException ignored) {
-                // déjà fermé
+                Command command = known.remove(label);
+                if (command != null) {
+                    command.unregister(map);
+                }
+            } catch (RuntimeException e) {
+                Bukkit.getLogger().log(Level.WARNING, "[XSMP] Commande /" + label + " pas retirée", e);
             }
         }
+    }
+
+    /** Message lisible pour une erreur (jamais « null »). */
+    static String describe(Throwable t) {
+        String message = t.getMessage();
+        String type = t.getClass().getSimpleName().isEmpty() ? t.getClass().getName() : t.getClass().getSimpleName();
+        if (message == null || message.isBlank()) {
+            return type;
+        }
+        return t instanceof IllegalStateException ? message : type + " : " + message;
+    }
+
+    /**
+     * Garde une copie de la mise à jour sous un autre nom pour que Paper l'installe au prochain redémarrage
+     * (Paper reconnaît le plugin à son nom dans plugin.yml, pas au nom du fichier). Les versions 1.3.x de XSMP
+     * suppriment plugins/update/XSMP.jar après un échec : la copie, elle, reste.
+     */
+    private static boolean keepForRestart(Path update, Logger log) {
+        if (update == null || !Files.exists(update)) {
+            return false;
+        }
+        if (System.getProperty(PROP_KEEP) != null) {
+            return true; // la version qui appelle s'en occupe
+        }
+        String version = System.getProperty(PROP_TARGET, "nouvelle");
+        Path copy = update.resolveSibling("XSMP-" + version + ".jar");
+        try {
+            Files.copy(update, copy, StandardCopyOption.REPLACE_EXISTING);
+        } catch (Throwable e) {
+            log.log(Level.WARNING, "[XSMP] Impossible de garder la mise à jour pour le prochain redémarrage", e);
+            return false;
+        }
+        log.warning("[XSMP] XSMP v" + version + " sera installée au prochain redémarrage du serveur.");
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player.hasPermission("xsmp.admin")) {
+                player.sendRichMessage("<gold>XSMP</gold> <dark_gray>»</dark_gray> <yellow>L'installation à chaud de XSMP v" + version
+                        + " n'a pas marché (détails dans la console) : elle sera installée au prochain redémarrage.</yellow> "
+                        + "<gray>(/xsmp restart 1m)");
+            }
+        }
+        return true;
     }
 
     /** Retire le plugin des listes du gestionnaire de plugins de Paper (sinon impossible de le recharger). */

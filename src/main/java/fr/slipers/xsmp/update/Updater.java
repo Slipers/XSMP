@@ -219,15 +219,25 @@ public final class Updater {
         swapping = true;
         plugin.setHotSwapping(true);
         java.util.logging.Logger log = plugin.getLogger();
-        log.info("Installation à chaud de XSMP v" + version + " (v" + currentVersion() + " va être déchargée)...");
+        String current = currentVersion();
+        log.info("Installation à chaud de XSMP v" + version + " (v" + current + " va être déchargée)...");
+        // En cas d'échec, c'est cette version qui garde la mise à jour pour le prochain redémarrage
+        System.setProperty(HotSwap.PROP_KEEP, "true");
         try {
             swap.invoke(null, plugin, plugin.jarFile(), work);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
-            log.warning("Installation à chaud échouée (" + cause.getMessage() + ") : XSMP v" + currentVersion() + " reste en place.");
+            String message = cause.getMessage() == null || cause.getMessage().isBlank() ? cause.toString() : cause.getMessage();
+            if (cause.getClass() == Exception.class) {
+                // erreur déjà détaillée (avec sa trace) par HotSwap
+                log.warning("Installation à chaud échouée (" + message + ")");
+            } else {
+                log.log(java.util.logging.Level.WARNING, "Installation à chaud échouée (" + message + ")", cause);
+            }
         } catch (Throwable t) {
-            log.warning("Installation à chaud échouée : " + t);
+            log.log(java.util.logging.Level.WARNING, "Installation à chaud échouée : " + t, t);
         } finally {
+            System.clearProperty(HotSwap.PROP_KEEP);
             // Le chargeur de cette version est fermé : seulement du code du JDK à partir d'ici
             try {
                 loader.close();
@@ -235,23 +245,39 @@ public final class Updater {
                 // rien
             }
         }
-        if (plugin.isEnabled()) {
-            // Échec avant même le déchargement (jar refusé) : cette version continue de tourner,
-            // et le jar refusé ne doit pas être installé par Paper au prochain redémarrage
+        if (!plugin.isEnabled()) {
+            Plugin now = Bukkit.getPluginManager().getPlugin(plugin.getName());
+            if (now == null || !now.isEnabled()) {
+                log.severe("XSMP n'est plus actif après l'installation à chaud : redémarre le serveur (la mise à jour s'installera).");
+            }
+            return;
+        }
+        // Échec avant même le déchargement : cette version continue de tourner
+        boolean rejected = System.getProperty(HotSwap.PROP_REJECTED) != null;
+        System.clearProperty(HotSwap.PROP_REJECTED);
+        swapping = false;
+        plugin.setHotSwapping(false);
+        System.clearProperty(HotSwap.PROP_FROM);
+        System.clearProperty(HotSwap.PROP_TARGET);
+        System.clearProperty(HotSwap.PROP_PACK);
+        System.clearProperty(HotSwap.PROP_FROZEN);
+        // Pas de nouvel essai à chaud pour cette version (jusqu'au redémarrage)
+        System.setProperty(HotSwap.PROP_FAILED, version);
+        if (rejected) {
+            // Jar invalide : surtout pas installé par Paper au prochain redémarrage
             try {
                 Files.deleteIfExists(update);
             } catch (IOException ignored) {
                 // tant pis
             }
             pendingVersion = null;
-            swapping = false;
-            plugin.setHotSwapping(false);
-            System.clearProperty(HotSwap.PROP_FROM);
-            System.clearProperty(HotSwap.PROP_TARGET);
-            System.clearProperty(HotSwap.PROP_PACK);
-            System.clearProperty(HotSwap.PROP_FROZEN);
-            System.setProperty(HotSwap.PROP_FAILED, version);
+            log.warning("XSMP v" + version + " a été refusée : v" + current + " reste en place.");
+            return;
         }
+        // Le jar est bon mais l'échange à chaud n'a pas marché ici : Paper l'installera au prochain redémarrage
+        log.warning("XSMP v" + current + " reste en place ; v" + version + " sera installée au prochain redémarrage.");
+        notifyAdmins("<prefix><yellow>L'installation à chaud de XSMP v" + version + " n'a pas marché (détails dans la console) :"
+                + " elle sera installée au prochain redémarrage.</yellow> " + RESTART_BUTTONS);
     }
 
     private static void notifyAdmins(String message) {
