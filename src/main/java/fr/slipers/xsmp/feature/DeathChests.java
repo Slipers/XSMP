@@ -132,6 +132,11 @@ public final class DeathChests implements Listener {
         return cfg().getBoolean("death-chest.store-xp", true);
     }
 
+    /** true : n'importe qui peut ouvrir (et se servir) ou casser le coffre ; false : seulement le mort (et les admins). */
+    public boolean isPublic() {
+        return cfg().getBoolean("death-chest.public", true);
+    }
+
     private boolean showCoords() {
         return cfg().getBoolean("death-coords.enabled", true);
     }
@@ -576,10 +581,10 @@ public final class DeathChests implements Listener {
         }
     }
 
-    /** Le propriétaire récupère son stuff ; un admin voit le contenu ; les autres sont refusés. */
+    /** Le propriétaire récupère son stuff ; les autres voient le contenu (coffre public ou admin), sinon refusé. */
     public void open(Player player, DeathChest chest) {
         boolean owner = player.getUniqueId().equals(chest.owner);
-        if (!owner && !player.hasPermission(Perms.ADMIN)) {
+        if (!owner && !isPublic() && !player.hasPermission(Perms.ADMIN)) {
             Text.send(player, "<prefix><gray>☠ C'est le coffre de mort de <white>" + Text.escape(chest.ownerName)
                     + "</white> : seul son propriétaire peut l'ouvrir.");
             player.playSound(player.getLocation(), Sound.BLOCK_CHEST_LOCKED, 0.8f, 1f);
@@ -609,6 +614,8 @@ public final class DeathChests implements Listener {
                 return;
             }
             Text.send(player, "<prefix><yellow>Inventaire plein : il reste " + plural(chest.items.size(), "objet") + " dans le coffre.");
+        } else if (!player.hasPermission(Perms.ADMIN)) {
+            notifyOwner(chest, "<prefix><gray>☠ <white>" + Text.escape(player.getName()) + "</white> a ouvert ton coffre de mort.");
         }
         openView(player, chest);
     }
@@ -743,12 +750,20 @@ public final class DeathChests implements Listener {
         Player player = event.getPlayer();
         if (player.getUniqueId().equals(chest.owner)) {
             open(player, chest);
-        } else if (player.hasPermission(Perms.ADMIN) && player.isSneaking()) {
+        } else if (isPublic() ? !player.hasPermission(Perms.ADMIN) || player.isSneaking() : player.hasPermission(Perms.ADMIN) && player.isSneaking()) {
             remove(chest, true);
-            Text.send(player, "<prefix><gray>Coffre de mort de <white>" + Text.escape(chest.ownerName) + "</white> supprimé, son contenu est tombé au sol.");
+            Text.send(player, "<prefix><gray>Coffre de mort de <white>" + Text.escape(chest.ownerName) + "</white> cassé : son contenu est tombé au sol.");
+            notifyOwner(chest, "<prefix><red>☠ <white>" + Text.escape(player.getName()) + "</white> a cassé ton coffre de mort : ton stuff est par terre !");
         } else {
             Text.send(player, "<prefix><gray>☠ Coffre de mort de <white>" + Text.escape(chest.ownerName) + "</white> : il est protégé."
                     + (player.hasPermission(Perms.ADMIN) ? " <dark_gray>(admin : Maj + casser pour le supprimer)" : ""));
+        }
+    }
+
+    private static void notifyOwner(DeathChest chest, String message) {
+        Player owner = Bukkit.getPlayer(chest.owner);
+        if (owner != null) {
+            Text.send(owner, message);
         }
     }
 

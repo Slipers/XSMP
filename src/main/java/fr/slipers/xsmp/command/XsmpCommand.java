@@ -323,7 +323,8 @@ public final class XsmpCommand implements TabExecutor {
             String base = "/" + label + " topluck " + n;
             Text.send(sender, "  <click:run_command:'" + base + " tp'><hover:show_text:'<gray>Se téléporter à " + n + "'><aqua>[TP]</aqua></hover></click> "
                     + "<click:run_command:'" + base + " inv'><hover:show_text:'<gray>Voir son inventaire'><gold>[Inventaire]</gold></hover></click> "
-                    + "<click:run_command:'" + base + " ec'><hover:show_text:'<gray>Voir son coffre de l\\'Ender'><light_purple>[Ender chest]</light_purple></hover></click>");
+                    + "<click:run_command:'" + base + " ec'><hover:show_text:'<gray>Voir son coffre de l\\'Ender'><light_purple>[Ender chest]</light_purple></hover></click> "
+                    + "<click:run_command:'/sus " + n + "'><hover:show_text:'<gray>Lancer un test de suspicion (/sus)'><yellow>[Tester]</yellow></hover></click>");
         }
     }
 

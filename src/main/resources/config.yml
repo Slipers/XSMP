@@ -160,7 +160,7 @@ death-chest:
   # À la mort, le stuff du joueur est rangé dans un coffre protégé (avec un hologramme) là où il est mort.
   # Tant que personne n'est dans la zone, il est en sécurité. Dès que quelqu'un y est, il a grace-minutes pour
   # l'ouvrir ; ensuite le coffre perd 1 objet au hasard toutes les loss-interval-minutes, tant qu'il y a quelqu'un
-  # dans la zone. Seul le mort (et les admins) peut l'ouvrir. Réglable dans /xsmp -> page 2 -> Coffres de mort.
+  # dans la zone. Réglable dans /xsmp -> page 2 -> Coffres de mort.
   enabled: true
   # Rayon de la zone autour du coffre, en chunks (1 chunk = 16 blocs)
   radius-chunks: 10
@@ -172,6 +172,9 @@ death-chest:
   trigger: owner
   # Garde l'XP de la mort dans le coffre (rendue à l'ouverture)
   store-xp: true
+  # true : n'importe qui peut ouvrir le coffre (pour se servir) ou le casser (le contenu tombe au sol), le mort est prévenu.
+  # false : seul le mort (et les admins, Maj + casser) peut l'ouvrir. Explosions et entonnoirs ne le touchent jamais.
+  public: true
 
 protection:
   # Invincible = Résistance V (aucun dégât, sauf le vide et /kill). Réglable dans /xsmp -> page 2 -> Connexion & arrêt.
@@ -187,6 +190,11 @@ protection:
     # À chaque connexion, quelques secondes d'invincibilité (le temps que le monde charge)
     enabled: true
     seconds: 3
+
+sus:
+  # /sus <joueur> [secondes] : test de suspicion de triche (vitesse, vol, portée et angle des coups, clics, minage, x-ray).
+  # Durée par défaut du test, en secondes (10 à 600)
+  default-seconds: 60
 
 join-stats:
   # À chaque connexion, le chat affiche la survie du joueur : jour sur le SMP, temps de jeu, morts (et place au

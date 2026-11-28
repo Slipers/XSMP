@@ -15,6 +15,7 @@ import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.TabListManager;
 import fr.slipers.xsmp.feature.DeathChests;
 import fr.slipers.xsmp.feature.MobCaps;
+import fr.slipers.xsmp.feature.CheatCheck;
 import fr.slipers.xsmp.feature.Protection;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.VanishManager;
@@ -58,6 +59,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private DeathChests deathChests;
     private VanishManager vanish;
     private Protection protection;
+    private CheatCheck cheatCheck;
     private boolean hotSwapping;
 
     @Override
@@ -91,6 +93,7 @@ public final class XSMPPlugin extends JavaPlugin {
         tablist = new TabListManager(this);
         vanish = new VanishManager(this);
         protection = new Protection(this);
+        cheatCheck = new CheatCheck(this);
         topLuck = new TopLuck(this);
         topLuck.load();
         mobs = new MobCaps(this);
@@ -115,6 +118,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(deathChests, this);
         pm.registerEvents(vanish, this);
         pm.registerEvents(protection, this);
+        pm.registerEvents(cheatCheck, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
@@ -189,6 +193,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (vanish != null) {
             vanish.shutdown();
+        }
+        if (cheatCheck != null) {
+            cheatCheck.shutdown();
         }
         if (mobs != null) {
             mobs.shutdown();
@@ -338,6 +345,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public Protection protection() {
         return protection;
+    }
+
+    public CheatCheck cheatCheck() {
+        return cheatCheck;
     }
 
     public MobCaps mobs() {

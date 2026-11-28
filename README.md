@@ -93,7 +93,8 @@ Réglable dans `/xsmp` (page 2) → *Connexion & arrêt*. Invincible = Résistan
 - **Personne dans la zone** (10 chunks autour du coffre par défaut) : le coffre est en sécurité, le temps ne s'écoule pas.
 - **Le joueur entre dans la zone** : il a **5 minutes** pour ouvrir son coffre (compte à rebours sur l'hologramme et dans la barre d'action).
 - **Délai écoulé** : le coffre perd **1 objet au hasard par minute** passée dans la zone sans l'avoir ouvert. S'il sort de la zone, tout se met en pause.
-- Seul le mort (et les admins) peut l'ouvrir : ses objets reviennent **à leur place** dans l'inventaire (armure comprise). Les explosions, entonnoirs, withers et joueurs ne peuvent ni le casser ni le vider.
+- Le mort retrouve ses objets **à leur place** dans l'inventaire (armure comprise).
+- **Accès** (réglable) : par défaut **tout le monde** peut ouvrir le coffre pour se servir ou le casser (le contenu tombe au sol), et le mort est prévenu. Sinon, seul le mort (et les admins, Maj + casser) peut y toucher. Les explosions, entonnoirs et withers ne peuvent jamais le casser ni le vider.
 - Réglable dans `/xsmp` (page 2) → *Coffres de mort* ou `/xsmp coffres` : zone, délai, intervalle des pertes, qui déclenche le compte à rebours (le mort seulement ou n'importe quel joueur), XP. Le menu liste aussi les coffres en attente (TP, contenu, suppression).
 - Si les coordonnées de mort sont désactivées, le joueur doit retrouver son coffre tout seul. Sinon, il reçoit ses coordonnées et la distance s'affiche pendant le compte à rebours. `/mort` montre l'état de ses coffres.
 
@@ -117,6 +118,8 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/annonce <message>` | Annonce à tout le serveur (permission `xsmp.announce`, ops par défaut). |
 | `/vanish [joueur\|list]` (`/v`) | Devient invisible pour les joueurs : disparaît de la tab list, du compteur de joueurs et de Discord, avec un faux message de déconnexion / connexion ; les monstres l'ignorent. Les admins (`xsmp.vanish.see`) le voient toujours. Gardé à la déconnexion (permission `xsmp.vanish`, ops par défaut). |
 | `/restartwhen` | Heure du prochain redémarrage du serveur (celui de la nuit, ou un redémarrage déjà lancé). |
+| `/invsee <joueur> [ender]` (`/inv`) | Regarde l'inventaire (armure et main secondaire comprises) ou le coffre de l'Ender d'un joueur connectÃ©. Lecture seule sans `xsmp.invsee.edit` (permission `xsmp.invsee`, ops par dÃ©faut). |
+| `/sus <joueur> [durÃ©e]` | **Test de suspicion de triche** : observe le joueur sans le prÃ©venir (60 s par dÃ©faut, de 10 s Ã  10 min, `/sus stop <joueur>` pour arrÃªter) puis fait un rapport : vitesse, vol / flottement, portÃ©e et angle des coups, clics par seconde, vitesse de minage, blocs cassÃ©s de trop loin, filons cachÃ©s (x-ray) et score TopLuck, avec un verdict. Ce sont des indices (le lag peut fausser), pas une preuve. Permission `xsmp.sus` (ops par dÃ©faut). |
 
 `/xsmp` sans argument affiche aux joueurs la liste de leurs commandes.
 
@@ -147,7 +150,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
 
-**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen` (tout le monde).
+**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` (op), `xsmp.sus` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen` (tout le monde).
 
 ## Installation
 

@@ -81,7 +81,7 @@ public final class DeathChestMenu extends Menu {
                 "<gray>Quelqu'un dans la zone : <white>" + grace + " min</white> pour l'ouvrir,",
                 "<gray>puis <red>1 objet perdu toutes les " + interval + " min</red>",
                 "<gray>tant qu'il y a quelqu'un dans la zone.",
-                "", "<dark_gray>Seul le mort (et les admins) peut l'ouvrir.",
+                "", chests.isPublic() ? "<dark_gray>Tout le monde peut l'ouvrir ou le casser." : "<dark_gray>Seul le mort (et les admins) peut l'ouvrir.",
                 "<dark_gray>Ses objets reviennent à leur place."));
 
         // ── Réglages ──
@@ -130,6 +130,19 @@ public final class DeathChestMenu extends Menu {
             save("death-coords.enabled", !coords);
             refresh();
         });
+
+        boolean open = chests.isPublic();
+        set(20, Items.item(open ? Material.OAK_DOOR : Material.IRON_DOOR, "<gold><bold>Accès : " + (open ? "tout le monde" : "le mort seulement"),
+                        "<gray>Qui peut ouvrir et casser le coffre :", "",
+                        (open ? "<white>▶ " : "<dark_gray>  ") + "Tout le monde" + (open ? " <white>◀" : ""),
+                        "<dark_gray>    ouvrir pour se servir, casser = stuff au sol",
+                        (open ? "<dark_gray>  " : "<white>▶ ") + "Le mort seulement" + (open ? "" : " <white>◀"),
+                        "<dark_gray>    les autres ne peuvent ni l'ouvrir ni le casser",
+                        "", "<dark_gray>Le mort est prévenu si quelqu'un l'ouvre", "<dark_gray>ou le casse. Explosions et entonnoirs :", "<dark_gray>toujours protégé.", "", "<yellow>▸ Clic pour changer"),
+                click -> {
+                    save("death-chest.public", !open);
+                    refresh();
+                });
 
         // ── Coffres en attente ──
         List<DeathChest> all = chests.all();

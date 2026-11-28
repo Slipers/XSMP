@@ -57,6 +57,16 @@ commands:
     usage: /<command>
     aliases: [redemarrage]
     permission: xsmp.restartwhen
+  invsee:
+    description: Regarder l'inventaire (ou le coffre de l'Ender) d'un joueur connecté
+    usage: /<command> <joueur> [ender]
+    aliases: [inv, voirinv]
+    permission: xsmp.invsee
+  sus:
+    description: Test de suspicion de triche sur un joueur (vitesse, vol, combat, minage, x-ray)
+    usage: /<command> <joueur> [secondes] | stop <joueur>
+    aliases: [suspect, anticheat]
+    permission: xsmp.sus
 
 permissions:
   xsmp.admin:
@@ -70,6 +80,15 @@ permissions:
     default: op
   xsmp.vanish.see:
     description: Voit les joueurs en vanish
+    default: op
+  xsmp.invsee:
+    description: Peut utiliser /invsee (regarder l'inventaire d'un joueur)
+    default: op
+  xsmp.invsee.edit:
+    description: Peut modifier l'inventaire regardé avec /invsee (sinon lecture seule)
+    default: op
+  xsmp.sus:
+    description: Peut lancer /sus (test de suspicion de triche)
     default: op
   xsmp.announce:
     description: Peut utiliser /annonce
