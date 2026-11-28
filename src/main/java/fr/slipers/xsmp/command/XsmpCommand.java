@@ -271,29 +271,52 @@ public final class XsmpCommand implements TabExecutor {
             }
             return;
         }
-        var avg = luck.averages(luck.all());
         String n = stats.name();
+        double score = luck.score(stats);
         Text.send(sender, "<newline><prefix><#ff7a59><bold>TopLuck · " + n + "</bold></#ff7a59> " + (stats.online() ? "<green>● en ligne" : "<gray>● hors ligne"));
         Text.send(sender, "  <gray>Score de chance : " + (luck.judged(stats)
-                ? "<" + TopLuck.scoreColor(luck.score(stats)) + "><bold>" + Math.round(luck.score(stats)) + "/100</bold> " : "") + luck.verdict(stats));
-        Text.send(sender, "  <dark_gray>Monde normal : <white>" + stats.overworld() + "</white> blocs minés · Nether : <white>"
-                + stats.nether() + "</white> blocs minés");
+                ? "<" + TopLuck.scoreColor(score) + "><bold>" + Math.round(score) + "/100</bold> " : "") + luck.verdict(stats));
+        String reason = score >= 25 ? luck.reason(stats) : null;
+        if (reason != null) {
+            Text.send(sender, "  <dark_gray>» <gray>" + Text.escape(reason));
+        }
+        TopLuck.Tracking tracking = luck.tracking(stats.uuid());
+        if (tracking == null) {
+            Text.send(sender, "  <white>Suivi en direct : <dark_gray>rien miné depuis l'installation.");
+        } else {
+            Text.send(sender, "  <white>Suivi en direct</white> <dark_gray>(" + TopLuck.ago(tracking.since()).replace("il y a", "depuis")
+                    + ") · <white>" + tracking.total().overworld() + "</white> blocs minés · Nether : <white>" + tracking.total().nether() + "</white>");
+            for (TopLuck.Ore ore : TopLuck.Ore.values()) {
+                if (ore.rare()) {
+                    TopLuck.Counts c = tracking.total();
+                    TopLuck.Counts r = tracking.recent();
+                    boolean hot = luck.trackedScore(stats.uuid(), ore) >= 50;
+                    Text.send(sender, "  <" + ore.color() + ">" + ore.label() + "</" + ore.color() + "> <dark_gray>: "
+                            + (hot ? "<#ff7a59><bold>" : "<white>") + c.hidden(ore) + " cachés" + (hot ? "</bold> ⚠</#ff7a59>" : "</white>")
+                            + " <gray>· " + c.visible(ore) + " visibles <dark_gray>(" + TopLuck.RECENT_DAYS + " derniers jours : "
+                            + r.hidden(ore) + " cachés pour " + r.base(ore) + " blocs)");
+                }
+            }
+        }
+        Text.send(sender, "  <white>Statistiques Minecraft</white> <dark_gray>· monde normal : <white>" + stats.overworld()
+                + "</white> blocs, <white>" + stats.overworldOres() + "</white> minerais · Nether : <white>" + stats.nether() + "</white> blocs");
         for (TopLuck.Ore ore : TopLuck.Ore.values()) {
             String c = ore.color();
-            Text.send(sender, "  <" + c + ">" + ore.label() + "</" + c + "> <dark_gray>: <white>" + stats.count(ore) + "</white> <gray>"
-                    + (stats.base(ore) == 0 ? "" : "(" + TopLuck.percent(stats.percent(ore)) + TopLuck.times(stats.percent(ore), avg.get(ore)) + ")")
-                    + (ore.rare() && luck.score(stats, ore) >= 50 ? " <#ff7a59>⚠ au-dessus du seuil (" + TopLuck.percent(luck.threshold(ore)) + ")" : ""));
+            String detail = stats.base(ore) == 0 || stats.count(ore) == 0 ? "" : "(" + TopLuck.percent(stats.percent(ore)) + " des blocs"
+                    + (ore.rare() && !ore.nether() ? ", " + TopLuck.percent(stats.share(ore)) + " des minerais" : "") + ")";
+            Text.send(sender, "  <" + c + ">" + ore.label() + "</" + c + "> <dark_gray>: <white>" + stats.count(ore) + "</white> <gray>" + detail
+                    + (ore.rare() && luck.historyScore(stats, ore) >= 25 ? " <#ffd23f>⚠ beaucoup plus que les autres minerais" : ""));
         }
         List<TopLuck.Find> finds = luck.finds(stats.uuid());
         if (!finds.isEmpty()) {
-            Text.send(sender, "  <gray>Dernières trouvailles :");
+            Text.send(sender, "  <gray>Derniers filons :");
             for (TopLuck.Find f : finds.subList(0, Math.min(8, finds.size()))) {
                 World world = Bukkit.getWorld(f.world());
                 String coords = f.x() + " " + f.y() + " " + f.z();
                 String tp = world == null ? "" : " <click:run_command:'/execute in " + world.getKey() + " run tp @s " + coords
                         + "'><hover:show_text:'<gray>Aller voir'><aqua>[TP]</aqua></hover></click>";
                 Text.send(sender, "   <dark_gray>• <" + f.ore().color() + ">" + f.count() + "× " + f.ore().single() + "</" + f.ore().color()
-                        + "> <gray>en <white>" + coords + "</white> <dark_gray>(" + Text.escape(f.world()) + ", " + TopLuck.ago(f.time()) + ")</dark_gray>" + tp);
+                        + ">" + f.exposureTag() + " <gray>en <white>" + coords + "</white> <dark_gray>(" + Text.escape(f.world()) + ", " + TopLuck.ago(f.time()) + ")</dark_gray>" + tp);
             }
         }
         if (target != null) {

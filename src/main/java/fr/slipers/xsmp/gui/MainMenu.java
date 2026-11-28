@@ -6,7 +6,7 @@ import fr.slipers.xsmp.command.PlayerCommands;
 import fr.slipers.xsmp.data.Whitelist;
 import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.MobCaps;
-import fr.slipers.xsmp.feature.VanishManager;
+import fr.slipers.xsmp.feature.Protection;
 import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.update.Updater;
@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Panneau principal /xsmp, sur deux pages :
  * 1. Serveur (ouverture, horaires, whitelist, rappels, redémarrage, mises à jour, réglages)
- * 2. Joueurs & monde (commandes, morts, TopLuck, Discord, vanish, mobs)
+ * 2. Joueurs & monde (commandes, morts, TopLuck, Discord, connexion & arrêt, mobs, coffres)
  */
 public final class MainMenu extends Menu {
 
@@ -61,7 +61,7 @@ public final class MainMenu extends Menu {
                     click -> navigate(new MainMenu(plugin, viewer, 0)));
         } else {
             buildServer();
-            set(44, Items.item(Material.ARROW, "<gray>Page suivante ▶", "<dark_gray>Joueurs & monde : commandes, morts,", "<dark_gray>TopLuck, Discord, vanish, mobs, coffres..."),
+            set(44, Items.item(Material.ARROW, "<gray>Page suivante ▶", "<dark_gray>Joueurs & monde : commandes, morts,", "<dark_gray>TopLuck, Discord, connexion, mobs, coffres..."),
                     click -> navigate(new MainMenu(plugin, viewer, PAGE_PLAYERS)));
         }
         set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
@@ -223,7 +223,7 @@ public final class MainMenu extends Menu {
 
     private void buildPlayers() {
         set(4, Items.item(Material.PLAYER_HEAD, "<gold><bold>Joueurs & monde",
-                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>vanish, mobs et coffres de mort."));
+                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>connexion & arrêt, mobs, coffres de mort."));
 
         // ── Commandes joueurs ──
         List<String> cmdLore = new ArrayList<>();
@@ -257,7 +257,7 @@ public final class MainMenu extends Menu {
 
         // ── TopLuck (anti x-ray) ──
         set(23, Items.item(Material.DIAMOND_ORE, "<#ff7a59><bold>TopLuck",
-                        "<gray>Minerais rares trouvés par chaque joueur", "<gray>comparés aux blocs minés (anti x-ray).", "",
+                        "<gray>Anti x-ray : repère les joueurs qui", "<gray>creusent droit vers les minerais cachés", "<gray>(miner dans les grottes ne compte pas).", "",
                         "<yellow>▸ Clic pour ouvrir"),
                 click -> navigate(new TopLuckMenu(plugin, viewer)));
 
@@ -273,31 +273,15 @@ public final class MainMenu extends Menu {
         set(25, Items.item(Material.GLOW_ITEM_FRAME, "<#5865F2><bold>Discord", discordLore),
                 click -> navigate(new DiscordMenu(plugin, viewer)));
 
-        // ── Vanish ──
-        VanishManager vanish = plugin.vanish();
-        boolean hidden = vanish.isVanished(viewer);
-        List<String> vanishLore = new ArrayList<>();
-        vanishLore.add("<gray>Invisible pour les joueurs, absent de la tab");
-        vanishLore.add("<gray>list, faux message de déconnexion.");
-        vanishLore.add("");
-        vanishLore.add("<gray>Toi : " + (hidden ? "<aqua>invisible" : "<white>visible"));
-        List<Player> vanished = vanish.vanishedOnline();
-        if (!vanished.isEmpty()) {
-            vanishLore.add("<gray>En vanish : <aqua>" + Text.escape(String.join(", ", vanished.stream().map(Player::getName).toList())));
-        }
-        vanishLore.add("");
-        vanishLore.add("<yellow>▸ Clic : " + (hidden ? "redevenir visible" : "passer en vanish"));
-        vanishLore.add("<dark_gray>Ou : /vanish [joueur|list]");
-        set(29, hidden ? Items.glow(Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore))
-                : Items.item(Material.GLASS, "<aqua><bold>Vanish", vanishLore), click -> {
-            if (!viewer.hasPermission("xsmp.vanish")) {
-                playError();
-                Text.send(viewer, "<prefix><red>Il te faut la permission xsmp.vanish.");
-                return;
-            }
-            vanish.toggle(viewer, viewer);
-            refresh();
-        });
+        // ── Connexion & arrêt ──
+        Protection protection = plugin.protection();
+        set(29, Items.item(Material.TOTEM_OF_UNDYING, "<#ffd23f><bold>Connexion & arrêt",
+                        "<gray>Invincible avant l'arrêt du serveur", "<gray>et à chaque connexion, résumé de", "<gray>survie dans le chat.", "",
+                        "<gray>Avant l'arrêt : " + (protection.shutdownEnabled() ? "<green>" + protection.shutdownSeconds() + " s" : "<red>désactivé"),
+                        "<gray>À la connexion : " + (protection.joinEnabled() ? "<green>" + protection.joinSeconds() + " s" : "<red>désactivé"),
+                        "<gray>Résumé de survie : " + (protection.joinStatsEnabled() ? "<green>" + (protection.joinStatsPublic() ? "pour tous" : "pour le joueur") : "<red>désactivé"),
+                        "", "<yellow>▸ Clic pour régler"),
+                click -> navigate(new ProtectionMenu(plugin, viewer)));
 
         // ── Mobs ──
         MobCaps mobs = plugin.mobs();

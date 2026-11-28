@@ -173,6 +173,28 @@ death-chest:
   # Garde l'XP de la mort dans le coffre (rendue à l'ouverture)
   store-xp: true
 
+protection:
+  # Invincible = Résistance V (aucun dégât, sauf le vide et /kill). Réglable dans /xsmp -> page 2 -> Connexion & arrêt.
+  shutdown:
+    # Les dernières secondes avant que le serveur s'éteigne (redémarrage XSMP, /stop, /restart), tout le monde
+    # est invincible : personne ne meurt à cause d'un lag ou d'un bug pendant l'arrêt. Retiré à la connexion suivante.
+    enabled: true
+    seconds: 5
+    # /stop et /restart (console, panel, jeu) attendent ces secondes, joueurs invincibles, avant d'éteindre.
+    # Retaper la commande éteint tout de suite. Sans joueur connecté, l'arrêt est immédiat.
+    delay-stop-command: true
+  join:
+    # À chaque connexion, quelques secondes d'invincibilité (le temps que le monde charge)
+    enabled: true
+    seconds: 3
+
+join-stats:
+  # À chaque connexion, le chat affiche la survie du joueur : jour sur le SMP, temps de jeu, morts (et place au
+  # classement), kills, blocs minés, diamants, distance parcourue. Ses coffres de mort en attente : à lui seulement.
+  enabled: true
+  # true : tout le monde voit le résumé ; false : seulement le joueur qui se connecte (vanish : toujours lui seul)
+  public: true
+
 mobs:
   # Nombre de mobs qui apparaissent naturellement, en % du normal (100 = vanilla), modifiable dans
   # /xsmp -> page 2 -> Apparition des mobs, ou /xsmp mobs <passifs|agressifs> <%>. De 0 (aucun) à 500.
@@ -182,22 +204,39 @@ mobs:
   hostile-percent: 100
 
 topluck:
-  # /xsmp topluck : minerais rares trouvés par chaque joueur comparés aux blocs minés (anti x-ray).
-  # Les chiffres viennent des statistiques Minecraft : tout l'historique compte, joueurs hors ligne compris.
-  # Prévient les admins en jeu (et Discord) quand un joueur dépasse un seuil
+  # /xsmp topluck : anti x-ray. Score de chance de 0 à 100 :
+  # 0-24 Normal, 25-49 À surveiller, 50-74 Suspect, 75+ Très suspect.
+  #
+  # 1) Suivi en direct (la vraie mesure) : pour chaque filon de minerai rare, XSMP regarde s'il était VISIBLE
+  #    (une grotte, de l'eau, de la lave, un trou fait par quelqu'un d'autre... le montrait) ou CACHÉ (le joueur
+  #    a creusé lui-même jusqu'à lui). Trouver plein de diamants dans les grottes ne fait donc pas monter le score.
+  # 2) Statistiques Minecraft (tout l'historique, d'avant le suivi) : elles ne savent pas d'où viennent les
+  #    minerais, elles donnent donc au plus "À surveiller" (40/100).
+  #
+  # Prévient les admins en jeu (et Discord) quand un joueur dépasse le score d'alerte
   alerts: true
-  # Score de chance à partir duquel on alerte (50 = seuil atteint, 100 = deux fois le seuil)
+  # Score de chance à partir duquel on alerte
   alert-score: 50
   # Délai minimum entre deux alertes pour un même joueur (minutes)
   alert-cooldown-minutes: 15
-  # Blocs minés minimum (pierre, deepslate... ou netherrack...) avant de juger un joueur
+  # Suivi en direct : filons CACHÉS pour 1000 blocs minés (pierre, deepslate... ou netherrack...) = Suspect (50/100).
+  # Deux fois plus = 100/100. Un mineur normal en galerie tourne autour de 1 filon de diamants pour 1000 blocs,
+  # un x-ray creuse droit vers les filons (20 à 50 pour 1000). Il faut au moins 4 filons cachés pour juger.
+  hidden-veins:
+    diamond: 10
+    emerald: 8
+    ancient-debris: 12
+  # Statistiques Minecraft : blocs minés minimum avant de juger un joueur
   min-blocks: 300
-  # Seuils suspects, en % des blocs minés (un joueur normal tourne autour de 0,2-0,5 % de diamants).
-  # Attention : miner à la TNT ou aux lits ne compte pas les blocs détruits (faux positifs possibles sur les débris).
+  # Statistiques Minecraft : on ne se méfie que si le minerai dépasse ce % des blocs minés...
   thresholds:
     diamond: 1.0
     emerald: 0.5
-    ancient-debris: 2.0
+  # ... ET représente une part anormale de tous les minerais minés (en %). Un joueur qui mine dans les grottes
+  # ramasse aussi du fer, du charbon, du cuivre... : sa part de diamants reste raisonnable.
+  share:
+    diamond: 30
+    emerald: 8
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

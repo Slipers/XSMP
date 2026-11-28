@@ -5,16 +5,19 @@ import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.TopLuck.Ore;
 import fr.slipers.xsmp.feature.TopLuck.Stats;
 import fr.slipers.xsmp.util.Items;
+import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * /xsmp topluck : les joueurs classés par "chance" aux minerais rares (anti x-ray).
@@ -23,6 +26,7 @@ public final class TopLuckMenu extends Menu {
 
     public enum Sort {
         SCORE("Score de chance"),
+        HIDDEN("Filons cachés"),
         DIAMOND("Diamants (%)"),
         DEBRIS("Débris antiques (%)"),
         MINED("Blocs minés");
@@ -39,6 +43,7 @@ public final class TopLuckMenu extends Menu {
     }
 
     private static final int PER_PAGE = 45;
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
     private final int page;
     private final Sort sort;
@@ -69,7 +74,6 @@ public final class TopLuckMenu extends Menu {
     protected void build() {
         TopLuck luck = plugin.topLuck();
         List<Stats> everyone = luck.all();
-        Map<Ore, Double> avg = luck.averages(everyone);
         List<Stats> rows = new ArrayList<>(onlineOnly ? everyone.stream().filter(Stats::online).toList() : everyone);
         rows.sort(comparator(luck));
 
@@ -82,7 +86,7 @@ public final class TopLuckMenu extends Menu {
                 continue;
             }
             Stats s = rows.get(idx);
-            set(slot, head(luck, s, avg, idx + 1), click -> onClick(s, click));
+            set(slot, head(luck, s, idx + 1), click -> onClick(s, click));
         }
 
         set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
@@ -100,21 +104,23 @@ public final class TopLuckMenu extends Menu {
                 click -> navigate(new TopLuckMenu(plugin, viewer, 0, sort.next(), onlineOnly)));
 
         List<String> info = new ArrayList<>();
-        info.add("<gray>Part des minerais rares parmi les blocs");
-        info.add("<gray>minés (pierre, deepslate, netherrack...),");
-        info.add("<gray>d'après les statistiques Minecraft.");
+        info.add("<gray>Pour chaque filon de minerai rare, XSMP");
+        info.add("<gray>regarde s'il était <white>visible</white> (grotte, eau,");
+        info.add("<gray>lave...) ou <#ff7a59>caché</#ff7a59> : le joueur a creusé");
+        info.add("<gray>lui-même jusqu'à lui sans pouvoir le voir.");
+        info.add("<gray>Miner dans les grottes ne fait <white>pas</white> monter");
+        info.add("<gray>le score : seuls les filons cachés comptent.");
         info.add("");
-        info.add("<white>Moyenne du serveur <dark_gray>→ <white>seuil suspect");
+        info.add("<white>Suspect à partir de <dark_gray>(filons cachés / 1000 blocs)");
         for (Ore ore : Ore.values()) {
             if (ore.rare()) {
-                info.add("<" + ore.color() + ">" + ore.label() + " <gray>" + TopLuck.percent(avg.get(ore))
-                        + " <dark_gray>→ <white>" + TopLuck.percent(luck.threshold(ore)));
+                info.add("<" + ore.color() + ">" + ore.label() + " <dark_gray>→ <white>" + Math.round(luck.hiddenThreshold(ore)));
             }
         }
+        info.add("<dark_gray>Un mineur normal : ~1 filon / 1000 blocs.");
         info.add("");
-        info.add("<gray>Jugé à partir de <white>" + luck.minBlocks() + "</white> blocs minés.");
-        info.add("<dark_gray>Miner à la TNT ou aux lits ne compte pas");
-        info.add("<dark_gray>les blocs détruits : vérifie avant d'accuser !");
+        info.add("<gray>Les statistiques Minecraft (d'avant le");
+        info.add("<gray>suivi) donnent au plus <#ffd23f>À surveiller</#ffd23f>.");
         info.add("");
         info.add("<gray>Page <white>" + (current + 1) + "/" + pages + "</white> · <white>" + rows.size() + "</white> joueur(s)");
         set(49, Items.item(Material.SPYGLASS, "<#ff7a59><bold>TopLuck", info));
@@ -130,7 +136,7 @@ public final class TopLuckMenu extends Menu {
         }
         boolean alerts = luck.alertsEnabled();
         set(53, Items.item(alerts ? Material.BELL : Material.GRAY_DYE, (alerts ? "<green>" : "<red>") + "<bold>Alertes : " + (alerts ? "activées" : "désactivées"),
-                "<gray>Préviens les admins (et Discord) quand", "<gray>un joueur trouve beaucoup trop de", "<gray>minerais rares.", "",
+                "<gray>Préviens les admins (et Discord) quand", "<gray>un joueur creuse droit vers trop de", "<gray>minerais cachés.", "",
                 "<yellow>▸ Clic pour " + (alerts ? "désactiver" : "activer")), click -> {
             plugin.getConfig().set("topluck.alerts", !alerts);
             plugin.saveConfig();
@@ -142,36 +148,58 @@ public final class TopLuckMenu extends Menu {
         Comparator<Stats> byName = Comparator.comparing(s -> s.name().toLowerCase(Locale.ROOT));
         return switch (sort) {
             case SCORE -> Comparator.comparingDouble((Stats s) -> luck.score(s)).reversed()
-                    .thenComparing(Comparator.comparingDouble((Stats s) -> s.percent(Ore.DIAMOND)).reversed()).thenComparing(byName);
+                    .thenComparing(Comparator.comparingInt((Stats s) -> luck.hiddenVeins(s.uuid())).reversed()).thenComparing(byName);
+            case HIDDEN -> Comparator.comparingInt((Stats s) -> luck.hiddenVeins(s.uuid())).reversed()
+                    .thenComparing(Comparator.comparingDouble((Stats s) -> luck.score(s)).reversed()).thenComparing(byName);
             case DIAMOND -> Comparator.comparingDouble((Stats s) -> s.base(Ore.DIAMOND) >= luck.minBlocks() ? s.percent(Ore.DIAMOND) : -1).reversed().thenComparing(byName);
             case DEBRIS -> Comparator.comparingDouble((Stats s) -> s.base(Ore.DEBRIS) >= luck.minBlocks() ? s.percent(Ore.DEBRIS) : -1).reversed().thenComparing(byName);
             case MINED -> Comparator.comparingInt(Stats::total).reversed().thenComparing(byName);
         };
     }
 
-    private org.bukkit.inventory.ItemStack head(TopLuck luck, Stats s, Map<Ore, Double> avg, int rank) {
+    private org.bukkit.inventory.ItemStack head(TopLuck luck, Stats s, int rank) {
         double score = luck.score(s);
         boolean judged = luck.judged(s);
         List<String> lore = new ArrayList<>();
         lore.add(s.online() ? "<green>● En ligne" : "<gray>● Hors ligne");
         lore.add("<gray>Score de chance : " + (judged ? "<" + TopLuck.scoreColor(score) + "><bold>" + Math.round(score) + "/100</bold> " : "")
                 + luck.verdict(s));
+        String reason = score >= 25 ? luck.reason(s) : null;
+        if (reason != null) {
+            lore.add("<dark_gray>» <gray>" + Text.escape(reason));
+        }
+
         lore.add("");
-        lore.add("<dark_gray>Monde normal : <white>" + s.overworld() + "</white> blocs minés");
-        for (Ore ore : Ore.values()) {
-            if (!ore.nether()) {
-                lore.add(line(luck, s, ore, avg));
+        TopLuck.Tracking t = luck.tracking(s.uuid());
+        if (t == null) {
+            lore.add("<white>Suivi en direct : <dark_gray>rien miné depuis l'installation");
+        } else {
+            lore.add("<white>Suivi en direct <dark_gray>(depuis le " + DATE.format(Instant.ofEpochMilli(t.since())) + ")");
+            lore.add("<dark_gray>  Blocs minés : <white>" + t.total().overworld() + "</white> · Nether : <white>" + t.total().nether());
+            for (Ore ore : Ore.values()) {
+                if (ore.rare()) {
+                    lore.add(tracked(luck, s, ore, t.total()));
+                }
             }
         }
-        lore.add("<dark_gray>Nether : <white>" + s.nether() + "</white> blocs minés");
-        lore.add(line(luck, s, Ore.DEBRIS, avg));
+
+        lore.add("");
+        lore.add("<white>Statistiques Minecraft <dark_gray>(tout l'historique)");
+        lore.add("<dark_gray>  Monde normal : <white>" + s.overworld() + "</white> blocs · <white>" + s.overworldOres() + "</white> minerais");
+        for (Ore ore : Ore.values()) {
+            if (!ore.nether()) {
+                lore.add(line(luck, s, ore));
+            }
+        }
+        lore.add("<dark_gray>  Nether : <white>" + s.nether() + "</white> blocs");
+        lore.add(line(luck, s, Ore.DEBRIS));
         List<TopLuck.Find> finds = luck.finds(s.uuid());
         if (!finds.isEmpty()) {
             lore.add("");
-            lore.add("<gray>Dernières trouvailles :");
+            lore.add("<gray>Derniers filons :");
             for (TopLuck.Find f : finds.subList(0, Math.min(3, finds.size()))) {
-                lore.add("<dark_gray>• <" + f.ore().color() + ">" + f.count() + "× " + f.ore().single() + "</" + f.ore().color() + "> <gray>"
-                        + f.x() + " " + f.y() + " " + f.z() + " <dark_gray>(" + TopLuck.ago(f.time()) + ")");
+                lore.add("<dark_gray>• <" + f.ore().color() + ">" + f.count() + "× " + f.ore().single() + "</" + f.ore().color() + ">" + f.exposureTag()
+                        + " <gray>" + f.x() + " " + f.y() + " " + f.z() + " <dark_gray>(" + TopLuck.ago(f.time()) + ")");
             }
         }
         lore.add("");
@@ -185,10 +213,25 @@ public final class TopLuckMenu extends Menu {
         return Items.head(s.uuid(), s.name(), "<gray>#" + rank + " <" + color + "><bold>" + s.name(), lore);
     }
 
-    private static String line(TopLuck luck, Stats s, Ore ore, Map<Ore, Double> avg) {
-        String pct = s.base(ore) > 0 ? " <dark_gray>(" + TopLuck.percent(s.percent(ore)) + TopLuck.times(s.percent(ore), avg.get(ore)) + ")" : "";
-        boolean hot = ore.rare() && luck.score(s, ore) >= 50;
-        return "<" + ore.color() + ">" + ore.label() + " : " + (hot ? "<#ff7a59><bold>" : "<white>") + s.count(ore) + (hot ? "</bold> ⚠" : "") + pct;
+    /** "  Diamants : 3 cachés · 12 visibles" (⚠ si suspect). */
+    static String tracked(TopLuck luck, Stats s, Ore ore, TopLuck.Counts c) {
+        boolean hot = luck.trackedScore(s.uuid(), ore) >= 50;
+        int hidden = c.hidden(ore);
+        int visible = c.visible(ore);
+        return "<" + ore.color() + ">  " + ore.label() + " : " + (hot ? "<#ff7a59><bold>" : "<white>") + hidden + " caché" + (hidden > 1 ? "s" : "")
+                + (hot ? "</bold> ⚠</#ff7a59>" : "</white>") + " <dark_gray>· <gray>" + visible + " visible" + (visible > 1 ? "s" : "");
+    }
+
+    /** "  Diamants : 77 (8,76 % des blocs, 35 % des minerais)" (⚠ si l'historique est louche). */
+    static String line(TopLuck luck, Stats s, Ore ore) {
+        String detail = "";
+        if (s.base(ore) > 0 && s.count(ore) > 0) {
+            detail = " <dark_gray>(" + TopLuck.percent(s.percent(ore)) + " des blocs"
+                    + (ore.rare() && !ore.nether() && s.overworldOres() > 0 ? ", " + TopLuck.percent(s.share(ore)) + " des minerais" : "") + ")";
+        }
+        boolean hot = ore.rare() && luck.historyScore(s, ore) >= 25;
+        return "<" + ore.color() + ">  " + ore.label() + " : " + (hot ? "<#ffd23f><bold>" : "<white>") + s.count(ore)
+                + (hot ? "</bold> ⚠</#ffd23f>" : "</white>") + detail;
     }
 
     private void onClick(Stats s, ClickType click) {

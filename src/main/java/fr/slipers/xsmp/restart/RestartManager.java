@@ -74,6 +74,7 @@ public final class RestartManager implements Listener {
 
     public void schedule(long seconds, CommandSender by) {
         stop();
+        plugin.protection().shutdownCancelled();
         total = Math.max(1, seconds);
         endAt = Instant.now().plusSeconds(total);
         announced.clear();
@@ -132,6 +133,7 @@ public final class RestartManager implements Listener {
             return false;
         }
         stop();
+        plugin.protection().shutdownCancelled();
         Component message = Text.msg("restart-cancelled");
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.sendMessage(message);
@@ -184,6 +186,10 @@ public final class RestartManager implements Listener {
             bar.color(remaining <= 10 ? BossBar.Color.RED : remaining <= 60 ? BossBar.Color.YELLOW : BossBar.Color.GREEN);
         }
 
+        if (remaining <= plugin.protection().shutdownSeconds()) {
+            // Dernières secondes : tout le monde devient invincible (lag, bug pendant l'arrêt...)
+            plugin.protection().shutdownSoon();
+        }
         if (remaining > 0) {
             Long toAnnounce = null;
             for (long point : ANNOUNCES) {

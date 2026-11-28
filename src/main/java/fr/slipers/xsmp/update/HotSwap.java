@@ -19,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +83,11 @@ public final class HotSwap {
                 System.setProperty(PROP_REJECTED, "true");
                 throw e;
             }
+            // Une version qui a déjà cassé XSMP en s'installant à chaud ici ne réessaie pas : elle attend le redémarrage
+            if (Files.exists(dir.resolve(failedMarker()))) {
+                throw new IllegalStateException("l'installation à chaud de cette version a déjà échoué sur ce serveur");
+            }
+            checkCanForget(pm, old);
             Files.copy(jar.toPath(), previous, StandardCopyOption.REPLACE_EXISTING);
             Files.copy(update, incoming, StandardCopyOption.REPLACE_EXISTING);
         } catch (Throwable t) {
@@ -136,6 +140,11 @@ public final class HotSwap {
                 }
             } catch (Throwable r) {
                 log.log(Level.SEVERE, "[XSMP] Impossible de remettre l'ancienne version : redémarre le serveur.", r);
+                try {
+                    Files.writeString(work.toPath().resolve(failedMarker()), "XSMP n'a pas pu être remis en place : " + describe(r) + System.lineSeparator());
+                } catch (Throwable ignored) {
+                    // tant pis
+                }
             }
             throw new Exception(reason, t);
         } finally {
@@ -260,6 +269,11 @@ public final class HotSwap {
         }
     }
 
+    /** Fichier qui interdit de réessayer à chaud la version visée après un échec grave. */
+    private static String failedMarker() {
+        return "failed-" + System.getProperty(PROP_TARGET, "inconnue") + ".txt";
+    }
+
     /** Message lisible pour une erreur (jamais « null »). */
     static String describe(Throwable t) {
         String message = t.getMessage();
@@ -301,17 +315,73 @@ public final class HotSwap {
         return true;
     }
 
-    /** Retire le plugin des listes du gestionnaire de plugins de Paper (sinon impossible de le recharger). */
-    private static void forget(PluginManager pm, Plugin plugin) {
-        List<Object> holders = new ArrayList<>();
-        holders.add(pm);
+    /** Le gestionnaire de plugins de Paper (celui qui sait quels plugins sont chargés), ou null. */
+    private static Object instanceManager(PluginManager pm) {
         Object paper = field(pm, "paperPluginManager");
-        if (paper != null) {
-            holders.add(paper);
+        if (paper == null) {
+            try {
+                Class<?> impl = Class.forName("io.papermc.paper.plugin.manager.PaperPluginManagerImpl", false, Bukkit.class.getClassLoader());
+                paper = impl.getMethod("getInstance").invoke(null);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                return null;
+            }
         }
-        Object instances = field(paper != null ? paper : pm, "instanceManager");
+        return paper == null ? null : field(paper, "instanceManager");
+    }
+
+    /**
+     * Vérifie AVANT de décharger quoi que ce soit qu'on saura retirer le plugin des listes de Paper
+     * (sinon Paper refusera de recharger un plugin du même nom et le serveur se retrouverait sans XSMP).
+     */
+    private static void checkCanForget(PluginManager pm, Plugin plugin) {
+        Object instances = instanceManager(pm);
+        if (instances == null) {
+            throw new IllegalStateException("gestionnaire de plugins de Paper introuvable");
+        }
+        if (!(field(instances, "lookupNames") instanceof Map<?, ?> names) || !(field(instances, "plugins") instanceof List<?> list)) {
+            throw new IllegalStateException("listes de plugins de Paper introuvables");
+        }
+        if (!names.containsValue(plugin) || !list.contains(plugin)) {
+            throw new IllegalStateException("le plugin n'est pas dans les listes de Paper");
+        }
+        // Test réversible : les listes doivent pouvoir être modifiées
+        @SuppressWarnings("unchecked")
+        Map<Object, Object> map = (Map<Object, Object>) names;
+        Object key = null;
+        for (Map.Entry<Object, Object> e : map.entrySet()) {
+            if (e.getValue() == plugin) {
+                key = e.getKey();
+                break;
+            }
+        }
+        map.put(key, map.get(key));
+    }
+
+    /**
+     * Retire le plugin des listes de Paper (sinon impossible de le recharger). Ne touche qu'aux listes de plugins
+     * connues : d'autres plugins (LuckPerms...) remplacent certaines listes de Paper par des versions à eux.
+     */
+    private static void forget(PluginManager pm, Plugin plugin) {
+        Logger log = Bukkit.getLogger();
+        Object instances = instanceManager(pm);
+        for (Object holder : new Object[]{instances, pm}) {
+            if (holder == null) {
+                continue;
+            }
+            for (String name : new String[]{"plugins", "lookupNames"}) {
+                try {
+                    Object value = field(holder, name);
+                    if (value instanceof List<?> list) {
+                        list.removeIf(p -> p == plugin);
+                    } else if (value instanceof Map<?, ?> map) {
+                        map.entrySet().removeIf(e -> e.getValue() == plugin);
+                    }
+                } catch (Throwable t) {
+                    log.log(Level.WARNING, "[XSMP] Impossible de retirer " + plugin.getName() + " de " + holder.getClass().getSimpleName() + "." + name, t);
+                }
+            }
+        }
         if (instances != null) {
-            holders.add(instances);
             Object tree = field(instances, "dependencyTree");
             if (tree != null) {
                 try {
@@ -323,26 +393,10 @@ public final class HotSwap {
             }
         }
         forgetProviders(plugin.getName());
-        for (Object holder : holders) {
-            for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers())) {
-                        continue;
-                    }
-                    Object value;
-                    try {
-                        f.setAccessible(true);
-                        value = f.get(holder);
-                    } catch (ReflectiveOperationException | RuntimeException e) {
-                        continue;
-                    }
-                    if (value instanceof List<?> list) {
-                        removeSame(list, plugin);
-                    } else if (value instanceof Map<?, ?> m) {
-                        removeSame(m.values(), plugin);
-                    }
-                }
-            }
+        Plugin still = pm.getPlugin(plugin.getName());
+        if (still != null) {
+            log.severe("[XSMP] Paper connaît encore " + still.getName() + " v" + still.getPluginMeta().getVersion()
+                    + " après le déchargement : le rechargement va échouer.");
         }
     }
 
@@ -404,19 +458,6 @@ public final class HotSwap {
             // pas un fournisseur de plugin
         }
         return null;
-    }
-
-    private static void removeSame(Collection<?> values, Object target) {
-        try {
-            Iterator<?> it = values.iterator();
-            while (it.hasNext()) {
-                if (it.next() == target) {
-                    it.remove();
-                }
-            }
-        } catch (RuntimeException ignored) {
-            // collection non modifiable : ce n'est pas une liste de plugins
-        }
     }
 
     private static Object field(Object holder, String name) {

@@ -74,11 +74,19 @@ Les mentions `@everyone` sont toujours bloquées.
 - Pour revenir à l'ancien fonctionnement (installation au prochain redémarrage), mets `updater.hot-reload: false` ou décoche *Mises à jour sans redémarrage* dans *Réglages*.
 
 ### TopLuck (anti x-ray)
-`/xsmp topluck` ouvre un classement des joueurs selon leur « chance » aux minerais rares : diamants, émeraudes et débris antiques trouvés, comparés aux blocs minés autour (pierre, deepslate, netherrack...). Les chiffres viennent des statistiques Minecraft, donc **tout l'historique du serveur** compte, joueurs hors ligne compris.
-- Pour chaque joueur : blocs minés, nombre et % de chaque minerai, comparaison à la moyenne du serveur, **score de chance** sur 100 (50 = seuil suspect atteint) et ses dernières trouvailles avec les coordonnées.
+`/xsmp topluck` ouvre un classement des joueurs selon leur « chance » aux minerais rares (diamants, émeraudes, débris antiques), avec un **score de chance** sur 100 : 0-24 *Normal*, 25-49 *À surveiller*, 50-74 *Suspect*, 75+ *Très suspect*.
+- **Suivi en direct** (la vraie mesure) : pour chaque filon miné, XSMP regarde s'il était **visible** (une grotte, de l'eau, de la lave, un trou fait par quelqu'un d'autre le montrait) ou **caché** (le joueur a creusé lui-même jusqu'à lui sans pouvoir le voir). Trouver plein de diamants dans les grottes est normal et **ne fait pas monter le score** ; un x-ray creuse droit vers des filons cachés. Seuil suspect : 10 filons de diamants cachés pour 1000 blocs minés (un mineur normal en galerie en trouve environ 1). Calculé sur tout le suivi et sur les 7 derniers jours (un joueur qui se met au x-ray n'est pas noyé par son ancien minage).
+- **Statistiques Minecraft** (tout l'historique, joueurs hors ligne compris, d'avant le suivi) : elles ne savent pas d'où viennent les minerais, elles donnent donc au plus *À surveiller*, et seulement si les diamants dépassent de loin les autres minerais minés (un joueur qui mine dans les grottes ramasse aussi du fer, du charbon, du cuivre...).
+- Pour chaque joueur : la raison du score, ses filons cachés / visibles, ses statistiques Minecraft et ses derniers filons (avec les coordonnées, cachés ou visibles).
 - Clic gauche : se téléporter au joueur, clic droit : voir son inventaire, Maj + clic : son coffre de l'Ender, touche Q : détail dans le chat (avec boutons [TP] vers chaque filon trouvé).
-- **Alertes** : quand un joueur dépasse un seuil, les admins connectés sont prévenus (et Discord, notification *Alertes TopLuck*). Seuils réglables dans `config.yml` (section `topluck`).
-- Attention aux faux positifs : miner à la TNT ou aux lits ne compte pas les blocs détruits, et trouver des diamants dans une grotte en minant peu de pierre fait monter le score. C'est un indice pour aller vérifier, pas une preuve.
+- **Alertes** : quand un joueur atteint *Suspect*, les admins connectés sont prévenus (et Discord, notification *Alertes TopLuck*). Seuils réglables dans `config.yml` (section `topluck`).
+- C'est un indice pour aller vérifier (bouton [TP] vers le filon), pas une preuve.
+
+### Connexion & arrêt
+Réglable dans `/xsmp` (page 2) → *Connexion & arrêt*. Invincible = Résistance V (aucun dégât, sauf le vide et `/kill`).
+- **Avant l'arrêt** : les **5 dernières secondes** avant que le serveur s'éteigne (redémarrage XSMP, `/stop`, `/restart`), tout le monde est invincible, pour que personne ne meure à cause d'un lag ou d'un bug. `/stop` et `/restart` (console, panel ou jeu) attendent ces secondes avant d'éteindre ; les retaper éteint tout de suite. L'effet est retiré à la connexion suivante.
+- **À la connexion** : **3 secondes** d'invincibilité à chaque connexion, le temps que le monde charge.
+- **Résumé de survie** : à chaque connexion, le chat affiche la survie du joueur (jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, diamants, distance parcourue). Visible par tout le monde ou par le joueur seulement ; ses coffres de mort en attente ne sont montrés qu'à lui.
 
 ### Coffres de mort
 À la mort, le stuff du joueur (et son XP) est rangé dans un **coffre protégé** là où il est mort, avec un **hologramme** au-dessus : à qui il est, le temps restant et les objets perdus.
