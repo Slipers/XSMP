@@ -35,6 +35,9 @@ Un badge s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **ta
 - Messages de connexion et de déconnexion avec le badge.
 - `/annonce <message>` (ops) : grand message encadré, titre à l'écran et son. Le message accepte MiniMessage et les emojis.
 
+### Logo et liste des serveurs
+Dans la liste des serveurs Minecraft, XSMP affiche le **logo XSMP** en icône à côté du MOTD (ouvert / fermé). Le logo complet (1024 px, pour Discord ou les annonces) est dans `design/logos/logo-b-nuit.png`. Pour mettre une autre image : dépose-la dans `plugins/XSMP/server-icon.png` (carrée, elle est réduite en 64 × 64) puis `/xsmp reload`. Désactivable dans `/xsmp` → *Réglages* → *Logo dans la liste des serveurs* (`access.motd.icon`).
+
 ### Tab list
 En-tête et pied de la liste des joueurs : nom du serveur, état (ouvert jusqu'à…, ou fermé avec la date de réouverture), joueurs connectés, ping, TPS, heure et Minorant actuel. Les textes se modifient dans `tablist` (config.yml).
 

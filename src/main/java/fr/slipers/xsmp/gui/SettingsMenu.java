@@ -180,6 +180,11 @@ public final class SettingsMenu extends Menu {
         set(38, Items.item(Material.CHEST, "<gold><bold>Coffres de mort ▸",
                         "<gray>Zone de sécurité, délai pour retrouver", "<gray>le coffre, pertes d'objets...", "", "<yellow>▸ Clic pour ouvrir"),
                 click -> navigate(new DeathChestMenu(plugin, viewer, 0)));
+        toggle(42, Material.PAINTING, "Logo dans la liste des serveurs", "access.motd.icon", true,
+                List.of("<gray>Icône du serveur à côté du MOTD dans", "<gray>la liste des serveurs Minecraft.",
+                        "<gray>Image : <white>" + plugin.serverIcon().source(),
+                        "<dark_gray>Ta propre image : plugins/XSMP/server-icon.png", "<dark_gray>puis /xsmp reload."), null);
+
         set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
         set(40, Items.item(Material.BOOK, "<yellow><bold>Réglages",
                 "<gray>Tout est enregistré dans config.yml.", "<gray>Les textes (tab list, messages) se", "<gray>modifient directement dans ce fichier."));

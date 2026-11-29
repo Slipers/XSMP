@@ -2,6 +2,7 @@ package fr.slipers.xsmp;
 
 import fr.slipers.xsmp.access.AccessListener;
 import fr.slipers.xsmp.access.AccessManager;
+import fr.slipers.xsmp.access.ServerIcon;
 import fr.slipers.xsmp.backup.BackupManager;
 import fr.slipers.xsmp.chat.ChatListener;
 import fr.slipers.xsmp.command.PlayerCommands;
@@ -60,6 +61,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private VanishManager vanish;
     private Protection protection;
     private CheatCheck cheatCheck;
+    private ServerIcon serverIcon;
     private boolean hotSwapping;
 
     @Override
@@ -94,6 +96,8 @@ public final class XSMPPlugin extends JavaPlugin {
         vanish = new VanishManager(this);
         protection = new Protection(this);
         cheatCheck = new CheatCheck(this);
+        serverIcon = new ServerIcon(this);
+        serverIcon.load();
         topLuck = new TopLuck(this);
         topLuck.load();
         mobs = new MobCaps(this);
@@ -251,6 +255,7 @@ public final class XSMPPlugin extends JavaPlugin {
         access.scheduleChanged();
         afk.reload();
         pack.reload();
+        serverIcon.load();
         mobs.applyAll();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
@@ -349,6 +354,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public CheatCheck cheatCheck() {
         return cheatCheck;
+    }
+
+    public ServerIcon serverIcon() {
+        return serverIcon;
     }
 
     public MobCaps mobs() {

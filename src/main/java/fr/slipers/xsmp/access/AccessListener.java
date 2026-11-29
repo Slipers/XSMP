@@ -54,5 +54,9 @@ public final class AccessListener implements Listener {
         if (plugin.getConfig().getBoolean("access.motd.enabled", true)) {
             event.motd(plugin.access().motd());
         }
+        org.bukkit.util.CachedServerIcon icon = plugin.serverIcon().icon();
+        if (icon != null) {
+            event.setServerIcon(icon);
+        }
     }
 }

@@ -26,6 +26,9 @@ access:
   # Affiche l'état du serveur (ouvert/fermé) dans la liste des serveurs
   motd:
     enabled: true
+    # Logo XSMP en icône dans la liste des serveurs (à côté du MOTD). Pour mettre ta propre image :
+    # dépose-la dans plugins/XSMP/server-icon.png (carrée, réduite en 64 × 64) puis /xsmp reload.
+    icon: true
   # Quand le PLANNING ferme le serveur, le monde est figé (comme /tick freeze) : le temps ne passe plus,
   # rien ne pousse, les mobs ne bougent plus. Les joueurs de la whitelist peuvent toujours se connecter.
   # Le monde repart tout seul à la réouverture. (Le mode "Fermé" manuel ne fige pas le monde.)
