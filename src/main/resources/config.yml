@@ -249,6 +249,39 @@ topluck:
     diamond: 30
     emerald: 8
 
+vocab:
+  # Mini-jeu de vocabulaire : toutes les X minutes, le chat donne quelques mots en FRANÇAIS et le premier joueur qui
+  # envoie toutes les traductions ANGLAISES gagne. Les réponses sont cachées aux autres joueurs.
+  # Les listes de mots sont dans plugins/XSMP/vocabulaire.yml. Tout se règle dans /xsmp -> page 2 -> Vocabulaire.
+  # Joueurs : /vocab (question en cours, prochaine question), /vocab top (classement).
+  enabled: true
+  # Minutes entre deux questions (comptées à partir de la fin de la précédente)
+  interval-minutes: 5
+  # Nombre de mots à traduire par question (1 à 10)
+  words: 3
+  # Secondes pour répondre ; ensuite les réponses sont données dans le chat
+  answer-seconds: 60
+  # Pas de question s'il y a moins de joueurs actifs (pas AFK, pas en vanish)
+  min-players: 1
+  # Fautes de frappe tolérées par mot : 0 = orthographe exacte, 1 (mots de 5 lettres et plus), 2 (8 lettres et plus).
+  # Majuscules, accents et "the / a / an / to" au début ne comptent jamais.
+  typos: 0
+  # Les réponses de plus de X mots (les proverbes) ne sont jamais demandées ; 0 = pas de limite
+  max-answer-words: 4
+  # Indice : la première lettre de chaque réponse
+  hint: false
+  # Barre en haut de l'écran avec les mots à traduire et le temps restant
+  bossbar: true
+  # Liste de mots active (nom dans vocabulaire.yml) ; "*" = mélange de toutes les listes
+  list: meteo
+  reward:
+    # Points d'expérience donnés au gagnant (pas des niveaux : 30 points ≈ 3 niveaux au début)
+    xp: 30
+    # Le dernier gagnant porte ce tag après son pseudo (tab list, au-dessus de la tête, chat)
+    # jusqu'à ce que quelqu'un d'autre gagne
+    tag: true
+    tag-text: "<#7fe7ff>✎ Polyglotte</#7fe7ff>"
+
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "
 

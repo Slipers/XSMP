@@ -402,6 +402,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
+        line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }

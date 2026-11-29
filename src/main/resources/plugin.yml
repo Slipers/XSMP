@@ -67,6 +67,11 @@ commands:
     usage: /<command> <joueur> [secondes] | stop <joueur>
     aliases: [suspect, anticheat]
     permission: xsmp.sus
+  vocab:
+    description: Jeu de vocabulaire (question en cours, prochaine question, classement avec /vocab top)
+    usage: /<command> [top]
+    aliases: [vocabulaire, quiz]
+    permission: xsmp.vocab
 
 permissions:
   xsmp.admin:
@@ -122,4 +127,7 @@ permissions:
     default: true
   xsmp.restartwhen:
     description: Peut voir l'heure du prochain redémarrage (/restartwhen)
+    default: true
+  xsmp.vocab:
+    description: Peut voir la question de vocabulaire et le classement (/vocab) ; tout le monde peut répondre dans le chat
     default: true

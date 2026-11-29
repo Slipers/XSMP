@@ -107,6 +107,15 @@ Dans `/xsmp` (page 2) ou avec `/xsmp mobs`, règle **séparément** combien de m
 - Baisser les passifs n'enlève pas les animaux déjà là (ça empêche seulement d'en faire apparaître d'autres) ; les monstres en trop, eux, disparaissent d'eux-mêmes.
 - Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
 
+### Jeu de vocabulaire
+Toutes les **5 minutes**, le chat donne **3 mots en français** (avec une barre en haut de l'écran : les mots et le temps restant). Le premier joueur qui envoie **toutes les traductions anglaises** gagne : le chat affiche son pseudo et son temps (« ★ Steve a trouvé les 3 mots en 8,4 s ! »), puis les réponses.
+- On répond dans le chat, tout en une fois (`sun, comet, mist` ou `sun comet mist`) ou mot par mot. Chacun voit en privé ce qui est juste (✔) ou faux (✖). **Les réponses ne sont vues que par celui qui les écrit** : un message qui contient une bonne réponse n'est jamais montré aux autres (impossible de souffler).
+- Orthographe **exacte**, mais majuscules, accents, `the / a / an / to` au début et le texte entre parenthèses ne comptent pas (`the Big Dipper (US)` → `big dipper`). Un même mot français écrit sur plusieurs lignes accepte toutes ses traductions (étoilé → `starlit` ou `starry`).
+- **Récompense** : 30 points d'XP et le tag **✎ Polyglotte** après le pseudo (tab list, au-dessus de la tête, chat), gardé jusqu'à ce que quelqu'un d'autre gagne. Personne n'a tout trouvé à temps (60 s) : les réponses sont données et le plus proche est cité.
+- `/vocab` : la question en cours (ou le temps avant la prochaine), tes victoires et ton record. `/vocab top` : classement (victoires, meilleur temps).
+- **Listes de mots** : dans `plugins/XSMP/vocabulaire.yml`, une ligne `anglais = français` par mot. Par défaut : *Le monde et la météo* (≈ 170 mots). Les proverbes et réponses de plus de 4 mots ne sont jamais demandés.
+- Tout se règle dans `/xsmp` (page 2) → *Vocabulaire* (ou `/vocab menu`) : délai, nombre de mots, temps de réponse, joueurs minimum (pas AFK ni en vanish), fautes de frappe tolérées, indice (première lettre), barre de temps, XP, tag. On y choisit la liste utilisée (ou toutes mélangées), on crée des listes et on ajoute / retire des mots sans toucher au fichier. Bouton pour poser une question tout de suite.
+
 ### Commandes pour les joueurs
 Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coords`). Les doublons `/xsmp:…` sont masqués de l'autocomplétion. Chaque commande peut être **désactivée** dans le GUI (`/xsmp` → *Commandes*). Elle ne marche alors plus pour personne et disparaît de l'autocomplétion.
 
@@ -121,8 +130,9 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/annonce <message>` | Annonce à tout le serveur (permission `xsmp.announce`, ops par défaut). |
 | `/vanish [joueur\|list]` (`/v`) | Devient invisible pour les joueurs : disparaît de la tab list, du compteur de joueurs et de Discord, avec un faux message de déconnexion / connexion ; les monstres l'ignorent. Les admins (`xsmp.vanish.see`) le voient toujours. Gardé à la déconnexion (permission `xsmp.vanish`, ops par défaut). |
 | `/restartwhen` | Heure du prochain redémarrage du serveur (celui de la nuit, ou un redémarrage déjà lancé). |
-| `/invsee <joueur> [ender]` (`/inv`) | Regarde l'inventaire (armure et main secondaire comprises) ou le coffre de l'Ender d'un joueur connectÃ©. Lecture seule sans `xsmp.invsee.edit` (permission `xsmp.invsee`, ops par dÃ©faut). |
-| `/sus <joueur> [durÃ©e]` | **Test de suspicion de triche** : observe le joueur sans le prÃ©venir (60 s par dÃ©faut, de 10 s Ã  10 min, `/sus stop <joueur>` pour arrÃªter) puis fait un rapport : vitesse, vol / flottement, portÃ©e et angle des coups, clics par seconde, vitesse de minage, blocs cassÃ©s de trop loin, filons cachÃ©s (x-ray) et score TopLuck, avec un verdict. Ce sont des indices (le lag peut fausser), pas une preuve. Permission `xsmp.sus` (ops par dÃ©faut). |
+| `/invsee <joueur> [ender]` (`/inv`) | Regarde l'inventaire (armure et main secondaire comprises) ou le coffre de l'Ender d'un joueur connecté. Lecture seule sans `xsmp.invsee.edit` (permission `xsmp.invsee`, ops par défaut). |
+| `/sus <joueur> [durée]` | **Test de suspicion de triche** : observe le joueur sans le prévenir (60 s par défaut, de 10 s à 10 min, `/sus stop <joueur>` pour arrêter) puis fait un rapport : vitesse, vol / flottement, portée et angle des coups, clics par seconde, vitesse de minage, blocs cassés de trop loin, filons cachés (x-ray) et score TopLuck, avec un verdict. Ce sont des indices (le lag peut fausser), pas une preuve. Permission `xsmp.sus` (ops par défaut). |
+| `/vocab [top]` (`/quiz`) | Jeu de vocabulaire : question en cours ou temps avant la prochaine, tes victoires ; `/vocab top` : classement. Admins : `/vocab menu`, `/vocab start` (question maintenant), `/vocab stop` (annuler). |
 
 `/xsmp` sans argument affiche aux joueurs la liste de leurs commandes.
 

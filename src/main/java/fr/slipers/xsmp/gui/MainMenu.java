@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Panneau principal /xsmp, sur deux pages :
  * 1. Serveur (ouverture, horaires, whitelist, rappels, redémarrage, mises à jour, réglages)
- * 2. Joueurs & monde (commandes, morts, TopLuck, Discord, connexion & arrêt, mobs, coffres)
+ * 2. Joueurs & monde (commandes, morts, TopLuck, Discord, connexion & arrêt, mobs, coffres, vocabulaire)
  */
 public final class MainMenu extends Menu {
 
@@ -223,7 +223,7 @@ public final class MainMenu extends Menu {
 
     private void buildPlayers() {
         set(4, Items.item(Material.PLAYER_HEAD, "<gold><bold>Joueurs & monde",
-                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>connexion & arrêt, mobs, coffres de mort."));
+                "<gray>Commandes, morts, anti x-ray, Discord,", "<gray>connexion & arrêt, mobs, coffres de mort,", "<gray>jeu de vocabulaire."));
 
         // ── Commandes joueurs ──
         List<String> cmdLore = new ArrayList<>();
@@ -275,7 +275,7 @@ public final class MainMenu extends Menu {
 
         // ── Connexion & arrêt ──
         Protection protection = plugin.protection();
-        set(29, Items.item(Material.TOTEM_OF_UNDYING, "<#ffd23f><bold>Connexion & arrêt",
+        set(28, Items.item(Material.TOTEM_OF_UNDYING, "<#ffd23f><bold>Connexion & arrêt",
                         "<gray>Invincible avant l'arrêt du serveur", "<gray>et à chaque connexion, résumé de", "<gray>survie dans le chat.", "",
                         "<gray>Avant l'arrêt : " + (protection.shutdownEnabled() ? "<green>" + protection.shutdownSeconds() + " s" : "<red>désactivé"),
                         "<gray>À la connexion : " + (protection.joinEnabled() ? "<green>" + protection.joinSeconds() + " s" : "<red>désactivé"),
@@ -287,7 +287,7 @@ public final class MainMenu extends Menu {
         MobCaps mobs = plugin.mobs();
         int passive = mobs.percent(MobCaps.Kind.PASSIVE);
         int hostile = mobs.percent(MobCaps.Kind.HOSTILE);
-        set(31, Items.item(Material.ZOMBIE_HEAD, "<green><bold>Apparition des mobs",
+        set(30, Items.item(Material.ZOMBIE_HEAD, "<green><bold>Apparition des mobs",
                         "<gray>Plus ou moins de mobs dans le monde,", "<gray>en % du nombre normal.", "",
                         "<gray>Passifs : " + MobCaps.coloredPercent(passive),
                         "<gray>Agressifs : " + MobCaps.coloredPercent(hostile), "",
@@ -297,12 +297,24 @@ public final class MainMenu extends Menu {
         // ── Coffres de mort ──
         fr.slipers.xsmp.feature.DeathChests deathChests = plugin.deathChests();
         int waiting = deathChests.all().size();
-        set(33, Items.item(Material.CHEST, "<gold><bold>Coffres de mort",
+        set(32, Items.item(Material.CHEST, "<gold><bold>Coffres de mort",
                         "<gray>À la mort, le stuff est rangé dans un", "<gray>coffre qui se vide si on tarde trop.", "",
                         deathChests.enabled() ? "<green>● Activé" : "<red>● Désactivé",
                         "<gray>Zone : <white>" + deathChests.radiusChunks() + " chunks</white> <dark_gray>• <gray>Délai : <white>" + deathChests.graceMinutes() + " min",
                         "<gray>En attente : <white>" + waiting + " coffre" + (waiting > 1 ? "s" : ""), "",
                         "<yellow>▸ Clic pour régler"),
                 click -> navigate(new DeathChestMenu(plugin, viewer, 0)));
+
+        // ── Jeu de vocabulaire ──
+        fr.slipers.xsmp.feature.VocabQuiz vocab = plugin.vocab();
+        String holder = vocab.tagHolderName();
+        set(34, Items.item(Material.WRITABLE_BOOK, "<#7fe7ff><bold>✎ Vocabulaire",
+                        "<gray>Toutes les X minutes, des mots français", "<gray>à traduire en anglais dans le chat :", "<gray>le plus rapide gagne.", "",
+                        vocab.enabled() ? "<green>● Activé" : "<red>● Désactivé",
+                        "<gray>Toutes les <white>" + vocab.intervalMinutes() + " min</white> <dark_gray>• <white>" + vocab.wordCount() + " mot" + (vocab.wordCount() > 1 ? "s" : ""),
+                        "<gray>Liste : <white>" + Text.escape(vocab.activeListName()),
+                        "<gray>Polyglotte : <white>" + (holder == null ? "personne" : Text.escape(holder)), "",
+                        "<yellow>▸ Clic pour régler"),
+                click -> navigate(new VocabMenu(plugin, viewer)));
     }
 }

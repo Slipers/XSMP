@@ -20,6 +20,7 @@ import fr.slipers.xsmp.feature.CheatCheck;
 import fr.slipers.xsmp.feature.Protection;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.VanishManager;
+import fr.slipers.xsmp.feature.VocabQuiz;
 import fr.slipers.xsmp.gui.ChatPrompt;
 import fr.slipers.xsmp.gui.MenuListener;
 import fr.slipers.xsmp.pack.ResourcePackManager;
@@ -62,6 +63,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private Protection protection;
     private CheatCheck cheatCheck;
     private ServerIcon serverIcon;
+    private VocabQuiz vocab;
     private boolean hotSwapping;
 
     @Override
@@ -102,6 +104,8 @@ public final class XSMPPlugin extends JavaPlugin {
         topLuck.load();
         mobs = new MobCaps(this);
         deathChests = new DeathChests(this);
+        vocab = new VocabQuiz(this);
+        vocab.load();
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -123,6 +127,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(vanish, this);
         pm.registerEvents(protection, this);
         pm.registerEvents(cheatCheck, this);
+        pm.registerEvents(vocab, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
@@ -148,6 +153,7 @@ public final class XSMPPlugin extends JavaPlugin {
         mobs.start();
         deathChests.start();
         topLuck.start();
+        vocab.start();
         restart.startDaily();
         updater.cleanup();
         updater.start();
@@ -200,6 +206,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (cheatCheck != null) {
             cheatCheck.shutdown();
+        }
+        if (vocab != null) {
+            vocab.shutdown();
         }
         if (mobs != null) {
             mobs.shutdown();
@@ -257,6 +266,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pack.reload();
         serverIcon.load();
         mobs.applyAll();
+        vocab.load();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
@@ -358,6 +368,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public ServerIcon serverIcon() {
         return serverIcon;
+    }
+
+    public VocabQuiz vocab() {
+        return vocab;
     }
 
     public MobCaps mobs() {

@@ -104,13 +104,20 @@ public final class RankManager implements Listener {
         return Component.text("[" + rank.label() + "]", rank.nameColor()).decorate(TextDecoration.BOLD);
     }
 
-    /** Pseudo coloré, avec survol (rang) et clic (message privé). */
+    /** Pseudo coloré, avec survol (rang) et clic (message privé), suivi du tag Polyglotte s'il le porte. */
     public Component chatName(Player player, Rank rank) {
-        return Component.text(player.getName(), rank.nameColor())
+        Component name = Component.text(player.getName(), rank.nameColor())
                 .hoverEvent(HoverEvent.showText(Text.msg("name-hover",
                         Text.phc("rank", Component.text(rank.label(), rank.nameColor())),
                         Text.ph("player", player.getName()))))
                 .clickEvent(ClickEvent.suggestCommand("/msg " + player.getName() + " "));
+        Component tag = vocabTag(player.getUniqueId());
+        return tag == null ? name : name.append(Component.space()).append(tag);
+    }
+
+    /** Tag du jeu de vocabulaire (dernier gagnant), ou null. */
+    private Component vocabTag(UUID uuid) {
+        return plugin.vocab() == null ? null : plugin.vocab().tagFor(uuid);
     }
 
     public void refreshAll() {
@@ -125,7 +132,8 @@ public final class RankManager implements Listener {
         ranks.put(id, rank);
         boolean afk = plugin.afk() != null && plugin.afk().isAfk(id);
         boolean pack = plugin.pack().isEnabled();
-        String state = rank.name() + '|' + afk + '|' + pack;
+        Component tag = vocabTag(id);
+        String state = rank.name() + '|' + afk + '|' + pack + '|' + (tag == null ? "" : plugin.vocab().tagText());
         String teamName = teamName(id);
         Team team = board().getTeam(teamName);
         if (team != null && state.equals(applied.get(id)) && team.hasEntry(player.getName())) {
@@ -136,7 +144,8 @@ public final class RankManager implements Listener {
         }
         team.prefix(badge(rank).append(pack ? Glyphs.space() : Component.space()));
         team.color(rank.teamColor());
-        team.suffix(afk ? Text.msg("afk-suffix") : Component.empty());
+        Component suffix = tag == null ? Component.empty() : Component.space().append(tag);
+        team.suffix(afk ? suffix.append(Text.msg("afk-suffix")) : suffix);
         if (!team.hasEntry(player.getName())) {
             team.addEntry(player.getName());
         }

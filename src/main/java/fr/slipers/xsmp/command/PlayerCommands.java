@@ -63,6 +63,8 @@ public final class PlayerCommands implements Listener {
                 "<joueur> [ender]", "xsmp.invsee", new InvseeCommand(plugin)));
         add(new Entry("sus", List.of("suspect", "anticheat"), Material.SPYGLASS, "Test de suspicion de triche sur un joueur (admins)",
                 "<joueur> [secondes]", "xsmp.sus", new SusCommand(plugin)));
+        add(new Entry("vocab", List.of("vocabulaire", "quiz"), Material.WRITABLE_BOOK, "Jeu de vocabulaire : question en cours, classement",
+                "[top]", "xsmp.vocab", new VocabCommand(plugin)));
     }
 
     private void add(Entry entry) {
