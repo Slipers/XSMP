@@ -220,7 +220,7 @@ public final class Protection implements Listener {
         }
         if (joinStatsEnabled()) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline()) {
+                if (player.isOnline() && !plugin.applications().isWaiting(player)) {
                     sendStats(player, firstJoin);
                 }
             }, 20L);

@@ -349,7 +349,6 @@ public final class VocabQuiz implements Listener {
             return;
         }
         YamlConfiguration yml = YamlConfiguration.loadConfiguration(scoresFile);
-        tagHolder = uuid(yml.getString("tag-holder"));
         ConfigurationSection players = yml.getConfigurationSection("players");
         if (players != null) {
             for (String key : players.getKeys(false)) {
@@ -364,6 +363,7 @@ public final class VocabQuiz implements Listener {
                 scores.put(id, s);
             }
         }
+        tagHolder = recordHolder();
     }
 
     private void saveScores() {
@@ -398,6 +398,20 @@ public final class VocabQuiz implements Listener {
         return rows;
     }
 
+    /** Joueur qui a le meilleur temps de tous les temps (porte le tag Polyglotte), ou null. */
+    private UUID recordHolder() {
+        UUID best = null;
+        long bestMs = 0;
+        for (Map.Entry<UUID, Score> e : scores.entrySet()) {
+            long ms = e.getValue().bestMillis;
+            if (ms > 0 && (best == null || ms < bestMs)) {
+                best = e.getKey();
+                bestMs = ms;
+            }
+        }
+        return best;
+    }
+
     public UUID tagHolder() {
         return tagHolder;
     }
@@ -420,13 +434,11 @@ public final class VocabQuiz implements Listener {
         return Text.mm(tagText());
     }
 
-    /** Retire le tag (et le classement si resetScores). */
-    public void reset(boolean resetScores) {
+    /** Remet le classement (et donc le tag) à zéro. */
+    public void reset() {
         UUID old = tagHolder;
         tagHolder = null;
-        if (resetScores) {
-            scores.clear();
-        }
+        scores.clear();
         saveScores();
         refreshRank(old);
     }
@@ -468,7 +480,7 @@ public final class VocabQuiz implements Listener {
     private int activePlayers() {
         int n = 0;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (!plugin.vanish().isVanished(p) && !plugin.afk().isAfk(p.getUniqueId())) {
+            if (!plugin.vanish().isVanished(p) && !plugin.afk().isAfk(p.getUniqueId()) && !candidate(p)) {
                 n++;
             }
         }
@@ -531,7 +543,11 @@ public final class VocabQuiz implements Listener {
         Bukkit.getConsoleSender().sendMessage(Text.mm("<" + COLOR + ">✎ Vocabulaire</" + COLOR + "> <gray>: " + Text.escape(reveal(r, false))));
         if (bossBar()) {
             bar = BossBar.bossBar(barTitle(r, answerSeconds()), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
-            Bukkit.getServer().showBossBar(bar);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (!candidate(p)) {
+                    p.showBossBar(bar);
+                }
+            }
         }
         return null;
     }
@@ -552,7 +568,15 @@ public final class VocabQuiz implements Listener {
         return tagEnabled() ? tag : "la gloire";
     }
 
+    /** Joueur en salle d'attente des candidatures : il ne voit pas le jeu. */
+    private boolean candidate(Player p) {
+        return plugin.applications() != null && plugin.applications().isWaiting(p);
+    }
+
     private void sendQuestion(Player p, Round r) {
+        if (candidate(p)) {
+            return;
+        }
         int n = r.prompts.size();
         long left = Math.max(1, (r.endsAt - System.currentTimeMillis() + 999) / 1000);
         List<String> lines = new ArrayList<>();
@@ -704,18 +728,17 @@ public final class VocabQuiz implements Listener {
         String extra = record ? " <" + WORD + "><bold>Record du serveur !</bold></" + WORD + ">"
                 : personal && score.wins > 1 ? " <gray>(record perso)" : "";
 
+        // Le tag va au détenteur du record absolu (meilleur temps de tous les temps)
         UUID previous = tagHolder;
-        boolean newHolder = tagEnabled() && !id.equals(previous);
-        if (tagEnabled()) {
-            tagHolder = id;
-        }
+        tagHolder = recordHolder();
+        boolean newHolder = tagEnabled() && id.equals(tagHolder) && !id.equals(previous);
         broadcast("<" + COLOR + ">✎</" + COLOR + "> <gold><bold>★ " + Text.escape(player.getName()) + "</bold></gold> <white>a trouvé " + words(n)
                 + " en <gold><bold>" + time + "</bold></gold> !" + extra);
         broadcast("<dark_gray>  Réponses : " + reveal(r, true));
         if (newHolder) {
             String before = previous == null ? null : scores.containsKey(previous) ? scores.get(previous).name : Bukkit.getOfflinePlayer(previous).getName();
             broadcast("<dark_gray>  » <gray>" + Text.escape(player.getName()) + " porte maintenant le tag <tag><gray>"
-                    + (before != null ? " (repris à " + Text.escape(before) + ")" : "") + ".");
+                    + " avec le meilleur temps du serveur" + (before != null ? " (repris à " + Text.escape(before) + ")" : "") + ".");
         }
         int xp = rewardXp();
         if (xp > 0) {
@@ -751,7 +774,7 @@ public final class VocabQuiz implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (plugin.vanish().isVanished(player)) {
+        if (plugin.vanish().isVanished(player) || candidate(player)) {
             return;
         }
         Vocab.Attempt attempt = Vocab.attempt(Text.plain(event.message()), r.prompts, typos());
@@ -829,7 +852,7 @@ public final class VocabQuiz implements Listener {
             Round r = round;
             if (r != null && player.isOnline()) {
                 sendQuestion(player, r);
-                if (bar != null) {
+                if (bar != null && !candidate(player)) {
                     player.showBossBar(bar);
                 }
             }

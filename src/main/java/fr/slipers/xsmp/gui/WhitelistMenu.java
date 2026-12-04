@@ -82,7 +82,7 @@ public final class WhitelistMenu extends Menu {
             });
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER)));
         if (current > 0) {
             set(47, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"), click -> navigate(new WhitelistMenu(plugin, viewer, current - 1)));
         }

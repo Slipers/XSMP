@@ -18,7 +18,8 @@ public final class MenuListener implements Listener {
         if (event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        if (event.getWhoClicked() instanceof Player) {
+        // Deux clics rapides envoient aussi un DOUBLE_CLICK : on l'ignore pour ne pas compter le clic deux fois
+        if (event.getWhoClicked() instanceof Player && event.getClick() != org.bukkit.event.inventory.ClickType.DOUBLE_CLICK) {
             menu.handleClick(event.getRawSlot(), event.getClick());
         }
     }

@@ -104,18 +104,28 @@ public final class RankManager implements Listener {
         return Component.text("[" + rank.label() + "]", rank.nameColor()).decorate(TextDecoration.BOLD);
     }
 
-    /** Pseudo coloré, avec survol (rang) et clic (message privé), suivi du tag Polyglotte s'il le porte. */
+    /** Pseudo coloré, avec survol (rang) et clic (message privé), suivi du tag de faction et du tag Polyglotte. */
     public Component chatName(Player player, Rank rank) {
         Component name = Component.text(player.getName(), rank.nameColor())
                 .hoverEvent(HoverEvent.showText(Text.msg("name-hover",
                         Text.phc("rank", Component.text(rank.label(), rank.nameColor())),
                         Text.ph("player", player.getName()))))
                 .clickEvent(ClickEvent.suggestCommand("/msg " + player.getName() + " "));
-        Component tag = vocabTag(player.getUniqueId());
+        Component tag = tags(player.getUniqueId());
         return tag == null ? name : name.append(Component.space()).append(tag);
     }
 
-    /** Tag du jeu de vocabulaire (dernier gagnant), ou null. */
+    /** Tags affichés après le pseudo : faction (si visible) puis Polyglotte, ou null. Utilisable hors du thread principal. */
+    private Component tags(UUID uuid) {
+        Component faction = plugin.applications() == null ? null : plugin.applications().factionTag(uuid);
+        Component vocab = vocabTag(uuid);
+        if (faction == null) {
+            return vocab;
+        }
+        return vocab == null ? faction : faction.append(Component.space()).append(vocab);
+    }
+
+    /** Tag du jeu de vocabulaire (record absolu), ou null. */
     private Component vocabTag(UUID uuid) {
         return plugin.vocab() == null ? null : plugin.vocab().tagFor(uuid);
     }
@@ -132,8 +142,8 @@ public final class RankManager implements Listener {
         ranks.put(id, rank);
         boolean afk = plugin.afk() != null && plugin.afk().isAfk(id);
         boolean pack = plugin.pack().isEnabled();
-        Component tag = vocabTag(id);
-        String state = rank.name() + '|' + afk + '|' + pack + '|' + (tag == null ? "" : plugin.vocab().tagText());
+        Component tag = tags(id);
+        String state = rank.name() + '|' + afk + '|' + pack + '|' + (tag == null ? "" : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().serialize(tag));
         String teamName = teamName(id);
         Team team = board().getTeam(teamName);
         if (team != null && state.equals(applied.get(id)) && team.hasEntry(player.getName())) {

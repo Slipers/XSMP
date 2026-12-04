@@ -42,7 +42,7 @@ public final class MobsMenu extends Menu {
         set(11, kindItem(MobCaps.Kind.PASSIVE, Material.COW_SPAWN_EGG, "<green>"), click -> adjust(MobCaps.Kind.PASSIVE, click));
         set(15, kindItem(MobCaps.Kind.HOSTILE, Material.ZOMBIE_HEAD, "<red>"), click -> adjust(MobCaps.Kind.HOSTILE, click));
 
-        set(18, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(18, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.WORLD)));
         set(22, Items.item(Material.WATER_BUCKET, "<white><bold>Tout remettre à la normale", "<gray>Passifs et agressifs à 100 %.", "", "<yellow>▸ Clic"),
                 click -> {
                     plugin.mobs().setPercent(MobCaps.Kind.PASSIVE, 100);

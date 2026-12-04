@@ -53,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -104,6 +104,9 @@ public final class XsmpCommand implements TabExecutor {
             case "mobs", "mob", "spawn" -> mobs(sender, label, args);
             case "coffres", "coffre", "deathchests", "tombes" -> deathChests(sender);
             case "morts", "deaths", "minorant" -> deaths(sender, label, args);
+            case "candidatures", "candidature", "cands", "applications" ->
+                    new ApplicationCommand(plugin).admin(sender, Arrays.copyOfRange(args, 1, args.length));
+            case "pickup", "ramassage", "ramasser" -> pickup(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
                     new CommandsMenu(plugin, player).open();
@@ -384,6 +387,32 @@ public final class XsmpCommand implements TabExecutor {
         Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " mobs <passifs|agressifs> <%>") + " pour changer.");
     }
 
+    /** /xsmp pickup [on|off] : l'admin ramasse ou non les objets au sol (sans argument : inverse). */
+    private void pickup(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            Text.send(sender, "<prefix><red>Commande réservée aux joueurs.");
+            return;
+        }
+        boolean value;
+        String arg = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (arg) {
+            case "" -> value = !plugin.pickup().enabled(player);
+            case "on", "oui", "true", "activer" -> value = true;
+            case "off", "non", "false", "couper", "desactiver", "désactiver" -> value = false;
+            default -> {
+                Text.send(sender, "<prefix><gray>Utilisation : <white>" + Text.escape("/" + label + " pickup [on|off]"));
+                return;
+            }
+        }
+        plugin.pickup().set(player, value);
+        if (value) {
+            Text.send(player, "<prefix><green>Ramassage des objets activé.");
+        } else {
+            Text.send(player, "<prefix><gold>Ramassage des objets coupé : <gray>tu ne ramasses plus rien au sol. <dark_gray>("
+                    + Text.escape("/" + label + " pickup on") + " pour le réactiver)");
+        }
+    }
+
     private void help(CommandSender sender, String label) {
         String l = "/" + label;
         Text.send(sender, "<newline><gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>v" + plugin.updater().currentVersion() + " — commandes admin");
@@ -403,6 +432,8 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
+        line(sender, l, "candidatures [liste|voir|accepter|refuser]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
+        line(sender, l, "pickup [on|off]", "Ramasser ou non les objets au sol (rien que pour toi)");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }
@@ -640,6 +671,9 @@ public final class XsmpCommand implements TabExecutor {
             return List.of();
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("candidatures") || sub.equals("candidature") || sub.equals("cands")) {
+            return new ApplicationCommand(plugin).onTabComplete(sender, command, alias, Arrays.copyOfRange(args, 1, args.length));
+        }
         if ((sub.equals("morts") || sub.equals("deaths") || sub.equals("minorant")) && args.length == 2) {
             return filter(List.of("set", "reset"), args[1]);
         }
@@ -683,6 +717,9 @@ public final class XsmpCommand implements TabExecutor {
                 });
             }
             return filter(names, args[args.length - 1]);
+        }
+        if ((sub.equals("pickup") || sub.equals("ramassage") || sub.equals("ramasser")) && args.length == 2) {
+            return filter(List.of("on", "off"), args[1]);
         }
         if (sub.equals("restart") && args.length == 2) {
             return filter(List.of("10s", "30s", "1m", "5m", "10m", "30m", "1h", "cancel"), args[1]);

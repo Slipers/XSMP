@@ -118,7 +118,7 @@ public final class DiscordMenu extends Menu {
             });
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SETTINGS)));
         set(49, Items.item(Material.BOOK, "<yellow><bold>Notifications Discord",
                 "<gray>Choisis ci-dessus ce qui est envoyé", "<gray>sur ton salon Discord.", "",
                 "<dark_gray>Le lien du webhook est un secret :", "<dark_gray>ne le partage pas."));

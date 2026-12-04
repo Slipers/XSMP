@@ -185,7 +185,7 @@ public final class SettingsMenu extends Menu {
                         "<gray>Image : <white>" + plugin.serverIcon().source(),
                         "<dark_gray>Ta propre image : plugins/XSMP/server-icon.png", "<dark_gray>puis /xsmp reload."), null);
 
-        set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
+        set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SETTINGS)));
         set(40, Items.item(Material.BOOK, "<yellow><bold>Réglages",
                 "<gray>Tout est enregistré dans config.yml.", "<gray>Les textes (tab list, messages) se", "<gray>modifient directement dans ce fichier."));
     }

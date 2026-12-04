@@ -181,7 +181,7 @@ public final class DeathChestMenu extends Menu {
                     click -> chestClick(chest, world, click));
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.WORLD)));
         if (current > 0) {
             set(47, Items.item(Material.ARROW, "<gray>◀ Page précédente"), click -> navigate(new DeathChestMenu(plugin, viewer, current - 1)));
         }

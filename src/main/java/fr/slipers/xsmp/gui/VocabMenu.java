@@ -146,7 +146,7 @@ public final class VocabMenu extends Menu {
         number(21, Material.EXPERIENCE_BOTTLE, "<green><bold>XP du gagnant", List.of("<gray>Points d'expérience (pas des niveaux).", "<gray>30 points ≈ 3 niveaux au début."),
                 "vocab.reward.xp", quiz.rewardXp(), 0, 500, 5, " XP", null);
         toggle(22, Material.NAME_TAG, "Tag Polyglotte", "vocab.reward.tag", quiz.tagEnabled(),
-                List.of("<gray>Le dernier gagnant porte " + quiz.tagText() + "<gray>", "<gray>après son pseudo (tab list, tête, chat)", "<gray>jusqu'à ce que quelqu'un d'autre gagne.",
+                List.of("<gray>Le joueur qui a le meilleur temps", "<gray>du serveur porte " + quiz.tagText() + "<gray>", "<gray>après son pseudo (tab list, tête, chat)", "<gray>jusqu'à ce que quelqu'un fasse mieux.",
                         "<dark_gray>Texte : vocab.reward.tag-text"), () -> plugin.ranks().refreshAll());
 
         if (quiz.running()) {
@@ -185,7 +185,7 @@ public final class VocabMenu extends Menu {
             if (click.isShiftClick() && click.isRightClick()) {
                 plugin.prompts().ask(viewer, "<white>Remettre à zéro le classement et le tag Polyglotte ? <gray>Écris <red>oui</red> pour confirmer.", input -> {
                     if (input.trim().equalsIgnoreCase("oui")) {
-                        quiz.reset(true);
+                        quiz.reset();
                         Text.send(viewer, "<prefix><gray>Classement du vocabulaire remis à zéro.");
                     } else {
                         Text.send(viewer, "<prefix><gray>Rien n'a été effacé.");
@@ -239,7 +239,7 @@ public final class VocabMenu extends Menu {
                 }, () -> new VocabMenu(plugin, viewer).open()));
 
         // ── Bas du menu ──
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.GAMES)));
         set(49, Items.item(Material.KNOWLEDGE_BOOK, "<aqua><bold>Recharger " + VocabQuiz.FILE,
                 "<gray>Après avoir modifié le fichier à la main", "<gray>(plugins/XSMP/" + VocabQuiz.FILE + ").", "", "<yellow>▸ Clic"), click -> {
             quiz.load();

@@ -83,7 +83,7 @@ public final class RemindersMenu extends Menu {
             set(13, Items.item(Material.STRUCTURE_VOID, "<gray>Aucun rappel", "<gray>Ajoute-en un avec le bouton vert."));
         }
 
-        set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
+        set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER)));
 
         int countdown = data.countdown();
         set(38, Items.amount(Items.item(Material.TARGET, "<red><bold>Compte à rebours final : <white>" + (countdown > 0 ? countdown + " s" : "désactivé"),

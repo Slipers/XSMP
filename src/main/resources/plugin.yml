@@ -73,6 +73,11 @@ commands:
     aliases: [vocabulaire, quiz]
     permission: xsmp.vocab
 
+  candidature:
+    description: Formulaire de candidature (boutons du chat) et état de ta candidature ; /xsmp candidatures pour les admins
+    usage: /<command>
+    aliases: [cand, apply]
+
 permissions:
   xsmp.admin:
     description: Administration XSMP (GUI, whitelist, restart, reload, rangs, morts, commandes)

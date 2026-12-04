@@ -86,7 +86,7 @@ Les mentions `@everyone` sont toujours bloquées.
 - C'est un indice pour aller vérifier (bouton [TP] vers le filon), pas une preuve.
 
 ### Connexion & arrêt
-Réglable dans `/xsmp` (page 2) → *Connexion & arrêt*. Invincible = Résistance V (aucun dégât, sauf le vide et `/kill`).
+Réglable dans `/xsmp` → *Monde* → *Connexion & arrêt*. Invincible = Résistance V (aucun dégât, sauf le vide et `/kill`).
 - **Avant l'arrêt** : les **5 dernières secondes** avant que le serveur s'éteigne (redémarrage XSMP, `/stop`, `/restart`), tout le monde est invincible, pour que personne ne meure à cause d'un lag ou d'un bug. `/stop` et `/restart` (console, panel ou jeu) attendent ces secondes avant d'éteindre ; les retaper éteint tout de suite. L'effet est retiré à la connexion suivante.
 - **À la connexion** : **3 secondes** d'invincibilité à chaque connexion, le temps que le monde charge.
 - **Résumé de survie** : à chaque connexion, le chat affiche la survie du joueur (jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, diamants, distance parcourue). Visible par tout le monde ou par le joueur seulement ; ses coffres de mort en attente ne sont montrés qu'à lui.
@@ -98,11 +98,11 @@ Réglable dans `/xsmp` (page 2) → *Connexion & arrêt*. Invincible = Résistan
 - **Délai écoulé** : le coffre perd **1 objet au hasard par minute** passée dans la zone sans l'avoir ouvert. S'il sort de la zone, tout se met en pause.
 - Le mort retrouve ses objets **à leur place** dans l'inventaire (armure comprise).
 - **Accès** (réglable) : par défaut **tout le monde** peut ouvrir le coffre pour se servir ou le casser (le contenu tombe au sol), et le mort est prévenu. Sinon, seul le mort (et les admins, Maj + casser) peut y toucher. Les explosions, entonnoirs et withers ne peuvent jamais le casser ni le vider.
-- Réglable dans `/xsmp` (page 2) → *Coffres de mort* ou `/xsmp coffres` : zone, délai, intervalle des pertes, qui déclenche le compte à rebours (le mort seulement ou n'importe quel joueur), XP. Le menu liste aussi les coffres en attente (TP, contenu, suppression).
+- Réglable dans `/xsmp` → *Monde* → *Coffres de mort* ou `/xsmp coffres` : zone, délai, intervalle des pertes, qui déclenche le compte à rebours (le mort seulement ou n'importe quel joueur), XP. Le menu liste aussi les coffres en attente (TP, contenu, suppression).
 - Si les coordonnées de mort sont désactivées, le joueur doit retrouver son coffre tout seul. Sinon, il reçoit ses coordonnées et la distance s'affiche pendant le compte à rebours. `/mort` montre l'état de ses coffres.
 
 ### Apparition des mobs
-Dans `/xsmp` (page 2) ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`).
+Dans `/xsmp` → *Monde* ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`).
 - Pas assez de vaches ? Monte les passifs. Trop de monstres la nuit ? Baisse les agressifs.
 - Baisser les passifs n'enlève pas les animaux déjà là (ça empêche seulement d'en faire apparaître d'autres) ; les monstres en trop, eux, disparaissent d'eux-mêmes.
 - Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
@@ -111,13 +111,28 @@ Dans `/xsmp` (page 2) ou avec `/xsmp mobs`, règle **séparément** combien de m
 Toutes les **5 minutes**, le chat donne **3 mots en français** (avec une barre en haut de l'écran : les mots et le temps restant). Le premier joueur qui envoie **toutes les traductions anglaises** gagne : le chat affiche son pseudo et son temps (« ★ Steve a trouvé les 3 mots en 8,4 s ! »), puis les réponses.
 - On répond dans le chat, tout en une fois (`sun, comet, mist` ou `sun comet mist`) ou mot par mot. Chacun voit en privé ce qui est juste (✔) ou faux (✖). **Les réponses ne sont vues que par celui qui les écrit** : un message qui contient une bonne réponse n'est jamais montré aux autres (impossible de souffler).
 - Orthographe **exacte**, mais majuscules, accents, `the / a / an / to` au début et le texte entre parenthèses ne comptent pas (`the Big Dipper (US)` → `big dipper`). Un même mot français écrit sur plusieurs lignes accepte toutes ses traductions (étoilé → `starlit` ou `starry`).
-- **Récompense** : 30 points d'XP et le tag **✎ Polyglotte** après le pseudo (tab list, au-dessus de la tête, chat), gardé jusqu'à ce que quelqu'un d'autre gagne. Personne n'a tout trouvé à temps (60 s) : les réponses sont données et le plus proche est cité.
+- **Récompense** : 30 points d'XP et le tag **✎ Polyglotte** après le pseudo (tab list, au-dessus de la tête, chat), porté par le joueur qui a le **meilleur temps du serveur** (record absolu) jusqu'à ce que quelqu'un fasse mieux. Personne n'a tout trouvé à temps (60 s) : les réponses sont données et le plus proche est cité.
 - `/vocab` : la question en cours (ou le temps avant la prochaine), tes victoires et ton record. `/vocab top` : classement (victoires, meilleur temps).
 - **Listes de mots** : dans `plugins/XSMP/vocabulaire.yml`, une ligne `anglais = français` par mot. Par défaut : *Le monde et la météo* (≈ 170 mots). Les proverbes et réponses de plus de 4 mots ne sont jamais demandés.
-- Tout se règle dans `/xsmp` (page 2) → *Vocabulaire* (ou `/vocab menu`) : délai, nombre de mots, temps de réponse, joueurs minimum (pas AFK ni en vanish), fautes de frappe tolérées, indice (première lettre), barre de temps, XP, tag. On y choisit la liste utilisée (ou toutes mélangées), on crée des listes et on ajoute / retire des mots sans toucher au fichier. Bouton pour poser une question tout de suite.
+- Tout se règle dans `/xsmp` → *Mini-jeux* → *Vocabulaire* (ou `/vocab menu`) : délai, nombre de mots, temps de réponse, joueurs minimum (pas AFK ni en vanish), fautes de frappe tolérées, indice (première lettre), barre de temps, XP, tag. On y choisit la liste utilisée (ou toutes mélangées), on crée des listes et on ajoute / retire des mots sans toucher au fichier. Bouton pour poser une question tout de suite.
+
+### Candidatures (whitelist sélective) et factions
+**Désactivé par défaut** : après la mise à jour, rien ne change pour les joueurs. Pour l'activer :
+1. `/xsmp` → *Candidatures & factions* → *Formulaire* : crée tes questions (ou charge le **formulaire d'exemple** et adapte-le). Le formulaire est vide au départ et les candidatures ne peuvent pas être activées sans au moins une question.
+2. *Candidatures & factions* → *Réglages* : clique sur l'interrupteur pour **activer** (les joueurs connectés sans candidature acceptée passent alors en salle d'attente).
+
+Un joueur sans candidature acceptée arrive dans une **salle d'attente** : dans le vide, aveugle, immobile, invincible et invisible des autres, avec un title **REGARDE LE CHAT**. Les admins (op ou `xsmp.admin`) sont exemptés.
+- **Formulaire dans le chat**, une question à la fois : réponse libre (bouton **[✎ Réponse]** qui ouvre une petite fenêtre de saisie, jusqu'à 250 caractères en plusieurs morceaux), **Oui / Non**, **choix multiple** (boutons A, B, C...) et **règlement** à lire dans un livre jusqu'au bout (J'accepte / Je refuse à la dernière page ; refuser déconnecte et oblige à refaire le formulaire).
+- **Réponse éliminatoire** : pour une question Oui / Non ou à choix, certaines réponses peuvent refuser automatiquement la candidature (le joueur est prévenu avant d'envoyer).
+- **Récapitulatif** avec **[Modifier]** par question avant l'envoi. Après l'envoi, le joueur est déconnecté avec son numéro de candidature (ex : `#E89730`). En se reconnectant il revient en salle d'attente et voit l'état : position dans la file, admins connectés, consultée ou non, avancement réglé par l'admin, message de l'équipe.
+- **Côté admin** : message cliquable, title et son à l'arrivée d'une candidature (rappel à la connexion si tu étais hors ligne). `/xsmp candidatures` : onglets *En attente / Acceptées / Refusées / Toutes*, réponses du joueur, avancement visible par le candidat, message au candidat, note privée. **Accepter** en choisissant sa faction, **refuser** avec un motif et un délai (tout de suite, 1 h, 24 h, 7 j, 30 j, durée libre ou jamais).
+- **Anciens joueurs** : eux aussi passent par la candidature, mais leur stuff, XP, vie, effets et position sont mis de côté et rendus à l'acceptation. Un nouveau joueur apparaît au point de sa faction (ou au spawn).
+- **Accueil** à l'acceptation : title BIENVENUE, son, feux d'artifice sans dégâts et annonce au serveur avec sa faction (chacun désactivable).
+- **Factions** : nom, couleur, tag coloré après le pseudo (tab list, au-dessus de la tête, chat) ou étiquette visible des admins seulement, point d'apparition (arrivée et réapparition sans lit), chat de faction (message commençant par `!`).
+- Questions et factions dans `plugins/XSMP/candidatures.yml`, dossiers dans `candidatures-data.yml` : tout se règle dans le menu, inutile d'y toucher.
 
 ### Commandes pour les joueurs
-Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coords`). Les doublons `/xsmp:…` sont masqués de l'autocomplétion. Chaque commande peut être **désactivée** dans le GUI (`/xsmp` → *Commandes*). Elle ne marche alors plus pour personne et disparaît de l'autocomplétion.
+Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coords`). Les doublons `/xsmp:…` sont masqués de l'autocomplétion. Chaque commande peut être **désactivée** dans le GUI (`/xsmp` → *Joueurs* → *Commandes*). Elle ne marche alors plus pour personne et disparaît de l'autocomplétion.
 
 | Commande | Description |
 |---|---|
@@ -140,7 +155,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 
 | Commande | Description |
 |---|---|
-| `/xsmp` (ou `/xmp`) | Ouvre le panneau d'administration (2 pages : serveur, puis joueurs & monde) |
+| `/xsmp` (ou `/xmp`) | Ouvre le panneau d'administration : 6 catégories (Serveur, Candidatures & factions, Joueurs, Monde, Mini-jeux, Réglages) avec leurs infos en direct, et le ramassage des objets |
 | `/xsmp status` | État du serveur, prochaine fermeture/réouverture |
 | `/xsmp auto` / `open` / `close` | Change le mode d'accès |
 | `/xsmp whitelist add <pseudo...>` | Ajoute un ou plusieurs joueurs |
@@ -162,6 +177,8 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp coffres` | Coffres de mort : réglages et coffres en attente (GUI, ou liste dans la console) |
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
+| `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]` |
+| `/xsmp pickup [on\|off]` | Ramasser ou non les objets au sol, rien que pour toi (sans argument : inverse). Pratique pour inspecter un coffre de mort ou une base sans rien prendre. Gardé après déconnexion, aussi dans le panneau `/xsmp` |
 
 **Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` (op), `xsmp.sus` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen` (tout le monde).
 
@@ -175,7 +192,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
    - *Permissions* → *Contents* : **Read-only** (rien d'autre) ;
    - colle le token dans `updater.token`, puis tape `/xsmp reload`.
 4. Sur ton panel, active le **redémarrage automatique** quand le serveur s'arrête, pour que `/xsmp restart` relance bien le serveur. Si tu lances le serveur avec un script en boucle, mets plutôt `restart.method: SCRIPT`.
-5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Discord*.
+5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Réglages* → *Discord*.
 6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois et `/xsmp rang <pseudo> majorant` (ou `maire`, `mvp`).
 7. En jeu : `/xsmp` pour régler les horaires, la whitelist, les rappels, les commandes et les morts.
 

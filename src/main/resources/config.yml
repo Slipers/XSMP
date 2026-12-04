@@ -144,7 +144,7 @@ tablist:
   footer: "<newline><status><newline><gray>Joueurs : <white><online></white><dark_gray>/</dark_gray><white><max></white>  <dark_gray>|</dark_gray>  Ping : <white><ping> ms</white>  <dark_gray>|</dark_gray>  TPS : <tps></gray><newline><dark_gray>Il est <time> · Minorant : <#b87dff><minorant></#b87dff></dark_gray><newline>"
 
 discord:
-  # Notifications sur un salon Discord (webhook). Le plus simple : /xsmp -> Discord.
+  # Notifications sur un salon Discord (webhook). Le plus simple : /xsmp -> Réglages -> Discord.
   # Le choix des notifications envoyées se fait dans ce menu.
   enabled: true
   # Lien du webhook (Discord : paramètres du salon -> Intégrations -> Webhooks). C'est un secret !
@@ -154,7 +154,7 @@ discord:
 
 minorant:
   # Le joueur qui a le plus de morts porte le badge Minorant (à la place de son rang),
-  # jusqu'à ce que quelqu'un le dépasse. Compteurs modifiables dans /xsmp -> Morts & Minorant.
+  # jusqu'à ce que quelqu'un le dépasse. Compteurs modifiables dans /xsmp -> Joueurs -> Morts & Minorant.
   enabled: true
   # Tuer un autre joueur retire 1 mort au tueur (jamais en dessous de 0)
   kill-removes-death: true
@@ -163,7 +163,7 @@ death-chest:
   # À la mort, le stuff du joueur est rangé dans un coffre protégé (avec un hologramme) là où il est mort.
   # Tant que personne n'est dans la zone, il est en sécurité. Dès que quelqu'un y est, il a grace-minutes pour
   # l'ouvrir ; ensuite le coffre perd 1 objet au hasard toutes les loss-interval-minutes, tant qu'il y a quelqu'un
-  # dans la zone. Réglable dans /xsmp -> page 2 -> Coffres de mort.
+  # dans la zone. Réglable dans /xsmp -> Monde -> Coffres de mort.
   enabled: true
   # Rayon de la zone autour du coffre, en chunks (1 chunk = 16 blocs)
   radius-chunks: 10
@@ -180,7 +180,7 @@ death-chest:
   public: true
 
 protection:
-  # Invincible = Résistance V (aucun dégât, sauf le vide et /kill). Réglable dans /xsmp -> page 2 -> Connexion & arrêt.
+  # Invincible = Résistance V (aucun dégât, sauf le vide et /kill). Réglable dans /xsmp -> Monde -> Connexion & arrêt.
   shutdown:
     # Les dernières secondes avant que le serveur s'éteigne (redémarrage XSMP, /stop, /restart), tout le monde
     # est invincible : personne ne meurt à cause d'un lag ou d'un bug pendant l'arrêt. Retiré à la connexion suivante.
@@ -208,7 +208,7 @@ join-stats:
 
 mobs:
   # Nombre de mobs qui apparaissent naturellement, en % du normal (100 = vanilla), modifiable dans
-  # /xsmp -> page 2 -> Apparition des mobs, ou /xsmp mobs <passifs|agressifs> <%>. De 0 (aucun) à 500.
+  # /xsmp -> Monde -> Apparition des mobs, ou /xsmp mobs <passifs|agressifs> <%>. De 0 (aucun) à 500.
   # Passifs : animaux, poissons, chauves-souris, axolotls... Agressifs : zombies, squelettes, creepers...
   # Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
   passive-percent: 100
@@ -252,7 +252,7 @@ topluck:
 vocab:
   # Mini-jeu de vocabulaire : toutes les X minutes, le chat donne quelques mots en FRANÇAIS et le premier joueur qui
   # envoie toutes les traductions ANGLAISES gagne. Les réponses sont cachées aux autres joueurs.
-  # Les listes de mots sont dans plugins/XSMP/vocabulaire.yml. Tout se règle dans /xsmp -> page 2 -> Vocabulaire.
+  # Les listes de mots sont dans plugins/XSMP/vocabulaire.yml. Tout se règle dans /xsmp -> Mini-jeux -> Vocabulaire.
   # Joueurs : /vocab (question en cours, prochaine question), /vocab top (classement).
   enabled: true
   # Minutes entre deux questions (comptées à partir de la fin de la précédente)
@@ -277,10 +277,46 @@ vocab:
   reward:
     # Points d'expérience donnés au gagnant (pas des niveaux : 30 points ≈ 3 niveaux au début)
     xp: 30
-    # Le dernier gagnant porte ce tag après son pseudo (tab list, au-dessus de la tête, chat)
-    # jusqu'à ce que quelqu'un d'autre gagne
+    # Le joueur qui a le MEILLEUR TEMPS du serveur (record absolu) porte ce tag après son pseudo
+    # (tab list, au-dessus de la tête, chat) jusqu'à ce que quelqu'un fasse mieux
     tag: true
     tag-text: "<#7fe7ff>✎ Polyglotte</#7fe7ff>"
+
+applications:
+  # Whitelist sélective : un joueur sans candidature acceptée arrive dans une salle d'attente (dans le vide, aveugle,
+  # immobile, invincible, invisible des autres) et répond au formulaire dans le chat. Les admins (op ou xsmp.admin)
+  # sont exemptés. Les anciens joueurs aussi doivent candidater : leur stuff, XP et position sont mis de côté et rendus
+  # à l'acceptation. Questions et factions : plugins/XSMP/candidatures.yml. Tout se règle dans /xsmp -> Candidatures & factions.
+  # Désactivé par défaut. Pour l'activer : crée d'abord les questions du formulaire (le formulaire est vide au départ),
+  # puis active-les dans Candidatures & factions -> Réglages. Sans question, les candidatures restent coupées.
+  enabled: false
+  waiting-room:
+    # Effet de cécité pendant l'attente
+    blindness: true
+    # Title « REGARDE LE CHAT » à l'arrivée
+    title: true
+    # Monde vide créé pour la salle d'attente
+    world: "xsmp_candidatures"
+  notify:
+    # Nouvelle candidature : title pour les admins connectés (en plus du message dans le chat)
+    title: true
+    sound: true
+  accepted:
+    # Accueil du joueur accepté : title + son, feux d'artifice (sans dégâts), annonce au serveur avec sa faction
+    title: true
+    fireworks: true
+    announce: true
+  # Réponse éliminatoire (refus automatique) : délai en heures avant de pouvoir recandidater (0 = tout de suite)
+  auto-refuse-hours: 24
+  # Délai proposé par défaut quand un admin refuse une candidature (heures)
+  default-refuse-hours: 24
+  # Un message qui commence par ce préfixe part dans le chat de faction
+  faction-chat-prefix: "!"
+  messages:
+    welcome: "Ce serveur est en <gold>whitelist sélective</gold> : pour jouer, réponds à quelques questions. Un admin lira ta candidature et te donnera une réponse."
+    # <number> = numéro de candidature, \n = retour à la ligne
+    submitted-kick: "<white>Merci pour ta candidature <#ff7aa8><bold>#<number></bold></#ff7aa8> !\n\n<gray>Tu pourras suivre son avancement en te reconnectant.\n<gray>À bientôt !"
+    rules-kick: "<white>Tu dois accepter le règlement pour jouer sur le serveur.\n\n<gray>Reconnecte-toi pour recommencer ta candidature."
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

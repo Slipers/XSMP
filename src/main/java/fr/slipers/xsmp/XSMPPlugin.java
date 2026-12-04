@@ -2,6 +2,8 @@ package fr.slipers.xsmp;
 
 import fr.slipers.xsmp.access.AccessListener;
 import fr.slipers.xsmp.access.AccessManager;
+import fr.slipers.xsmp.apply.ApplicationManager;
+import fr.slipers.xsmp.command.ApplicationCommand;
 import fr.slipers.xsmp.access.ServerIcon;
 import fr.slipers.xsmp.backup.BackupManager;
 import fr.slipers.xsmp.chat.ChatListener;
@@ -10,6 +12,7 @@ import fr.slipers.xsmp.command.XsmpCommand;
 import fr.slipers.xsmp.data.DataStore;
 import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.discord.DiscordNotifier;
+import fr.slipers.xsmp.feature.AdminPickup;
 import fr.slipers.xsmp.feature.AfkManager;
 import fr.slipers.xsmp.feature.DeathListener;
 import fr.slipers.xsmp.feature.DeathTracker;
@@ -64,6 +67,8 @@ public final class XSMPPlugin extends JavaPlugin {
     private CheatCheck cheatCheck;
     private ServerIcon serverIcon;
     private VocabQuiz vocab;
+    private ApplicationManager applications;
+    private AdminPickup pickup;
     private boolean hotSwapping;
 
     @Override
@@ -106,6 +111,9 @@ public final class XSMPPlugin extends JavaPlugin {
         deathChests = new DeathChests(this);
         vocab = new VocabQuiz(this);
         vocab.load();
+        applications = new ApplicationManager(this);
+        applications.load();
+        pickup = new AdminPickup(this);
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -128,12 +136,20 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(protection, this);
         pm.registerEvents(cheatCheck, this);
         pm.registerEvents(vocab, this);
+        pm.registerEvents(applications, this);
+        pm.registerEvents(pickup, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
             XsmpCommand executor = new XsmpCommand(this);
             xsmp.setExecutor(executor);
             xsmp.setTabCompleter(executor);
+        }
+        PluginCommand candidature = getCommand("candidature");
+        if (candidature != null) {
+            ApplicationCommand executor = new ApplicationCommand(this);
+            candidature.setExecutor(executor);
+            candidature.setTabCompleter(executor);
         }
         commands.registerShortcuts();
 
@@ -154,6 +170,7 @@ public final class XSMPPlugin extends JavaPlugin {
         deathChests.start();
         topLuck.start();
         vocab.start();
+        applications.start();
         restart.startDaily();
         updater.cleanup();
         updater.start();
@@ -234,6 +251,9 @@ public final class XSMPPlugin extends JavaPlugin {
         if (access != null) {
             access.shutdown();
         }
+        if (applications != null) {
+            applications.shutdown();
+        }
         if (prompts != null) {
             prompts.shutdown();
         }
@@ -267,6 +287,7 @@ public final class XSMPPlugin extends JavaPlugin {
         serverIcon.load();
         mobs.applyAll();
         vocab.load();
+        applications.load();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
@@ -372,6 +393,14 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public VocabQuiz vocab() {
         return vocab;
+    }
+
+    public ApplicationManager applications() {
+        return applications;
+    }
+
+    public AdminPickup pickup() {
+        return pickup;
     }
 
     public MobCaps mobs() {

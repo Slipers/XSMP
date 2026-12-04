@@ -63,7 +63,7 @@ public final class CommandsMenu extends Menu {
             });
         }
 
-        set(27, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(27, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.PLAYERS)));
         set(31, Items.item(Material.BOOK, "<yellow><bold>Commandes des joueurs",
                 "<gray>Chaque commande marche en raccourci", "<gray>(<white>/coords</white>) ou via <white>/xsmp coords</white>.", "",
                 "<gray>Désactivée, elle ne marche plus pour", "<gray>personne et disparaît de l'autocomplétion.",

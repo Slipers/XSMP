@@ -114,7 +114,7 @@ public final class ProtectionMenu extends Menu {
                     }
                 });
 
-        set(27, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(27, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.WORLD)));
         set(31, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
     }
 }

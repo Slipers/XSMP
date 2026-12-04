@@ -89,7 +89,7 @@ public final class TopLuckMenu extends Menu {
             set(slot, head(luck, s, idx + 1), click -> onClick(s, click));
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer, MainMenu.PAGE_PLAYERS)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.PLAYERS)));
         if (current > 0) {
             set(47, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"),
                     click -> navigate(new TopLuckMenu(plugin, viewer, current - 1, sort, onlineOnly)));

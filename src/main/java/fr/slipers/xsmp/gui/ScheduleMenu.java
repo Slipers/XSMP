@@ -104,7 +104,7 @@ public final class ScheduleMenu extends Menu {
                     "<white><bold>" + WeekTime.dayName(day) + (today ? " <yellow>(aujourd'hui)" : ""), lore));
         }
 
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new MainMenu(plugin, viewer)));
+        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER)));
 
         if (windows.size() < Schedule.MAX_WINDOWS) {
             set(49, Items.item(Material.LIME_DYE, "<green><bold>+ Ajouter un créneau",
