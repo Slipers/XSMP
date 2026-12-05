@@ -296,7 +296,16 @@ public class BadgeDesigner {
 
     // ───────────── Pack de ressources ─────────────
     // Ces caractères DOIVENT correspondre à fr.slipers.xsmp.rank.Rank et fr.slipers.xsmp.chat.Emojis
-    static final Map<String, Character> BADGE_CHARS = Map.of("minorant", '',"majorant", '', "maire", '', "preparationnaire", '', "mvp", (char) 0xE005);
+    // Tags de rang (11 px de haut, voir tools/design/rank-tags) : l'ordre et les caractères suivent fr.slipers.xsmp.rank.Rank
+    static final Map<String, Character> RANK_TAGS = new LinkedHashMap<>();
+    static {
+        RANK_TAGS.put("admin", '');
+        RANK_TAGS.put("matheux", '');
+        RANK_TAGS.put("modo", '');
+        RANK_TAGS.put("prepa", '');
+        RANK_TAGS.put("minorant", '');
+        RANK_TAGS.put("void", '');
+    }
     static final char SPACE_CHAR = '';
     static final int EMOJI_BASE = 0xE100;
 
@@ -304,7 +313,7 @@ public class BadgeDesigner {
         return String.format("\\u%04x", (int) ch);
     }
 
-    static void writePack(File root, String[] ids, BufferedImage[] badges, Map<String, BufferedImage> emo) throws Exception {
+    static void writePack(File root, Map<String, BufferedImage> emo) throws Exception {
         File pack = new File(root, "src/main/resources/pack");
         File tex = new File(pack, "assets/xsmp/textures/font");
         new File(tex, "badge").mkdirs();
@@ -312,10 +321,10 @@ public class BadgeDesigner {
         new File(pack, "assets/xsmp/font").mkdirs();
         StringBuilder json = new StringBuilder("{\n  \"providers\": [\n");
         json.append("    {\"type\": \"space\", \"advances\": {\"").append(esc(SPACE_CHAR)).append("\": 2}}");
-        for (int i = 0; i < ids.length; i++) {
-            ImageIO.write(badges[i], "png", new File(tex, "badge/" + ids[i] + ".png"));
-            json.append(",\n    {\"type\": \"bitmap\", \"file\": \"xsmp:font/badge/").append(ids[i])
-                    .append(".png\", \"height\": 9, \"ascent\": 8, \"chars\": [\"").append(esc(BADGE_CHARS.get(ids[i]))).append("\"]}");
+        // Tags de rang : dessinés avec tools.lamico.net/rank-gen puis retouchés (tools/design/rank-tags), pas générés ici.
+        for (var e : RANK_TAGS.entrySet()) {
+            json.append(",\n    {\"type\": \"bitmap\", \"file\": \"xsmp:font/badge/").append(e.getKey())
+                    .append(".png\", \"height\": 11, \"ascent\": 8, \"chars\": [\"").append(esc(e.getValue())).append("\"]}");
         }
         int index = 0;
         for (var e : emo.entrySet()) {
@@ -383,7 +392,7 @@ public class BadgeDesigner {
         }
         LinkedHashMap<String, BufferedImage> emo = emojis();
         for (var e : emo.entrySet()) ImageIO.write(e.getValue(), "png", new File(out, "emojis/" + e.getKey() + ".png"));
-        writePack(root, ids, fixed, emo);
+        writePack(root, emo);
 
         int W = 1800, Hh = 1960;
         BufferedImage canvas = new BufferedImage(W, Hh, BufferedImage.TYPE_INT_ARGB);

@@ -6,17 +6,19 @@ import net.kyori.adventure.text.format.TextColor;
 import java.util.Locale;
 
 /**
- * Rangs du serveur. Un joueur a le rang le plus haut dont il possède la permission
- * (donnée par un groupe LuckPerms) ; sans permission, il est Préparationnaire.
- * Minorant est automatique : il remplace le badge du joueur qui a le plus de morts.
+ * Rangs du serveur, du plus important au moins important. Un joueur a le rang le plus haut dont il possède la
+ * permission (donnée par un groupe LuckPerms) ; les ops et les admins XSMP ont Admin ; sans rien, il est Prépa.
+ * Automatiques : Minorant remplace le tag du joueur qui a le plus de morts, Void est celui des candidats en
+ * salle d'attente. Tags dessinés avec tools.lamico.net/rank-gen (style « Rounded Tag ») puis retouchés.
  */
 public enum Rank {
 
-    MAJORANT("majorant", "Majorant", '', NamedTextColor.RED, TextColor.color(0xff5b50), 300, "majorant"),
-    MAIRE("maire", "Maire", '', NamedTextColor.YELLOW, TextColor.color(0xffd23f), 200, "maire"),
-    MVP("mvp", "MVP", (char) 0xE005, NamedTextColor.AQUA, TextColor.color(0x5ce9f5), 150, "mvp"),
-    PREPARATIONNAIRE("preparationnaire", "Préparationnaire", '', NamedTextColor.GRAY, TextColor.color(0xbdbdc6), 100, "default"),
-    MINORANT("minorant", "Minorant", '', NamedTextColor.DARK_PURPLE, TextColor.color(0xb87dff), 0, null);
+    ADMIN("admin", "Admin", '', NamedTextColor.RED, TextColor.color(0xff6b5e), 500, "admin"),
+    MATHEUX("matheux", "Matheux", '', NamedTextColor.GOLD, TextColor.color(0xfdd835), 400, "matheux"),
+    MODO("modo", "Modo", '', NamedTextColor.AQUA, TextColor.color(0x4fc8f7), 300, "modo"),
+    PREPA("prepa", "Prépa", '', NamedTextColor.GRAY, TextColor.color(0xbdbdc6), 100, "default"),
+    MINORANT("minorant", "Minorant", '', NamedTextColor.DARK_PURPLE, TextColor.color(0xb87dff), 10, null),
+    VOID("void", "Void", '', NamedTextColor.DARK_GRAY, TextColor.color(0x8f8fb3), 0, null);
 
     private final String id;
     private final String label;
@@ -67,14 +69,19 @@ public enum Rank {
         return "xsmp.rank." + id;
     }
 
-    /** Groupe LuckPerms (null pour Minorant, attribué automatiquement). */
+    /** Groupe LuckPerms (null pour Minorant et Void, attribués automatiquement). */
     public String luckPermsGroup() {
         return luckPermsGroup;
     }
 
-    /** Rang donné par le plugin (Minorant) et non par une permission. */
+    /** Rang donné par le plugin (Minorant, Void) et non par une permission. */
     public boolean automatic() {
         return luckPermsGroup == null;
+    }
+
+    /** Rang par défaut (groupe LuckPerms « default »). */
+    public boolean isDefault() {
+        return this == PREPA;
     }
 
     public static Rank byName(String input) {
@@ -85,7 +92,9 @@ public enum Rank {
             }
         }
         return switch (s) {
-            case "prepa", "prépa", "default", "joueur" -> PREPARATIONNAIRE;
+            case "prépa", "preparationnaire", "préparationnaire", "default", "joueur" -> PREPA;
+            case "majorant", "math" -> MATHEUX;
+            case "mod", "moderateur", "modérateur" -> MODO;
             default -> null;
         };
     }

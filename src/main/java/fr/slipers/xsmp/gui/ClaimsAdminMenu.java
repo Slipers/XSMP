@@ -1,8 +1,10 @@
 package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.Faction;
 import fr.slipers.xsmp.claim.ClaimManager;
+import fr.slipers.xsmp.claim.Ritual;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -12,11 +14,14 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-/** Claims de faction (menu admin) : demandes à valider, territoire et crédits de chaque faction, réglages. */
+/** Territoires (menu admin) : demandes à valider, autel du rituel, territoire et crédits de chaque faction ou joueur, réglages. */
 public final class ClaimsAdminMenu extends Screen {
 
     private static final String GREEN = "<#7bed9f>";
+    private static final String GOLD = "<#ffd27f>";
+    private static final String PINK = "<#ff7eb6>";
     private static final List<Material> ITEMS = List.of(Material.NETHER_STAR, Material.HEART_OF_THE_SEA, Material.NETHERITE_INGOT,
             Material.TOTEM_OF_UNDYING, Material.DRAGON_EGG, Material.BEACON);
 
@@ -41,26 +46,45 @@ public final class ClaimsAdminMenu extends Screen {
     @Override
     protected void build() {
         ClaimManager c = claims();
+        Ritual ritual = plugin.ritual();
         int pending = c.requests().size();
         text((c.enabled() ? "<green>● Activés" : "<red>● Désactivés") + " <dark_gray>• <white>" + c.totalChunks() + "</white> <gray>chunk(s)"
-                + (pending > 0 ? " <dark_gray>• " + GREEN + "✉ " + pending + " demande(s)" : ""));
+                + (pending > 0 ? " <dark_gray>• " + GREEN + "✉ " + pending + " demande(s)" : ""),
+                "<gray>Autel : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : GOLD + "pas encore bâti (/xsmp rituel placer)"));
         button(Icon.of(Material.WRITABLE_BOOK), (pending > 0 ? GREEN : "<white>") + "Demandes <gray>(" + pending + ")",
-                List.of("<gray>Demandes de claim à valider.", "", "<yellow>▸ Clic pour ouvrir"), () -> new RequestsScreen().open());
+                List.of("<gray>Demandes de territoire à valider.", "", "<yellow>▸ Clic pour ouvrir"), () -> new RequestsScreen().open());
+        button(Icon.of(Material.LODESTONE), GOLD + "Autel du rituel", List.of("<gray>Le bâtir ici, y aller, le retirer,", "<gray>donner un compas.", "",
+                "<yellow>▸ Clic pour ouvrir"), () -> new AltarScreen(plugin, viewer).open());
         for (Faction f : plugin.applications().factions()) {
             if (f.isWilderness()) {
                 continue;
             }
             button(Icon.of(f.banner()), f.tag() + " <gray>" + c.size(f.id()) + " ch. • " + c.credits(f.id()) + " cr.", List.of(
                     "<gray>Chunks : <white>" + c.size(f.id()), "<gray>Crédits : <white>" + c.credits(f.id()),
-                    "<gray>Fondation : " + (c.founded(f.id()) ? "<green>faite" : "<gold>pas encore"), "", "<yellow>▸ Clic pour gérer"),
-                    () -> new FactionClaims(plugin, viewer, f, this).open());
+                    "<gray>Arpenteurs : <white>" + c.surveyorCount(f.id()), "", "<yellow>▸ Clic pour gérer"),
+                    () -> new FactionClaims(plugin, viewer, f.id(), this).open());
         }
-        button(Icon.of(Material.COMPARATOR), "<white>Réglages des claims", List.of("<gray>Coûts, limite, protections...", "", "<yellow>▸ Clic pour ouvrir"),
+        for (String owner : c.owners()) {
+            if (!ClaimManager.isPersonal(owner) || (c.size(owner) == 0 && c.credits(owner) == 0 && c.requestsOf(owner).isEmpty()
+                    && c.openPacts(owner).isEmpty())) {
+                continue;
+            }
+            UUID u = ClaimManager.personalUuid(owner);
+            button(u == null ? Icon.of(Material.PLAYER_HEAD) : Icon.head(u), c.ownerTag(owner) + " <gray>" + c.size(owner) + " ch. • " + c.credits(owner) + " cr.",
+                    List.of("<gray>Territoire perso (joueur sans faction).", "", "<yellow>▸ Clic pour gérer"),
+                    () -> new FactionClaims(plugin, viewer, owner, this).open());
+        }
+        button(Icon.of(Material.COMPARATOR), "<white>Réglages", List.of("<gray>Rituel, coûts, limite, protections...", "", "<yellow>▸ Clic pour ouvrir"),
                 () -> new SettingsScreen().open());
     }
 
     /** Téléporte l'admin au milieu d'un chunk (sur le bloc le plus haut). */
     static void teleport(Screen from, Player viewer, String world, int cx, int cz) {
+        teleport(from, viewer, world, cx, cz, null);
+    }
+
+    /** Pareil, puis {@code after} (sur le thread principal) une fois l'admin arrivé. */
+    static void teleport(Screen from, Player viewer, String world, int cx, int cz, Runnable after) {
         World w = Bukkit.getWorld(world);
         if (w == null) {
             from.fail("Le monde " + world + " n'est pas chargé.");
@@ -73,7 +97,12 @@ public final class ClaimsAdminMenu extends Screen {
             Location l = w.getEnvironment() == World.Environment.NETHER
                     ? new Location(w, x + 0.5, viewer.getLocation().getY(), z + 0.5)
                     : new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5);
-            viewer.teleportAsync(l);
+            l.setYaw(viewer.getLocation().getYaw());
+            viewer.teleportAsync(l).thenAccept(ok -> {
+                if (after != null && Boolean.TRUE.equals(ok)) {
+                    Bukkit.getScheduler().runTask(from.plugin, after);
+                }
+            });
         });
     }
 
@@ -86,7 +115,7 @@ public final class ClaimsAdminMenu extends Screen {
 
         @Override
         protected String title() {
-            return GREEN + "<bold>Demandes de claim";
+            return GREEN + "<bold>Demandes de territoire";
         }
 
         @Override
@@ -102,17 +131,55 @@ public final class ClaimsAdminMenu extends Screen {
                 return;
             }
             for (ClaimManager.Request r : list) {
-                Faction f = plugin.applications().faction(r.faction());
-                String tag = f == null ? "<gray>[?]" : f.tag();
-                button(Icon.of(r.founding() ? Material.NETHER_STAR : Material.PAPER), tag + " <white>" + r.x() + ", " + r.z(), List.of(
-                        "<gray>Par <white>" + Text.escape(r.byName()), "<gray>Où : <white>" + Text.escape(r.place()),
-                        r.founding() ? "<gold>Fondation du territoire" : "<gray>" + r.credits() + " crédit(s)", "", "<yellow>▸ Clic pour décider"),
+                int unread = r.review().unreadByStaff();
+                Application.Stage s = r.review().stage();
+                button(Icon.of(r.ritual() ? Material.NETHER_STAR : Material.PAPER), claims().ownerTag(r.owner()) + " <white>" + r.size() + " chunk(s)"
+                                + (unread > 0 ? " " + PINK + "✉ " + unread : ""), List.of(
+                        "<gray>Par <white>" + Text.escape(r.byName()) + "</white> " + ClaimMenu.ago(r.at()), "<gray>Où : <white>" + Text.escape(r.place()),
+                        "<gray>État : <" + s.color() + ">" + s.shortLabel(),
+                        unread > 0 ? PINK + "✉ " + unread + " message(s) non lu(s)" : "<gray>" + r.review().messages().size() + " message(s)",
+                        r.ritual() ? GOLD + "✦ Suit un rituel (" + r.stars() + " étoile(s))" : "<gray>" + r.credits() + " crédit(s)", "", "<yellow>▸ Clic pour décider"),
                         () -> new RequestScreen(plugin, viewer, r.id()).open());
             }
         }
     }
 
-    /** Une demande : y aller, accepter, refuser. */
+    /** La liste des demandes en attente (pour /xsmp claims demandes). */
+    public static Screen requestsScreen(XSMPPlugin plugin, Player viewer) {
+        return new ClaimsAdminMenu(plugin, viewer).new RequestsScreen();
+    }
+
+    /** Téléporte l'admin au milieu de la demande, puis lui montre ses chunks (particules bien visibles). */
+    static void visit(Screen from, Player viewer, ClaimManager.Request r) {
+        World w = Bukkit.getWorld(r.world());
+        if (w == null) {
+            from.fail("Le monde " + r.world() + " n'est pas chargé.");
+            return;
+        }
+        from.close();
+        XSMPPlugin plugin = from.plugin;
+        long c = r.center();
+        int cx = ClaimManager.chunkX(c);
+        int cz = ClaimManager.chunkZ(c);
+        int x = cx * 16 + 8;
+        int z = cz * 16 + 8;
+        w.getChunkAtAsync(cx, cz).thenRun(() -> {
+            Location l = w.getEnvironment() == World.Environment.NETHER
+                    ? new Location(w, x + 0.5, viewer.getLocation().getY(), z + 0.5)
+                    : new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5);
+            l.setYaw(viewer.getLocation().getYaw());
+            l.setPitch(-10);
+            viewer.teleportAsync(l).thenAccept(ok -> Bukkit.getScheduler().runTask(plugin, () -> {
+                if (Boolean.TRUE.equals(ok) && plugin.claims().request(r.id()) != null) {
+                    plugin.claims().highlight(viewer, r, HIGHLIGHT_SECONDS);
+                }
+            }));
+        });
+    }
+
+    private static final int HIGHLIGHT_SECONDS = 60;
+
+    /** Une demande : la voir, y aller, accepter, refuser. */
     public static final class RequestScreen extends Screen {
         private final String id;
 
@@ -139,53 +206,336 @@ public final class ClaimsAdminMenu extends Screen {
                 text("<gray>Cette demande n'existe plus.");
                 return;
             }
-            Faction f = plugin.applications().faction(r.faction());
-            text((f == null ? "<gray>[faction supprimée]" : f.tag()) + " <dark_gray>• <gray>par <white>" + Text.escape(r.byName()),
-                    "<gray>Chunk <white>" + r.x() + ", " + r.z() + "</white> <dark_gray>(" + Text.escape(r.place()) + ")",
-                    r.founding() ? "<gold>Fondation : " + r.itemAmount() + " × " + ClaimManager.itemName(material(r.item())) + " mis de côté"
-                            : "<gray>" + r.credits() + " crédit(s) mis de côté");
-            button(Icon.of(Material.ENDER_PEARL), "<white>Y aller", List.of("<gray>Téléportation au milieu du chunk."),
-                    () -> teleport(this, viewer, r.world(), r.x(), r.z()));
-            button(Icon.gui("icon/checkmark"), "<green><bold>✔ Accepter", List.of("<gray>Le chunk devient à la faction."), () -> {
+            c.markSeen(r);
+            String tag = c.ownerTag(r.owner());
+            text(tag + (ClaimManager.isPersonal(r.owner()) ? " <dark_gray>(sans faction)" : "") + " <dark_gray>• <gray>par <white>" + Text.escape(r.byName())
+                            + "</white> " + ClaimMenu.ago(r.at()),
+                    "<white>" + r.size() + "</white> <gray>chunk(s) dans <white>" + Text.escape(r.world()) + "</white> <gray>autour de <white>"
+                            + (r.x() * 16 + 8) + ", " + (r.z() * 16 + 8),
+                    "<gray>Chunks : " + ClaimMenu.chunkList(r.chunks(), 16),
+                    "<gray>Territoire actuel : <white>" + c.size(r.owner()) + "</white> chunk(s) <dark_gray>• <gray>mis de côté : <white>" + r.credits() + "</white> crédit(s)",
+                    r.ritual() ? GOLD + "✦ Suit le rituel de " + Text.escape(r.pacts().getFirst().byName()) + " (" + r.stars()
+                            + " étoile(s))</#ffd27f> <gray>: un refus rend l'étoile et rompt le pacte." : "<gray>Agrandissement : un refus rend les crédits.");
+            Application.Stage stage = r.review().stage();
+            List<String> stageTip = new ArrayList<>();
+            stageTip.add("<gray>Ce que voient les joueurs du territoire :");
+            for (Application.Stage s : Application.Stage.values()) {
+                stageTip.add((s == stage ? "<white>▶ " : "<dark_gray>  ") + "<" + s.color() + ">" + s.label());
+            }
+            stageTip.add("");
+            stageTip.add("<yellow>▸ Clic pour choisir <dark_gray>(ils sont prévenus)");
+            button(Icon.of(Material.SPYGLASS), "<white>Avancement : <" + stage.color() + ">" + stage.shortLabel(), stageTip,
+                    () -> new StageScreen(plugin, viewer, id).open());
+            int unread = r.review().unreadByStaff();
+            int total = r.review().messages().size();
+            button(Icon.of(Material.WRITABLE_BOOK), unread > 0 ? PINK + "<bold>✉ Discussion</bold> <white>(" + unread + " non lu" + (unread > 1 ? "s" : "") + ")"
+                            : "<white>✉ Discussion" + (total > 0 ? " <gray>(" + total + ")" : ""),
+                    List.of("<gray>Écrire aux joueurs du territoire", "<gray>(ils sont prévenus en jeu)."), () -> new Discussion(plugin, viewer, id, "").open());
+            button(Icon.of(Material.ENDER_PEARL), "<white>Y aller et voir les chunks", List.of("<gray>Au milieu de la demande, avec ses",
+                    "<gray>contours en particules pendant " + HIGHLIGHT_SECONDS + " s :", GOLD + "■ doré</#ffd27f> <gray>la demande, " + GREEN + "■ vert</#7bed9f> <gray>son territoire,",
+                    "<#ff5e62>■ rouge</#ff5e62> <gray>les autres territoires."), () -> visit(this, viewer, r));
+            if (c.highlighting(viewer)) {
+                button(Icon.of(Material.GLASS), "<gray>Cacher les contours", () -> {
+                    c.stopHighlight(viewer);
+                    new RequestScreen(plugin, viewer, id).open();
+                });
+            } else if (viewer.getWorld().getName().equals(r.world())) {
+                button(Icon.of(Material.GLOWSTONE_DUST), "<white>Montrer les chunks d'ici", List.of("<gray>Les contours sans te téléporter,", "<gray>visibles de loin."), () -> {
+                    close();
+                    c.highlight(viewer, r, HIGHLIGHT_SECONDS);
+                });
+            }
+            if (r.size() > 1) {
+                button(Icon.of(Material.FILLED_MAP), "<white>Les chunks <gray>(" + r.size() + ")", List.of("<gray>Aller voir chaque chunk."),
+                        () -> new RequestChunks(plugin, viewer, id, 0).open());
+            }
+            button(Icon.gui("icon/checkmark"), "<green><bold>✔ Accepter", List.of("<gray>Les chunks rejoignent " + tag + "<gray>."), () -> {
                 String error = c.accept(r, viewer.getName());
-                ClaimsAdminMenu menu = new ClaimsAdminMenu(plugin, viewer);
-                Screen next = menu.new RequestsScreen();
+                Screen next = new ClaimsAdminMenu(plugin, viewer).new RequestsScreen();
                 if (error != null) {
                     next.fail(error);
                 } else {
-                    next.done("Chunk " + r.x() + ", " + r.z() + " donné à " + (f == null ? "la faction" : f.tag()) + ".");
+                    next.done(r.size() + " chunk(s) donnés à " + tag + "<green>.");
                 }
             });
-            button(Icon.item("barrier"), "<red>✖ Refuser", List.of("<gray>L'objet / les crédits sont rendus.", "<gray>Tu peux donner un motif."),
-                    () -> askText("Refuser la demande", List.of("<gray>Motif (facultatif) :"), "", 120, 1, reason -> {
-                        c.refuse(r, viewer.getName(), reason.strip());
-                        new ClaimsAdminMenu(plugin, viewer).new RequestsScreen().done("Demande refusée (rendue).");
-                        return null;
-                    }));
+            button(Icon.item("barrier"), "<red>✖ Refuser", List.of(r.ritual() ? "<gray>L'étoile est rendue, le pacte rompu." : "<gray>Les crédits sont rendus.",
+                    "<gray>Tu peux donner un motif."), () -> askText("Refuser la demande", List.of("<gray>Motif (facultatif, envoyé au joueur) :"), "", 120, 1, reason -> {
+                c.refuse(r, viewer.getName(), reason.strip());
+                new ClaimsAdminMenu(plugin, viewer).new RequestsScreen().done("Demande refusée.");
+                return null;
+            }));
         }
     }
 
-    private static Material material(String name) {
-        Material m = Material.matchMaterial(name == null ? "" : name);
-        return m == null ? Material.NETHER_STAR : m;
+    /** Les chunks d'une demande, pour aller les voir. */
+    private static final class RequestChunks extends Screen {
+        private static final int PER_PAGE = 16;
+        private final String id;
+        private final int page;
+
+        RequestChunks(XSMPPlugin plugin, Player viewer, String id, int page) {
+            super(plugin, viewer);
+            this.id = id;
+            this.page = page;
+        }
+
+        @Override
+        protected String title() {
+            return GREEN + "<bold>Chunks de la demande " + id;
+        }
+
+        @Override
+        protected Screen back() {
+            return new RequestScreen(plugin, viewer, id);
+        }
+
+        @Override
+        protected void build() {
+            ClaimManager.Request r = plugin.claims().request(id);
+            if (r == null) {
+                text("<gray>Cette demande n'existe plus.");
+                return;
+            }
+            int pages = pages(r.size(), PER_PAGE);
+            int p = Math.min(page, pages - 1);
+            text("<gray>" + r.size() + " chunk(s) dans <white>" + Text.escape(r.world()) + (pages > 1 ? " <dark_gray>• page " + (p + 1) + "/" + pages : ""));
+            for (long k : slice(r.chunks(), p, PER_PAGE)) {
+                int x = ClaimManager.chunkX(k);
+                int z = ClaimManager.chunkZ(k);
+                button(Icon.of(Material.GRASS_BLOCK), "<white>" + x + ", " + z, List.of("<gray>Blocs " + (x * 16) + ".." + (x * 16 + 15) + ", "
+                        + (z * 16) + ".." + (z * 16 + 15), "", "<yellow>▸ Clic pour y aller"), () -> teleport(this, viewer, r.world(), x, z, () -> {
+                    if (plugin.claims().request(id) != null) {
+                        plugin.claims().highlight(viewer, r, HIGHLIGHT_SECONDS);
+                    }
+                }));
+            }
+            pager(p, pages, n -> new RequestChunks(plugin, viewer, id, n).open());
+        }
     }
 
-    // ───────────────────────────── Une faction ─────────────────────────────
+    /** Choisir l'avancement d'une demande (comme pour les candidatures). */
+    private static final class StageScreen extends Screen {
+        private final String id;
 
-    /** Territoire et crédits d'une faction (aussi ouvert depuis le menu de la faction). */
+        StageScreen(XSMPPlugin plugin, Player viewer, String id) {
+            super(plugin, viewer);
+            this.id = id;
+        }
+
+        @Override
+        protected String title() {
+            return GREEN + "<bold>Avancement</bold> <dark_gray>• <white>demande " + id;
+        }
+
+        @Override
+        protected Screen back() {
+            return new RequestScreen(plugin, viewer, id);
+        }
+
+        @Override
+        protected void build() {
+            ClaimManager.Request r = plugin.claims().request(id);
+            if (r == null) {
+                text("<gray>Cette demande n'existe plus.");
+                return;
+            }
+            text("<gray>Ce que voient les joueurs du territoire.", "<dark_gray>Ceux qui sont connectés sont prévenus tout de suite.");
+            for (Application.Stage s : Application.Stage.values()) {
+                boolean current = s == r.review().stage();
+                button(Icon.NONE, "<" + s.color() + ">" + s.label() + (current ? " <white>◀" : ""), () -> {
+                    if (!current) {
+                        plugin.claims().setStage(r, s, viewer.getName());
+                    }
+                    new RequestScreen(plugin, viewer, id).open();
+                });
+            }
+        }
+    }
+
+    /** La discussion avec les joueurs du territoire à propos d'une demande. */
+    public static final class Discussion extends Screen {
+        private static final int SHOWN = 10;
+        private final String id;
+        private final String draft;
+
+        public Discussion(XSMPPlugin plugin, Player viewer, String id, String draft) {
+            super(plugin, viewer);
+            this.id = id;
+            this.draft = draft == null ? "" : draft;
+        }
+
+        @Override
+        protected String title() {
+            return PINK + "<bold>✉ Discussion</bold> <dark_gray>• <white>demande " + id;
+        }
+
+        @Override
+        protected Screen back() {
+            return new RequestScreen(plugin, viewer, id);
+        }
+
+        @Override
+        protected int columns() {
+            return 1;
+        }
+
+        @Override
+        protected int buttonWidth() {
+            return 200;
+        }
+
+        @Override
+        protected void build() {
+            ClaimManager c = plugin.claims();
+            ClaimManager.Request r = c.request(id);
+            if (r == null) {
+                text("<gray>Cette demande n'existe plus (acceptée, refusée ou annulée).");
+                return;
+            }
+            ClaimManager.Review v = r.review();
+            long readBefore = v.staffReadAt();
+            c.markStaffRead(r);
+            long online = c.members(r.owner()).stream().filter(u -> Bukkit.getPlayer(u) != null).count();
+            text(c.ownerTag(r.owner()) + " <dark_gray>• <white>" + r.size() + "</white> <gray>chunk(s) <dark_gray>• <" + v.stage().color() + ">" + v.stage().shortLabel(),
+                    online > 0 ? "<green>● " + online + " joueur(s) du territoire en ligne <gray>: ils reçoivent ton message tout de suite."
+                            : "<gray>● Personne du territoire en ligne : ils le verront à leur connexion.");
+            List<Application.Message> list = v.messages();
+            text("");
+            if (list.isEmpty()) {
+                text("<dark_gray>Aucun message pour l'instant.");
+            }
+            if (list.size() > SHOWN) {
+                text("<dark_gray>(" + (list.size() - SHOWN) + " message(s) plus ancien(s))");
+            }
+            for (Application.Message m : list.subList(Math.max(0, list.size() - SHOWN), list.size())) {
+                boolean fresh = !m.staff() && m.at() > readBefore;
+                String who = m.staff() ? "<#7fb2ff><bold>" + Text.escape(m.author()) + "</bold> <dark_gray>(admin)" : PINK + "<bold>" + Text.escape(m.author()) + "</bold>";
+                text(who + " <dark_gray>· " + ClaimMenu.ago(m.at()) + (fresh ? " <gold>● nouveau" : ""), "<white>" + Text.escape(m.text()), "");
+            }
+            if (v.playerStreak() >= ClaimManager.MAX_PLAYER_STREAK) {
+                text("<dark_gray>Les joueurs attendent ta réponse pour pouvoir réécrire.");
+            }
+            textInput("msg", "<gray>Ton message au territoire", draft, ClaimManager.MESSAGE_LENGTH, 3);
+            boolean attention = v.stage() == Application.Stage.ATTENTION;
+            if (!attention) {
+                boolInput("attention", "<#ff9f43>Passer en « " + Application.Stage.ATTENTION.label() + " »", false);
+            }
+            submit(Icon.gui("icon/checkmark"), GREEN + "<bold>✉ Envoyer", view -> {
+                String input = view == null ? null : view.getText("msg");
+                input = input == null ? "" : input.strip();
+                if (input.isEmpty()) {
+                    new Discussion(plugin, viewer, id, "").fail("Écris ton message avant de l'envoyer.");
+                    return;
+                }
+                ClaimManager.Request now = c.request(id);
+                if (now == null) {
+                    new Discussion(plugin, viewer, id, input).fail("Cette demande n'existe plus.");
+                    return;
+                }
+                Boolean flag = attention || view == null ? Boolean.FALSE : view.getBoolean("attention");
+                c.staffMessage(now, viewer.getName(), input, Boolean.TRUE.equals(flag));
+                new Discussion(plugin, viewer, id, "").done("Message envoyé" + (online > 0 ? " : ils le lisent en ce moment." : " : ils le verront à leur connexion."));
+            });
+            if (attention) {
+                button(Icon.of(Material.SPYGLASS), "<gray>Repasser « " + Application.Stage.REVIEWING.shortLabel() + " »",
+                        List.of("<gray>Quand tu as eu tes réponses.", "<dark_gray>(les joueurs sont prévenus)"), () -> {
+                            c.setStage(r, Application.Stage.REVIEWING, viewer.getName());
+                            new Discussion(plugin, viewer, id, "").done("Demande repassée en examen.");
+                        });
+            }
+        }
+    }
+
+    // ───────────────────────────── Autel ─────────────────────────────
+
+    /** L'autel du rituel : le bâtir, y aller, le retirer, donner un compas. */
+    public static final class AltarScreen extends Screen {
+
+        public AltarScreen(XSMPPlugin plugin, Player viewer) {
+            super(plugin, viewer);
+        }
+
+        @Override
+        protected String title() {
+            return GOLD + "<bold>✦ Autel du rituel";
+        }
+
+        @Override
+        protected Screen back() {
+            return new ClaimsAdminMenu(plugin, viewer);
+        }
+
+        @Override
+        protected void build() {
+            Ritual ritual = plugin.ritual();
+            boolean placed = ritual.placed();
+            text(placed ? "<gray>Autel : <white>" + Text.escape(ritual.altarLabel()) : "<gray>Pas encore d'autel : place-toi où tu veux le bâtir.",
+                    "<gray>L'Observatoire du Géomètre : 11×11, quartz et cuivre,", "<gray>magnétite au centre. Protégé, et personne ne peut",
+                    "<gray>claim les chunks qu'il touche.");
+            button(Icon.of(Material.QUARTZ_BRICKS), GOLD + (placed ? "Le rebâtir ici" : "Le bâtir ici"), List.of("<gray>Le sol sous tes pieds devient celui", "<gray>de l'autel.", "",
+                    "<yellow>▸ Clic pour confirmer"), () -> {
+                List<String> warn = new ArrayList<>(List.of("<gray>Les blocs autour de toi (rayon 5,", "<gray>8 de haut) seront remplacés."));
+                if (placed) {
+                    warn.add("<gold>L'ancien autel reste mais n'est plus protégé.");
+                }
+                confirm("Bâtir l'autel ici ?", warn, GOLD + "<bold>✦ Bâtir", () -> {
+                    String error = ritual.place(viewer);
+                    if (error != null) {
+                        new AltarScreen(plugin, viewer).fail(error);
+                    } else {
+                        Text.send(viewer, "<prefix><#ffd27f>✦ L'autel du rituel est bâti.</#ffd27f> <gray>Les boussoles pointent vers lui.");
+                    }
+                });
+            });
+            if (placed) {
+                button(Icon.of(Material.ENDER_PEARL), "<white>Y aller", () -> {
+                    close();
+                    Location l = ritual.altarLocation();
+                    viewer.teleportAsync(l.clone().add(0, -1, 3).setDirection(l.toVector().subtract(l.clone().add(0, -1, 3).toVector())));
+                });
+                button(Icon.item("barrier"), "<red>Retirer la protection", List.of("<gray>Les blocs restent (tu peux les casser),", "<gray>plus de rituel ni de boussole."),
+                        () -> confirm("Retirer l'autel ?", List.of("<gray>Plus de rituel tant qu'un autre", "<gray>autel n'est pas bâti."), "<red>Retirer", () -> {
+                            ritual.remove();
+                            new AltarScreen(plugin, viewer).done("Autel retiré.");
+                        }));
+            }
+            button(ClaimMenu.compassIcon(plugin), "<white>Donner un compas", List.of("<gray>Le joueur peut borner le territoire", "<gray>de sa faction sans refaire le rituel."),
+                    () -> askText("Donner un compas", List.of("<gray>Pseudo du joueur (connecté) :"), "", 16, 1, name -> {
+                        Player target = Bukkit.getPlayerExact(name.strip());
+                        if (target == null) {
+                            return "Joueur introuvable (il doit être connecté).";
+                        }
+                        ritual.grantCompass(target);
+                        new AltarScreen(plugin, viewer).done("Compas donné à " + Text.escape(target.getName()) + ".");
+                        return null;
+                    }));
+            button(Icon.of(Material.WRITTEN_BOOK), "<white>Recevoir le livre", List.of("<gray>Le Traité de l'Arpenteur."), () -> {
+                close();
+                ritual.giveBook(viewer);
+            });
+        }
+    }
+
+    // ───────────────────────────── Un territoire ─────────────────────────────
+
+    /** Territoire et crédits d'une faction ou d'un joueur sans faction (aussi ouvert depuis le menu de la faction). */
     public static final class FactionClaims extends Screen {
-        private final Faction faction;
+        private final String owner;
         private final Screen parent;
 
         public FactionClaims(XSMPPlugin plugin, Player viewer, Faction faction, Screen parent) {
+            this(plugin, viewer, faction.id(), parent);
+        }
+
+        public FactionClaims(XSMPPlugin plugin, Player viewer, String owner, Screen parent) {
             super(plugin, viewer);
-            this.faction = faction;
+            this.owner = owner;
             this.parent = parent;
         }
 
         @Override
         protected String title() {
-            return "<" + faction.color() + "><bold>⚑ " + Text.escape(faction.name()) + "</bold> <dark_gray>• <gray>Territoire";
+            return plugin.claims().ownerTag(owner) + " <dark_gray>• <gray>Territoire";
         }
 
         @Override
@@ -196,48 +546,51 @@ public final class ClaimsAdminMenu extends Screen {
         @Override
         protected void build() {
             ClaimManager c = plugin.claims();
-            if (faction.isWilderness()) {
-                text("<gray>Wilderness = joueurs solo : pas de claims.");
+            Faction f = plugin.applications().faction(owner);
+            if (f != null && f.isWilderness()) {
+                text("<gray>Wilderness = joueurs solo : chacun a son territoire perso.");
                 return;
             }
-            String id = faction.id();
-            text("<white>" + c.size(id) + "</white> <gray>chunk(s) <dark_gray>• <white>" + c.credits(id) + "</white> <gray>crédit(s) <dark_gray>• <gray>fondation "
-                    + (c.founded(id) ? "<green>faite" : "<gold>à faire"));
-            button(Icon.of(Material.EMERALD), "<white>Crédits <gray>" + c.credits(id), List.of("<gray>Chaque chunk après la fondation", "<gray>coûte "
-                    + c.chunkCost() + " crédit(s).", "", "<yellow>▸ Clic pour changer"),
-                    () -> askNumber("Crédits de " + faction.name(), List.of("<gray>Crédits de claim de la faction."), 0, 10_000, 1, c.credits(id), " cr.",
-                            v -> c.setCredits(id, v)));
-            button(Icon.of(Material.EMERALD_BLOCK), GREEN + "+5 crédits", List.of("<gray>Ajoute 5 crédits."), () -> {
-                c.setCredits(id, c.credits(id) + 5);
-                done("+5 crédits pour " + faction.tag() + "<green>.");
+            String tag = c.ownerTag(owner);
+            text("<white>" + c.size(owner) + "</white> <gray>chunk(s) <dark_gray>• <white>" + c.credits(owner) + "</white> <gray>crédit(s) <dark_gray>• <white>"
+                    + c.surveyorCount(owner) + "</white> <gray>arpenteur(s)");
+            int open = c.openPacts(owner).stream().mapToInt(ClaimManager.Pact::amount).sum();
+            if (open > 0) {
+                text(GOLD + "✦ " + open + " étoile(s) offertes, demande pas encore envoyée.");
+            }
+            button(Icon.of(Material.EMERALD), "<white>Crédits <gray>" + c.credits(owner), List.of("<gray>Chaque chunk coûte " + c.chunkCost() + " crédit(s).", "",
+                    "<yellow>▸ Clic pour changer"), () -> askNumber("Crédits", List.of("<gray>Crédits de territoire de " + tag + "<gray>."), 0, 10_000, 1, c.credits(owner),
+                    " cr.", v -> c.setCredits(owner, v)));
+            int gift = plugin.ritual().creditsPerItem();
+            button(Icon.of(Material.EMERALD_BLOCK), GREEN + "+" + gift + " crédits", List.of("<gray>Comme une étoile offerte (sans pacte)."), () -> {
+                c.setCredits(owner, c.credits(owner) + gift);
+                done("+" + gift + " crédits pour " + tag + "<green>.");
             });
-            toggle(Icon.of(c.foundingItem()), "<white>Fondation faite", c.founded(id), List.of("<gray>Sans fondation, le 1er chunk coûte",
-                    "<gray>" + c.foundingAmount() + " × " + ClaimManager.itemName(c.foundingItem()) + "."), v -> c.setFounded(id, v));
             Location l = viewer.getLocation();
             int cx = l.getBlockX() >> 4;
             int cz = l.getBlockZ() >> 4;
             String world = l.getWorld().getName();
-            Faction here = c.owner(world, cx, cz);
+            String here = c.ownerId(world, cx, cz);
             if (here == null) {
-                button(Icon.of(faction.banner()), GREEN + "Claim ici (gratuit)", List.of("<gray>Donne le chunk où tu es", "<gray>(" + cx + ", " + cz + ") à " + faction.tag() + "<gray>."),
-                        () -> {
-                            c.claim(world, cx, cz, id);
-                            done("Chunk " + cx + ", " + cz + " donné à " + faction.tag() + "<green>.");
-                        });
-            } else if (here.id().equals(id)) {
+                button(Icon.of(f == null ? Material.WHITE_BANNER : f.banner()), GREEN + "Claim ici (gratuit)", List.of("<gray>Donne le chunk où tu es",
+                        "<gray>(" + cx + ", " + cz + ") à " + tag + "<gray>."), () -> {
+                    c.claim(world, cx, cz, owner);
+                    done("Chunk " + cx + ", " + cz + " donné à " + tag + "<green>.");
+                });
+            } else if (here.equals(owner)) {
                 button(Icon.item("barrier"), "<gold>Retirer le claim ici", List.of("<gray>Le chunk " + cx + ", " + cz + " redevient libre."), () -> {
                     c.unclaim(world, cx, cz);
                     done("Chunk " + cx + ", " + cz + " libéré.");
                 });
             }
-            List<Object[]> chunks = c.chunksOf(id);
+            List<Object[]> chunks = c.chunksOf(owner);
             button(Icon.of(Material.FILLED_MAP), "<white>Chunks <gray>(" + chunks.size() + ")", List.of("<gray>Liste : y aller ou retirer.", "", "<yellow>▸ Clic pour ouvrir"),
                     () -> new ChunksScreen(0).open());
             if (!chunks.isEmpty()) {
                 button(Icon.of(Material.LAVA_BUCKET), "<red>Tout retirer", () -> confirm("Retirer tout le territoire ?", List.of(
-                        "<gray>Les " + chunks.size() + " chunk(s) de " + faction.tag() + " <gray>redeviennent libres."), "<red>Tout retirer", () -> {
-                    int n = c.unclaimAll(id);
-                    new FactionClaims(plugin, viewer, faction, parent).done(n + " chunk(s) retiré(s).");
+                        "<gray>Les " + chunks.size() + " chunk(s) de " + tag + " <gray>redeviennent libres."), "<red>Tout retirer", () -> {
+                    int n = c.unclaimAll(owner);
+                    new FactionClaims(plugin, viewer, owner, parent).done(n + " chunk(s) retiré(s).");
                 }));
             }
         }
@@ -253,17 +606,17 @@ public final class ClaimsAdminMenu extends Screen {
 
             @Override
             protected String title() {
-                return "<" + faction.color() + "><bold>Chunks de " + Text.escape(faction.name());
+                return "<white><bold>Chunks de </bold>" + plugin.claims().ownerTag(owner);
             }
 
             @Override
             protected Screen back() {
-                return new FactionClaims(plugin, viewer, faction, parent);
+                return new FactionClaims(plugin, viewer, owner, parent);
             }
 
             @Override
             protected void build() {
-                List<Object[]> all = plugin.claims().chunksOf(faction.id());
+                List<Object[]> all = plugin.claims().chunksOf(owner);
                 if (all.isEmpty()) {
                     text("<gray>Aucun chunk.");
                     return;
@@ -299,7 +652,7 @@ public final class ClaimsAdminMenu extends Screen {
 
             @Override
             protected String title() {
-                return "<" + faction.color() + "><bold>Chunk " + x + ", " + z;
+                return "<white><bold>Chunk " + x + ", " + z;
             }
 
             @Override
@@ -328,7 +681,7 @@ public final class ClaimsAdminMenu extends Screen {
 
         @Override
         protected String title() {
-            return GREEN + "<bold>Réglages des claims";
+            return GREEN + "<bold>Réglages des territoires";
         }
 
         @Override
@@ -338,26 +691,36 @@ public final class ClaimsAdminMenu extends Screen {
 
         @Override
         protected void build() {
-            ClaimManager c = claims();
-            configToggle(Icon.of(Material.GREEN_BANNER), "<white>Claims", "claims.enabled", true,
-                    List.of("<gray>Désactivés : plus de demandes", "<gray>ni de protection des territoires."), null);
-            Material item = c.foundingItem();
-            button(Icon.of(item), "<white>Objet de fondation : <gold>" + ClaimManager.itemName(item), List.of(
-                    "<gray>Demandé pour le tout premier chunk", "<gray>d'une faction.", "", "<yellow>▸ Clic pour changer"), () -> {
+            Ritual ritual = plugin.ritual();
+            configToggle(Icon.of(Material.GREEN_BANNER), "<white>Territoires", "claims.enabled", true,
+                    List.of("<gray>Désactivés : plus de rituel, de demandes", "<gray>ni de protection des territoires."), null);
+            Material item = ritual.item();
+            button(Icon.of(item), "<white>Offrande : " + GOLD + ClaimManager.itemName(item), List.of(
+                    "<gray>L'objet à jeter sur l'autel.", "", "<yellow>▸ Clic pour changer"), () -> {
                 int i = ITEMS.indexOf(item);
-                saveConfig("claims.first-item", ITEMS.get(Math.floorMod(i + 1, ITEMS.size())).name());
+                saveConfig("claims.ritual.item", ITEMS.get(Math.floorMod(i + 1, ITEMS.size())).name());
                 refresh();
             });
-            configNumber(Icon.of(Material.NETHER_STAR), "<white>Quantité", List.of("<gray>Nombre d'objets pour la fondation."),
-                    "claims.first-item-amount", 1, 1, 64, 1, "", null);
-            configNumber(Icon.of(Material.EMERALD), "<white>Coût d'un chunk", List.of("<gray>Crédits par chunk après la fondation."),
+            configNumber(Icon.of(Material.EMERALD), "<white>Crédits par offrande", List.of("<gray>Crédits de territoire par étoile."),
+                    "claims.ritual.credits-per-item", 32, 1, 512, 4, " cr.", null);
+            configToggle(Icon.of(Material.CLOCK), "<white>Seulement la nuit", "claims.ritual.night-only", true,
+                    List.of("<gray>L'autel ne s'éveille qu'entre le", "<gray>coucher et le lever du soleil."), null);
+            configNumber(Icon.of(Material.PLAYER_HEAD), "<white>Membres présents", List.of("<gray>Membres de la faction près de l'autel", "<gray>(1 pour un joueur solo)."),
+                    "claims.ritual.min-members", 2, 1, 6, 1, "", null);
+            configToggle(Icon.of(Material.BELL), "<white>Annonce au serveur", "claims.ritual.announce", true,
+                    List.of("<gray>Rituel accompli, territoire accepté."), null);
+            configToggle(Icon.of(Material.LIGHTNING_ROD), "<white>Éclair final", "claims.ritual.lightning", true,
+                    List.of("<gray>Sans dégâts ni feu."), null);
+            configToggle(Icon.of(Material.COMPASS), "<white>Boussoles vers l'autel", "claims.ritual.compasses", true,
+                    List.of("<gray>Le spawn du monde ne change pas."), ritual::refreshCompasses);
+            configToggle(Icon.of(Material.WRITTEN_BOOK), "<white>Livre du rituel", "claims.ritual.book", true,
+                    List.of("<gray>Donné une fois à chaque joueur", "<gray>(à l'acceptation ou à la connexion)."), null);
+            configNumber(Icon.of(Material.GOLD_NUGGET), "<white>Coût d'un chunk", List.of("<gray>Crédits par chunk."),
                     "claims.chunk-cost", 1, 0, 100, 1, " cr.", null);
-            configNumber(Icon.of(Material.FILLED_MAP), "<white>Limite par faction", List.of("<gray>Chunks max par faction (0 = illimité)."),
+            configNumber(Icon.of(Material.FILLED_MAP), "<white>Limite par territoire", List.of("<gray>Chunks max (0 = illimité)."),
                     "claims.max-chunks", 64, 0, 5000, 4, " ch.", null);
-            configNumber(Icon.of(Material.WRITABLE_BOOK), "<white>Demandes en attente", List.of("<gray>Max par faction en même temps."),
-                    "claims.max-pending", 3, 1, 20, 1, "", null);
             configToggle(Icon.of(Material.LEAD), "<white>Territoire d'un seul bloc", "claims.adjacent", true,
-                    List.of("<gray>Un nouveau chunk doit toucher", "<gray>le territoire de la faction."), null);
+                    List.of("<gray>Les chunks doivent se toucher", "<gray>et toucher le territoire."), null);
             List<String[]> protections = new ArrayList<>();
             protections.add(new String[]{"build", "Construire / casser", "BRICKS"});
             protections.add(new String[]{"interact", "Coffres, portes, boutons", "CHEST"});
@@ -366,7 +729,7 @@ public final class ClaimsAdminMenu extends Screen {
             protections.add(new String[]{"fire", "Feu qui se propage", "FLINT_AND_STEEL"});
             for (String[] p : protections) {
                 configToggle(Icon.of(Material.valueOf(p[2])), "<white>Protéger : " + p[1], "claims.protect." + p[0], true,
-                        List.of("<gray>Dans un claim, les autres joueurs", "<gray>ne peuvent pas (sauf admins)."), null);
+                        List.of("<gray>Dans un territoire, les autres joueurs", "<gray>ne peuvent pas (sauf admins)."), null);
             }
         }
     }

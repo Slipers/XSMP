@@ -215,13 +215,35 @@ public final class ApplicationManager implements Listener {
                 }
             }
         } else {
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (mustApply(p)) {
-                    enterWaiting(p);
+            // Les joueurs connectés sans candidature acceptée sont déconnectés : en revenant, ils arrivent
+            // en salle d'attente et remplissent le formulaire (leur stuff et leur position sont mis de côté).
+            int kicked = 0;
+            for (Player p : new ArrayList<>(Bukkit.getOnlinePlayers())) {
+                if (mustApply(p) && !isWaiting(p)) {
+                    p.kick(Text.mm("<server>\n\n<gold>Les candidatures sont ouvertes !\n\n<gray>Reconnecte-toi pour remplir le formulaire.\n"
+                            + "<dark_gray>Ton stuff et ta position sont gardés."));
+                    kicked++;
                 }
+            }
+            if (kicked > 0) {
+                plugin.getLogger().info("Candidatures activées : " + kicked + " joueur(s) déconnecté(s) pour remplir le formulaire.");
             }
         }
         return true;
+    }
+
+    /** Joueurs connectés qui seraient déconnectés si on active les candidatures maintenant. */
+    public int wouldKick() {
+        int n = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!exempt(p)) {
+                Application a = apps.get(p.getUniqueId());
+                if (a == null || a.status() != Application.Status.ACCEPTED) {
+                    n++;
+                }
+            }
+        }
+        return n;
     }
 
     // ───────────────────────────── Fichiers ─────────────────────────────
@@ -691,6 +713,7 @@ public final class ApplicationManager implements Listener {
         if (welcome) {
             welcome(p, faction);
         }
+        plugin.ritual().afterRelease(p);
         unloadRoomLater();
     }
 
@@ -794,9 +817,124 @@ public final class ApplicationManager implements Listener {
         return n;
     }
 
-    /** L'état de la candidature envoyée (menu vanilla). */
+    /** L'état de la candidature envoyée (menu vanilla), ou directement la discussion s'il a un message non lu. */
     public void statusPanel(Player p, Application app) {
-        ApplyScreen.status(plugin, p, null);
+        if (app.unreadByPlayer() > 0) {
+            ApplyScreen.conversation(plugin, p, "<" + BLUE + ">✉ <white>Nouveau message de l'équipe : réponds-lui ci-dessous.");
+        } else {
+            ApplyScreen.status(plugin, p, null);
+        }
+    }
+
+    // ───────────────────────────── Discussion équipe ↔ candidat ─────────────────────────────
+
+    /** Messages du candidat d'affilée, sans réponse de l'équipe, au-delà desquels il doit attendre. */
+    public static final int MAX_PLAYER_STREAK = 3;
+    public static final int MESSAGE_LENGTH = 250;
+
+    /** Messages du candidat envoyés depuis le dernier message de l'équipe. */
+    public static int playerStreak(Application app) {
+        int n = 0;
+        List<Application.Message> list = app.messages();
+        for (int i = list.size() - 1; i >= 0 && !list.get(i).staff(); i--) {
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * Un admin écrit au candidat. Connecté en salle d'attente : la discussion s'ouvre tout de suite ;
+     * sinon il la verra à sa prochaine connexion. {@code attention} : passe la candidature en « plus grande attention ».
+     */
+    public void staffMessage(Application app, String author, String text, boolean attention) {
+        String t = text.strip();
+        long now = System.currentTimeMillis();
+        app.messages().add(new Application.Message(true, author, t, now));
+        app.staffReadAt(now);
+        if (attention && app.status() == Application.Status.PENDING) {
+            app.stage(Application.Stage.ATTENTION);
+        }
+        saveData();
+        plugin.getLogger().info("Message à " + app.name() + " (#" + app.number() + ") de " + author + " : " + t);
+        Player p = Bukkit.getPlayer(app.uuid());
+        if (p != null && isWaiting(p) && app.status() == Application.Status.PENDING) {
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.6f);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 2f), 4L);
+            ApplyScreen.conversation(plugin, p, "<" + BLUE + ">✉ <white>Nouveau message de l'équipe : réponds-lui ci-dessous.");
+        }
+    }
+
+    /** Le candidat répond. @return un message d'erreur, ou null si c'est envoyé */
+    public String playerMessage(Player p, String text) {
+        Application app = apps.get(p.getUniqueId());
+        if (app == null || app.status() != Application.Status.PENDING || !isWaiting(p)) {
+            return "Tu n'as pas de candidature en attente.";
+        }
+        String t = text == null ? "" : text.strip();
+        if (t.isEmpty()) {
+            return "Écris ton message avant de l'envoyer.";
+        }
+        if (app.messages().stream().noneMatch(Application.Message::staff)) {
+            return "L'équipe ne t'a pas encore écrit.";
+        }
+        if (playerStreak(app) >= MAX_PLAYER_STREAK) {
+            return "Attends la réponse de l'équipe avant d'envoyer un autre message.";
+        }
+        if (t.length() > MESSAGE_LENGTH) {
+            t = t.substring(0, MESSAGE_LENGTH);
+        }
+        long now = System.currentTimeMillis();
+        app.messages().add(new Application.Message(false, p.getName(), t, now));
+        app.playerReadAt(now);
+        saveData();
+        plugin.getLogger().info("Réponse de " + p.getName() + " (#" + app.number() + ") : " + t);
+        notifyReply(app, t);
+        return null;
+    }
+
+    public void markStaffRead(Application app) {
+        if (app.unreadByStaff() > 0) {
+            app.staffReadAt(System.currentTimeMillis());
+            saveData();
+        }
+    }
+
+    public void markPlayerRead(Application app) {
+        if (app.unreadByPlayer() > 0) {
+            app.playerReadAt(System.currentTimeMillis());
+            saveData();
+        }
+    }
+
+    /** Candidatures en attente dont le joueur a répondu sans que l'équipe ait lu. */
+    public List<Application> unreadReplies() {
+        List<Application> list = new ArrayList<>();
+        for (Application a : apps.values()) {
+            if (a.status() == Application.Status.PENDING && a.unreadByStaff() > 0) {
+                list.add(a);
+            }
+        }
+        return list;
+    }
+
+    private void notifyReply(Application app, String text) {
+        String preview = text.length() > 60 ? text.substring(0, 59).stripTrailing() + "…" : text;
+        for (Player admin : Bukkit.getOnlinePlayers()) {
+            if (!admin.hasPermission(Perms.ADMIN)) {
+                continue;
+            }
+            Text.send(admin, "<prefix><" + PINK + ">✉ Réponse de " + Text.escape(app.name()) + "</" + PINK + "> <dark_gray>#" + app.number()
+                    + "</dark_gray> <gray>« <white>" + Text.escape(preview) + "</white> » "
+                    + button("<" + GREEN + "><bold>[Lire]</bold></" + GREEN + ">", "/xsmp candidatures discussion " + app.number(), "<gray>Ouvrir la discussion"));
+            if (notifyTitle()) {
+                admin.showTitle(Title.title(Text.mm("<" + PINK + "><bold>✉ Réponse</bold></" + PINK + ">"),
+                        Text.mm("<white>" + Text.escape(app.name()) + " <gray>t'a répondu"),
+                        Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofSeconds(1))));
+            }
+            if (notifySound()) {
+                admin.playSound(admin.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.5f);
+            }
+        }
     }
 
     // ───────────────────────────── Réponses du candidat ─────────────────────────────
@@ -965,13 +1103,19 @@ public final class ApplicationManager implements Listener {
             return;
         }
         String label = n + " candidature" + (n > 1 ? "s" : "") + " en attente";
+        List<Application> replies = unreadReplies();
         if (notifyTitle()) {
             admin.showTitle(Title.title(Text.mm("<" + PINK + "><bold>✉ Candidature" + (n > 1 ? "s" : "") + "</bold></" + PINK + ">"),
-                    Text.mm("<white>" + n + "</white> <gray>en attente de ta décision"),
+                    Text.mm(replies.isEmpty() ? "<white>" + n + "</white> <gray>en attente de ta décision"
+                            : "<white>" + replies.size() + "</white> <gray>réponse(s) de candidat à lire"),
                     Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofSeconds(1))));
         }
         Text.send(admin, "<prefix><" + PINK + ">✉ " + label + "</" + PINK + "> " + button("<" + GREEN + "><bold>[Voir]</bold></" + GREEN + ">",
                 "/xsmp candidatures", "<gray>Ouvrir les candidatures"));
+        for (Application a : replies) {
+            Text.send(admin, "<prefix><gray>  ✉ <white>" + Text.escape(a.name()) + "</white> <gray>t'a répondu pendant ton absence "
+                    + button("<" + GREEN + "><bold>[Lire]</bold></" + GREEN + ">", "/xsmp candidatures discussion " + a.number(), "<gray>Ouvrir la discussion"));
+        }
         if (notifySound()) {
             admin.playSound(admin.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.5f);
         }
@@ -1020,6 +1164,7 @@ public final class ApplicationManager implements Listener {
         app.reason(null);
         app.welcomed(false);
         saveData();
+        plugin.claims().mergePersonal(app.uuid(), faction);
         plugin.getLogger().info("Candidature #" + app.number() + " de " + app.name() + " acceptée par " + by
                 + (faction == null ? "" : " (faction " + faction.name() + ")") + ".");
         Player p = Bukkit.getPlayer(app.uuid());
@@ -1060,6 +1205,9 @@ public final class ApplicationManager implements Listener {
     public void setFaction(Application app, Faction faction) {
         app.faction(faction == null ? null : faction.id());
         saveData();
+        if (app.status() == Application.Status.ACCEPTED) {
+            plugin.claims().mergePersonal(app.uuid(), faction);
+        }
         Player p = Bukkit.getPlayer(app.uuid());
         if (p != null) {
             plugin.ranks().refresh(p);

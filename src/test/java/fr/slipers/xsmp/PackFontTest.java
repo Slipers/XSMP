@@ -63,7 +63,7 @@ class PackFontTest {
         assertTrue(font.contains("\"" + esc(Glyphs.SPACE) + "\""), "espace manquant dans icons.json");
         for (Rank rank : Rank.values()) {
             String file = "xsmp:font/badge/" + rank.id() + ".png";
-            assertTrue(font.contains("\"file\": \"" + file + "\", \"height\": 9, \"ascent\": 8, \"chars\": [\"" + esc(rank.glyph()) + "\"]"),
+            assertTrue(font.contains("\"file\": \"" + file + "\", \"height\": 11, \"ascent\": 8, \"chars\": [\"" + esc(rank.glyph()) + "\"]"),
                     "badge " + rank.id() + " absent ou mauvais caractère dans icons.json");
             assertResource("pack/assets/xsmp/textures/font/badge/" + rank.id() + ".png");
         }

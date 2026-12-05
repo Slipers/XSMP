@@ -1,0 +1,83 @@
+package fr.slipers.xsmp.claim;
+
+import fr.slipers.xsmp.util.Text;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BookMeta;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Le « Traité de l'Arpenteur » : livre donné aux joueurs, qui raconte la légende de l'autel et explique le rituel des claims. */
+public final class RitualBook {
+
+    public static final String TITLE = "Traité de l'Arpenteur";
+    public static final String AUTHOR = "Le Géomètre";
+
+    private static final String H = "<dark_purple><bold>";
+    private static final String GOLD = "<#8a5a00>";
+    private static final String SOFT = "<dark_gray>";
+
+    /** Ce que le livre doit dire (réglages actuels du serveur). */
+    public record Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar) {
+    }
+
+    private RitualBook() {
+    }
+
+    /** Pages du livre (MiniMessage). */
+    public static List<String> pages(Settings s) {
+        List<String> pages = new ArrayList<>();
+        pages.add("\n" + H + "  Traité de\nl'Arpenteur</bold></dark_purple>\n\n" + SOFT + "ou comment une étoile devient un territoire\n\n"
+                + "<dark_gray>    ✦  ✦  ✦\n\n<italic>Recopié par le Géomètre, pour qui veut borner la terre.");
+        pages.add(H + "La légende</bold></dark_purple>\n\nIl y a longtemps, un géomètre arpenta ce monde avec un compas tombé du ciel.\n\n"
+                + "Là où il planta sa pointe, il bâtit un observatoire de quartz et de cuivre.");
+        pages.add("Depuis, nul ne borne la terre sans l'accord des étoiles.\n\nL'autel attend ceux qui lui offrent "
+                + GOLD + Text.escape(article(s.item())) + "</#8a5a00>.\n\n" + SOFT + "Ta boussole pointe vers lui : suis-la.\n"
+                + (s.altar() == null ? "" : SOFT + "Autel : " + Text.escape(s.altar())));
+        StringBuilder rite = new StringBuilder(H + "Le rituel</bold></dark_purple>\n\n");
+        int step = 1;
+        rite.append(step++).append(". Va à l'autel").append(s.nightOnly() ? ", de nuit." : ".").append('\n');
+        if (s.members() > 1) {
+            rite.append(step++).append(". Viens avec ").append(s.members() == 2 ? "un autre membre" : (s.members() - 1) + " autres membres")
+                    .append(" de ta faction (seul si tu joues solo).\n");
+        }
+        rite.append(step).append(". Jette ton étoile sur la magnétite, au centre.");
+        pages.add(rite.toString());
+        pages.add("L'étoile s'élève, les quatre piliers s'éveillent un à un... puis le ciel scelle le pacte.\n\n"
+                + "Ta faction reçoit " + GOLD + s.creditsPerItem() + " crédits</#8a5a00> par étoile, et toi le " + GOLD + "Compas du Géomètre</#8a5a00>.");
+        pages.add(H + "Le bornage</bold></dark_purple>\n\nCompas en main :\n" + SOFT + "•</dark_gray> clic droit : ajoute ou retire le chunk où tu es ;\n"
+                + SOFT + "•</dark_gray> accroupi + clic droit : ta sélection et l'envoi.\n\nUn chunk coûte " + GOLD + s.chunkCost()
+                + " crédit" + (s.chunkCost() > 1 ? "s" : "") + "</#8a5a00>.");
+        pages.add("Ton territoire doit rester d'un seul tenant.\n\nSeul celui qui a fait le rituel peut envoyer la demande.\n\n"
+                + SOFT + "Compas perdu ? Clic droit sur la magnétite de l'autel.");
+        pages.add(H + "Le jugement</bold></dark_purple>\n\nLes admins examinent ta demande.\n\n<dark_green>Acceptée</dark_green> : la terre est à vous, protégée.\n\n"
+                + "<dark_red>Refusée</dark_red> : l'étoile t'est rendue, le pacte est rompu. Il faudra refaire le rituel.");
+        pages.add("Les crédits non utilisés restent : reviens agrandir ton territoire avec ton compas.\n\nSuis ta demande avec "
+                + "<dark_purple>/claim</dark_purple>.\n\n\n" + SOFT + "<italic>Que tes frontières soient droites.");
+        return pages;
+    }
+
+    /** « une Étoile du Nether », « un Cœur de la mer »... */
+    static String article(String item) {
+        String lower = item.toLowerCase(java.util.Locale.ROOT);
+        boolean feminine = lower.startsWith("étoile") || lower.startsWith("balise") || lower.startsWith("élytre");
+        boolean plural = lower.endsWith("s") && !lower.endsWith("us");
+        return (plural ? "des " : feminine ? "une " : "un ") + item;
+    }
+
+    public static ItemStack create(Settings s) {
+        ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
+        BookMeta meta = (BookMeta) book.getItemMeta();
+        meta.setTitle(TITLE);
+        meta.setAuthor(AUTHOR);
+        List<Component> pages = new ArrayList<>();
+        for (String page : pages(s)) {
+            pages.add(Text.mm(page));
+        }
+        meta.addPages(pages.toArray(Component[]::new));
+        book.setItemMeta(meta);
+        return book;
+    }
+}

@@ -72,6 +72,8 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.map.ExploredMap map;
     private fr.slipers.xsmp.claim.ClaimManager claims;
+    private fr.slipers.xsmp.claim.GeometerCompass compass;
+    private fr.slipers.xsmp.claim.Ritual ritual;
     private boolean hotSwapping;
 
     @Override
@@ -123,7 +125,10 @@ public final class XSMPPlugin extends JavaPlugin {
         performance = new fr.slipers.xsmp.feature.Performance(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
+        compass = new fr.slipers.xsmp.claim.GeometerCompass(this);
+        ritual = new fr.slipers.xsmp.claim.Ritual(this, compass);
         claims.load();
+        ritual.load();
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -152,6 +157,8 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(performance, this);
         pm.registerEvents(map, this);
         pm.registerEvents(claims, this);
+        pm.registerEvents(compass, this);
+        pm.registerEvents(ritual, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
@@ -188,6 +195,8 @@ public final class XSMPPlugin extends JavaPlugin {
         settings.start();
         performance.start();
         map.start();
+        ritual.start();
+        compass.start();
         restart.startDaily();
         updater.cleanup();
         updater.start();
@@ -229,6 +238,12 @@ public final class XSMPPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (ritual != null) {
+            ritual.shutdown();
+        }
+        if (compass != null) {
+            compass.shutdown();
+        }
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
         fr.slipers.xsmp.gui.Screen.closeAll();
         if (map != null) {
@@ -312,6 +327,7 @@ public final class XSMPPlugin extends JavaPlugin {
         applications.load();
         map.start();
         claims.load();
+        ritual.load();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
@@ -445,6 +461,14 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.claim.ClaimManager claims() {
         return claims;
+    }
+
+    public fr.slipers.xsmp.claim.Ritual ritual() {
+        return ritual;
+    }
+
+    public fr.slipers.xsmp.claim.GeometerCompass compass() {
+        return compass;
     }
 
     public MobCaps mobs() {

@@ -1,23 +1,35 @@
 package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.apply.Faction;
 import fr.slipers.xsmp.claim.ClaimManager;
+import fr.slipers.xsmp.claim.GeometerCompass;
+import fr.slipers.xsmp.claim.Ritual;
 import fr.slipers.xsmp.util.Text;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-/** /claim : le territoire de sa faction, demander le chunk où on est (validé par un admin), voir les bords. */
+/** /claim : son territoire (faction ou perso), le suivi de sa demande, sa sélection au compas et le rituel de l'Étoile. */
 public final class ClaimMenu extends Screen {
 
-    private static final String GREEN = "<#7bed9f>";
+    static final String GREEN = "<#7bed9f>";
+    static final String GOLD = "<#ffd27f>";
+    static final String BLUE = "<#7fb2ff>";
 
     public ClaimMenu(XSMPPlugin plugin, Player viewer) {
         super(plugin, viewer);
+    }
+
+    /** L'avancement d'une demande, dans sa couleur. */
+    static String stage(ClaimManager.Request r) {
+        return "<" + r.review().stage().color() + ">" + r.review().stage().label() + "</" + r.review().stage().color() + ">";
     }
 
     @Override
@@ -25,89 +37,110 @@ public final class ClaimMenu extends Screen {
         return "<gradient:#7bed9f:#7fe7ff><bold>⚑ Territoire</bold></gradient>";
     }
 
+    /** Icône du compas (texture du pack si le pack est actif). */
+    static Icon compassIcon(XSMPPlugin plugin) {
+        if (!plugin.pack().isEnabled()) {
+            return Icon.of(Material.CLOCK);
+        }
+        return Icon.custom(Component.object(ObjectContents.sprite(Key.key("minecraft", "items"),
+                Key.key(GeometerCompass.MODEL.getNamespace(), "item/" + GeometerCompass.MODEL.getKey()))));
+    }
+
+    static String ago(long at) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - at) / 60_000);
+        if (minutes < 1) {
+            return "à l'instant";
+        }
+        if (minutes < 60) {
+            return "il y a " + minutes + " min";
+        }
+        long hours = minutes / 60;
+        return hours < 48 ? "il y a " + hours + " h" : "il y a " + hours / 24 + " jours";
+    }
+
+    static String chunkList(List<Long> chunks, int max) {
+        List<String> parts = new ArrayList<>();
+        for (long c : chunks) {
+            if (parts.size() == max) {
+                parts.add("…");
+                break;
+            }
+            parts.add(ClaimManager.chunkX(c) + ", " + ClaimManager.chunkZ(c));
+        }
+        return "<white>" + String.join("</white> <dark_gray>•</dark_gray> <white>", parts) + "</white>";
+    }
+
     @Override
     protected void build() {
         ClaimManager claims = plugin.claims();
-        Faction mine = plugin.applications().factionOf(viewer.getUniqueId());
-        Faction f = claims.claimingFaction(viewer);
+        Ritual ritual = plugin.ritual();
+        UUID id = viewer.getUniqueId();
+        String owner = claims.ownerOf(viewer);
+        boolean personal = ClaimManager.isPersonal(owner);
+        int size = claims.size(owner);
+        int credits = claims.credits(owner);
+        text((personal ? "<gray>Territoire perso " : "") + claims.ownerTag(owner) + " <dark_gray>• <white>" + size + "</white> <gray>chunk(s) <dark_gray>• <white>"
+                + credits + "</white> <gray>crédit(s)");
         Location l = viewer.getLocation();
         int cx = l.getBlockX() >> 4;
         int cz = l.getBlockZ() >> 4;
-        Faction here = claims.owner(l);
-        if (f == null) {
-            text(mine != null && mine.isWilderness() ? "<gray>Tu joues en solo " + mine.tag() + "<gray> : pas de territoire."
-                    : "<gray>Tu n'as pas de faction : pas de territoire.");
-        } else {
-            text(f.tag() + " <dark_gray>• <white>" + claims.size(f.id()) + "</white> <gray>chunk(s) <dark_gray>• <white>"
-                    + claims.credits(f.id()) + "</white> <gray>crédit(s)");
+        String here = claims.ownerId(l);
+        text("<gray>Ici : chunk <white>" + cx + ", " + cz + "</white> <dark_gray>• " + (ritual.altarChunk(l.getWorld().getName(), cx, cz)
+                ? GOLD + "terre de l'autel" : here == null ? "<gray>zone libre" : claims.ownerTag(here)));
+        List<ClaimManager.Request> pending = claims.requestsOf(owner);
+        ClaimManager.Decision last = claims.lastDecision(owner);
+        if (!pending.isEmpty()) {
+            ClaimManager.Request r = pending.getFirst();
+            int unread = r.review().unreadByPlayer();
+            text(GOLD + "⌛ Demande en cours</#ffd27f> <gray>: <white>" + r.size() + "</white> chunk(s), envoyée par <white>" + Text.escape(r.byName())
+                    + "</white> " + ago(r.at()), "<gray>État : " + stage(r) + (unread > 0 ? " <dark_gray>• " + BLUE + "✉ " + unread + " message(s) d'un admin" : ""));
+        } else if (last != null) {
+            text(last.accepted() ? GREEN + "✔ Dernière demande acceptée</#7bed9f> <gray>(" + last.chunks() + " chunk(s), " + ago(last.at()) + ")"
+                    : "<red>✖ Dernière demande refusée</red>" + (last.reason() == null ? "" : " <gray>: <white>" + Text.escape(last.reason()))
+                    + " <dark_gray>(" + ago(last.at()) + ")");
         }
-        text("<gray>Ici : chunk <white>" + cx + ", " + cz + "</white> <dark_gray>• " + (here == null ? "<gray>zone libre" : here.tag()));
+        boolean surveyor = claims.isSurveyor(id, owner);
+        if (!surveyor && size == 0) {
+            text("", "<gray>Pour obtenir un territoire, accomplis le " + GOLD + "rituel de l'Étoile</#ffd27f> <gray>à l'autel"
+                    + (ritual.placed() ? " <dark_gray>(" + Text.escape(ritual.altarLabel()) + ")" : " <dark_gray>(pas encore bâti)") + "<gray>.");
+        }
 
-        if (f != null) {
-            ClaimManager.Cost cost = claims.nextCost(f.id());
-            String error = claims.check(viewer);
-            List<String> tip = new ArrayList<>();
-            tip.add("<gray>Demande ce chunk pour " + f.tag() + "<gray>.");
-            tip.add("<gray>Un admin doit la valider.");
-            tip.add("");
-            tip.add(cost.founding()
-                    ? "<gold>Fondation : <white>" + cost.amount() + " × " + ClaimManager.itemName(cost.item())
-                    : "<gray>Coût : <white>" + cost.credits() + " crédit(s)");
-            tip.add("<dark_gray>Rendu si la demande est refusée.");
-            if (!cost.founding() && claims.adjacent()) {
-                tip.add("<dark_gray>Doit toucher ton territoire.");
-            }
-            if (error != null) {
-                tip.add("");
-                tip.addAll(wrapRed(error));
-            }
-            button(Icon.of(cost.founding() ? cost.item() : Material.GREEN_BANNER), (error == null ? GREEN : "<gray>") + "⚑ Demander ce chunk", tip, () -> {
-                String now = claims.check(viewer);
-                if (now != null) {
-                    fail(now);
-                    return;
-                }
-                ClaimManager.Cost c = claims.nextCost(f.id());
-                confirm("Demander ce chunk ?", List.of("<gray>Chunk <white>" + cx + ", " + cz + "</white> pour " + f.tag(),
-                        c.founding() ? "<gold>" + c.amount() + " × " + ClaimManager.itemName(c.item()) + " <gray>sera mis de côté"
-                                : "<white>" + c.credits() + " crédit(s) <gray>seront mis de côté",
-                        "<gray>(rendu si un admin refuse)."), GREEN + "<bold>✔ Envoyer la demande", () -> {
-                    String result = claims.submit(viewer);
-                    if (result != null) {
-                        new ClaimMenu(plugin, viewer).fail(result);
-                    } else {
-                        new ClaimMenu(plugin, viewer).done("Demande envoyée aux admins.");
-                    }
-                });
-            });
-            List<ClaimManager.Request> pending = claims.requestsOf(f.id());
-            button(Icon.of(Material.WRITABLE_BOOK), "<white>Demandes en cours <gray>(" + pending.size() + ")",
-                    List.of("<gray>Les demandes de ta faction", "<gray>en attente d'un admin."), () -> new PendingScreen().open());
+        if (surveyor) {
+            ClaimManager.Selection sel = claims.selection(id);
+            int n = sel == null ? 0 : sel.size();
+            button(compassIcon(plugin), GOLD + "✦ Ma sélection <gray>(" + n + ")", List.of("<gray>Les chunks choisis au compas,",
+                    "<gray>à envoyer aux admins.", "", "<yellow>▸ Clic pour ouvrir", "<dark_gray>Ou : compas en main, accroupi + clic droit"),
+                    () -> new SelectionScreen(plugin, viewer).open());
         }
-        button(Icon.of(Material.SPYGLASS), "<white>Voir les bords du chunk", List.of("<gray>Pendant 10 s : <green>vert</green> <gray>= ta faction,",
-                "<red>rouge</red> <gray>= une autre, <white>blanc</white> <gray>= libre."), () -> {
+        if (!pending.isEmpty()) {
+            ClaimManager.Request r = pending.getFirst();
+            button(Icon.of(r.ritual() ? Material.NETHER_STAR : Material.PAPER), "<white>Suivre ma demande", List.of(
+                    "<gray>" + r.size() + " chunk(s) • " + stage(r), "", "<yellow>▸ Clic pour voir"), () -> new PendingScreen(plugin, viewer).open());
+            int unread = r.review().unreadByPlayer();
+            button(Icon.of(Material.WRITABLE_BOOK), (unread > 0 ? BLUE + "<bold>✉ Discussion</bold> <white>(" + unread + " nouveau" + (unread > 1 ? "x" : "") + ")"
+                    : "<white>✉ Discussion avec les admins"), List.of("<gray>Écrire aux admins à propos", "<gray>de la demande."), () -> new Discussion(plugin, viewer, "").open());
+        }
+        button(Icon.of(Material.LODESTONE), GOLD + "Le rituel de l'Étoile", List.of("<gray>Où est l'autel, comment faire,", "<gray>le Traité de l'Arpenteur.",
+                "", "<yellow>▸ Clic pour ouvrir"), () -> new RitualScreen(plugin, viewer).open());
+        button(Icon.of(Material.SPYGLASS), "<white>Voir les bords du chunk", List.of("<gray>Pendant 10 s : <green>vert</green> <gray>= ton territoire,",
+                "<red>rouge</red> <gray>= un autre, <white>blanc</white> <gray>= libre."), () -> {
             close();
             claims.showBorders(viewer);
         });
     }
 
-    private static List<String> wrapRed(String s) {
-        List<String> out = new ArrayList<>();
-        for (String line : fr.slipers.xsmp.apply.ApplicationManager.wrap(s, 36)) {
-            out.add("<red>" + Text.escape(line));
-        }
-        return out;
-    }
+    // ───────────────────────────── Sélection ─────────────────────────────
 
-    /** Les demandes de sa faction, qu'on peut annuler (objet ou crédits rendus). */
-    private final class PendingScreen extends Screen {
-        PendingScreen() {
-            super(ClaimMenu.this.plugin, ClaimMenu.this.viewer);
+    /** Les chunks choisis au compas : les envoyer aux admins, en retirer, tout vider. */
+    public static final class SelectionScreen extends Screen {
+
+        public SelectionScreen(XSMPPlugin plugin, Player viewer) {
+            super(plugin, viewer);
         }
 
         @Override
         protected String title() {
-            return GREEN + "<bold>Demandes en cours";
+            return GOLD + "<bold>✦ Bornage";
         }
 
         @Override
@@ -118,22 +151,250 @@ public final class ClaimMenu extends Screen {
         @Override
         protected void build() {
             ClaimManager claims = plugin.claims();
-            Faction f = claims.claimingFaction(viewer);
-            List<ClaimManager.Request> list = f == null ? List.of() : claims.requestsOf(f.id());
+            UUID id = viewer.getUniqueId();
+            String owner = claims.ownerOf(viewer);
+            String tag = claims.ownerTag(owner);
+            if (!claims.isSurveyor(id, owner)) {
+                text("<gray>Seul un joueur qui a accompli le " + GOLD + "rituel de l'Étoile</#ffd27f> <gray>pour " + tag + " <gray>peut borner son territoire.");
+                return;
+            }
+            ClaimManager.Selection sel = claims.selection(id);
+            int n = sel == null ? 0 : sel.size();
+            int cost = n * claims.chunkCost();
+            text("<gray>Pour " + tag + " <dark_gray>• <white>" + n + "</white> <gray>chunk(s) <dark_gray>• <gray>coût <white>" + cost + "/" + claims.credits(owner)
+                    + "</white> <gray>crédits");
+            if (n == 0) {
+                text("", "<gray>Compas en main, fais un <white>clic droit</white> dans chaque", "<gray>chunk à ajouter (encore un clic = retirer).",
+                        "<gray>Les bords s'affichent en " + GOLD + "doré</#ffd27f><gray>, ton territoire en " + GREEN + "vert</#7bed9f><gray>.");
+                return;
+            }
+            text("<gray>Monde <white>" + Text.escape(sel.world()) + "</white> <dark_gray>• <gray>chunks : " + chunkList(new ArrayList<>(sel.chunks()), 12));
+            if (!claims.requestsOf(owner).isEmpty()) {
+                text(GOLD + "⌛ Une demande attend déjà les admins.");
+            }
+            String problem = claims.checkSubmit(viewer);
+            if (problem != null) {
+                text("", "<red>✖ " + Text.escape(problem));
+            }
+            wideButton(Icon.gui("icon/checkmark"), (problem == null ? GREEN : "<gray>") + "<bold>✔ Envoyer aux admins", List.of(
+                    "<gray>" + cost + " crédit(s) mis de côté.", "<gray>Si un admin refuse, l'étoile est rendue", "<gray>et le pacte rompu."), () -> {
+                String now = claims.checkSubmit(viewer);
+                if (now != null) {
+                    fail(now);
+                    return;
+                }
+                confirm("Envoyer la demande ?", List.of("<white>" + n + "</white> <gray>chunk(s) pour " + tag, "<white>" + cost + "</white> <gray>crédit(s) mis de côté.",
+                        "<gray>Un admin va l'examiner : s'il refuse,", "<gray>l'étoile est rendue et le pacte rompu."), GREEN + "<bold>✔ Envoyer", () -> {
+                    String error = claims.submitSelection(viewer);
+                    if (error != null) {
+                        new SelectionScreen(plugin, viewer).fail(error);
+                    } else {
+                        new ClaimMenu(plugin, viewer).done("Demande envoyée aux admins.");
+                    }
+                });
+            });
+            button(Icon.item("arrow"), "<gold>Retirer le dernier", List.of("<gray>Retire le dernier chunk ajouté."), () -> {
+                claims.removeLast(id);
+                refresh();
+            });
+            button(Icon.of(Material.LAVA_BUCKET), "<red>Tout vider", () -> confirm("Vider la sélection ?", List.of("<gray>Les " + n + " chunk(s) choisis sont oubliés."),
+                    "<red>Tout vider", () -> {
+                        claims.clearSelection(id);
+                        new SelectionScreen(plugin, viewer).done("Sélection vidée.");
+                    }));
+        }
+    }
+
+    // ───────────────────────────── Suivi ─────────────────────────────
+
+    /** La demande en attente du territoire : détail, avancement, discussion, annulation. */
+    public static final class PendingScreen extends Screen {
+
+        public PendingScreen(XSMPPlugin plugin, Player viewer) {
+            super(plugin, viewer);
+        }
+
+        @Override
+        protected String title() {
+            return GOLD + "<bold>⌛ Ma demande";
+        }
+
+        @Override
+        protected Screen back() {
+            return new ClaimMenu(plugin, viewer);
+        }
+
+        @Override
+        protected void build() {
+            ClaimManager claims = plugin.claims();
+            String owner = claims.ownerOf(viewer);
+            List<ClaimManager.Request> list = claims.requestsOf(owner);
             if (list.isEmpty()) {
                 text("<gray>Aucune demande en attente.");
                 return;
             }
-            text("<gray>Clic pour annuler une demande (rendue).");
-            for (ClaimManager.Request r : list) {
-                String cost = r.founding() ? r.itemAmount() + " × " + ClaimManager.itemName(Material.matchMaterial(r.item()) == null
-                        ? Material.NETHER_STAR : Material.matchMaterial(r.item())) : r.credits() + " crédit(s)";
-                button(Icon.of(r.founding() ? Material.NETHER_STAR : Material.PAPER), "<white>" + r.x() + ", " + r.z() + " <dark_gray>(" + Text.escape(r.world()) + ")",
-                        List.of("<gray>Par <white>" + Text.escape(r.byName()), "<gray>Mis de côté : <white>" + Text.escape(cost), "", "<yellow>▸ Clic pour annuler"),
-                        () -> confirm("Annuler la demande ?", List.of("<gray>" + Text.escape(cost) + " sera rendu."), "<red>Annuler la demande", () -> {
-                            claims.refuse(r, null, null);
-                            new PendingScreen().done("Demande annulée.");
-                        }));
+            ClaimManager.Request r = list.getFirst();
+            text("<gray>Envoyée par <white>" + Text.escape(r.byName()) + "</white> " + ago(r.at()) + " <dark_gray>• <gray>n° <white>" + r.id(),
+                    "<white>" + r.size() + "</white> <gray>chunk(s) dans <white>" + Text.escape(r.world()) + "</white> <gray>autour de <white>"
+                            + (r.x() * 16 + 8) + ", " + (r.z() * 16 + 8),
+                    "<gray>Chunks : " + chunkList(r.chunks(), 12),
+                    "<gray>Crédits mis de côté : <white>" + r.credits(),
+                    r.ritual() ? GOLD + "✦ Pacte : " + r.stars() + " étoile(s)</#ffd27f> <gray>(rendue si refus, il faudra refaire le rituel)" : "");
+            List<String> steps = new ArrayList<>();
+            steps.add("<gray>Avancement :");
+            for (fr.slipers.xsmp.apply.Application.Stage s : fr.slipers.xsmp.apply.Application.Stage.values()) {
+                boolean current = s == r.review().stage();
+                steps.add((current ? "<white>▶ <" + s.color() + "><bold>" + s.label() + "</bold>" : "<dark_gray>   " + s.label()));
+            }
+            steps.add("<dark_gray>Tu es prévenu à chaque changement.");
+            text(steps.toArray(String[]::new));
+            int unread = r.review().unreadByPlayer();
+            int total = r.review().messages().size();
+            button(Icon.of(Material.WRITABLE_BOOK), unread > 0 ? BLUE + "<bold>✉ Discussion</bold> <white>(" + unread + " nouveau" + (unread > 1 ? "x" : "") + ")"
+                            : "<white>✉ Discussion avec les admins" + (total > 0 ? " <gray>(" + total + ")" : ""),
+                    List.of("<gray>Poser une question, préciser", "<gray>ta demande, répondre aux admins."), () -> new Discussion(plugin, viewer, "").open());
+            if (claims.isSurveyor(viewer.getUniqueId(), owner)) {
+                button(Icon.item("barrier"), "<red>Annuler la demande", List.of("<gray>Crédits rendus ; le pacte reste", "<gray>valable pour une autre demande."),
+                        () -> confirm("Annuler la demande ?", List.of("<gray>Les " + r.credits() + " crédit(s) sont rendus,", "<gray>le pacte reste valable."),
+                                "<red>Annuler la demande", () -> {
+                                    claims.cancel(r, viewer);
+                                    new ClaimMenu(plugin, viewer).done("Demande annulée.");
+                                }));
+            }
+        }
+    }
+
+    /** La discussion du territoire avec les admins à propos de sa demande en cours. */
+    public static final class Discussion extends Screen {
+        private static final int SHOWN = 10;
+        private final String draft;
+
+        public Discussion(XSMPPlugin plugin, Player viewer, String draft) {
+            super(plugin, viewer);
+            this.draft = draft == null ? "" : draft;
+        }
+
+        @Override
+        protected String title() {
+            return BLUE + "<bold>✉ Discussion avec les admins";
+        }
+
+        @Override
+        protected Screen back() {
+            return new PendingScreen(plugin, viewer);
+        }
+
+        @Override
+        protected int columns() {
+            return 1;
+        }
+
+        @Override
+        protected int buttonWidth() {
+            return 200;
+        }
+
+        @Override
+        protected void build() {
+            ClaimManager claims = plugin.claims();
+            ClaimManager.Request r = claims.pendingOf(viewer);
+            if (r == null) {
+                text("<gray>Pas de demande de territoire en cours.");
+                return;
+            }
+            ClaimManager.Review v = r.review();
+            long readBefore = v.playerReadAt();
+            claims.markPlayerRead(r);
+            text("<gray>Demande <white>" + r.id() + "</white> <dark_gray>• <white>" + r.size() + "</white> <gray>chunk(s) <dark_gray>• " + stage(r));
+            List<fr.slipers.xsmp.apply.Application.Message> list = v.messages();
+            text("");
+            if (list.isEmpty()) {
+                text("<gray>Pas encore de message. Tu peux écrire aux admins", "<gray>pour préciser ta demande.");
+            }
+            if (list.size() > SHOWN) {
+                text("<dark_gray>(" + (list.size() - SHOWN) + " message(s) plus ancien(s))");
+            }
+            for (fr.slipers.xsmp.apply.Application.Message m : list.subList(Math.max(0, list.size() - SHOWN), list.size())) {
+                boolean fresh = m.staff() && m.at() > readBefore;
+                String who = m.staff() ? BLUE + "<bold>Admin</bold> <dark_gray>(" + Text.escape(m.author()) + ")"
+                        : m.author().equalsIgnoreCase(viewer.getName()) ? GREEN + "<bold>Toi</bold>" : GREEN + "<bold>" + Text.escape(m.author()) + "</bold>";
+                text(who + " <dark_gray>· " + ago(m.at()) + (fresh ? " <gold>● nouveau" : ""), "<white>" + Text.escape(m.text()), "");
+            }
+            if (v.playerStreak() >= ClaimManager.MAX_PLAYER_STREAK) {
+                text("<gray>Attends la réponse d'un admin pour écrire à nouveau.");
+                return;
+            }
+            textInput("msg", "<gray>Ton message aux admins", draft, ClaimManager.MESSAGE_LENGTH, 3);
+            submit(Icon.gui("icon/checkmark"), GREEN + "<bold>✉ Envoyer", view -> {
+                String input = view == null ? null : view.getText("msg");
+                input = input == null ? "" : input;
+                String error = claims.playerMessage(viewer, claims.pendingOf(viewer), input);
+                if (error != null) {
+                    new Discussion(plugin, viewer, input).fail(error);
+                } else {
+                    new Discussion(plugin, viewer, "").done("Message envoyé aux admins.");
+                }
+            });
+        }
+    }
+
+    // ───────────────────────────── Rituel ─────────────────────────────
+
+    /** Où est l'autel et comment faire le rituel ; le livre. */
+    private static final class RitualScreen extends Screen {
+
+        RitualScreen(XSMPPlugin plugin, Player viewer) {
+            super(plugin, viewer);
+        }
+
+        @Override
+        protected String title() {
+            return GOLD + "<bold>✦ Le rituel de l'Étoile";
+        }
+
+        @Override
+        protected Screen back() {
+            return new ClaimMenu(plugin, viewer);
+        }
+
+        @Override
+        protected void build() {
+            Ritual ritual = plugin.ritual();
+            ClaimManager claims = plugin.claims();
+            Location altar = ritual.altarLocation();
+            if (altar == null) {
+                text("<gray>L'autel n'a pas encore été bâti par les admins.");
+            } else {
+                String distance = altar.getWorld() == viewer.getWorld()
+                        ? " <dark_gray>(à " + Math.round(altar.distance(viewer.getLocation())) + " blocs)" : "";
+                text("<gray>Autel : <white>" + Text.escape(ritual.altarLabel()) + "</white>" + distance, "<gray>Ta boussole pointe vers lui.");
+            }
+            String item = ClaimManager.itemName(ritual.item());
+            List<String> steps = new ArrayList<>();
+            steps.add("");
+            steps.add(GOLD + "1.</#ffd27f> <gray>Va à l'autel" + (ritual.nightOnly() ? ", <white>de nuit</white>." : "."));
+            int step = 2;
+            if (ritual.minMembers() > 1) {
+                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> autre(s) membre(s) de ta faction (seul si tu joues solo).");
+            }
+            steps.add(GOLD + step++ + ".</#ffd27f> <gray>Jette une <white>" + Text.escape(item) + "</white> sur la magnétite : <white>"
+                    + ritual.creditsPerItem() + "</white> crédits par étoile.");
+            steps.add(GOLD + step++ + ".</#ffd27f> <gray>Avec le <white>Compas du Géomètre</white>, choisis tes chunks (<white>" + claims.chunkCost() + "</white> crédit chacun).");
+            steps.add(GOLD + step + ".</#ffd27f> <gray>Envoie la demande : un admin l'accepte ou la refuse (étoile rendue).");
+            text(steps);
+            if (altar != null) {
+                String why = ritual.conditions(viewer);
+                text("", why == null ? GREEN + "✔ L'autel t'attend, maintenant." : "<gray>Pour l'instant, l'autel… <white>" + Text.escape(why));
+            }
+            button(Icon.of(Material.WRITTEN_BOOK), "<white>Traité de l'Arpenteur", List.of("<gray>Le livre qui raconte le rituel.", "", "<yellow>▸ Clic pour le recevoir"), () -> {
+                close();
+                ritual.giveBook(viewer);
+            });
+            if (altar != null) {
+                button(Icon.of(Material.COMPASS), "<white>Boussole vers l'autel", List.of("<gray>Remet ta boussole sur l'autel."), () -> {
+                    ritual.applyCompass(viewer);
+                    done("Ta boussole pointe vers l'autel.");
+                });
             }
         }
     }

@@ -382,15 +382,29 @@ map:
 # L'objet et les crédits sont mis de côté pendant la demande et rendus si elle est refusée. Wilderness (solo) ne claim pas.
 claims:
   enabled: true
-  first-item: NETHER_STAR
-  first-item-amount: 1
-  # Crédits par chunk après la fondation
+  # Rituel de l'Étoile : on jette l'offrande sur l'autel (/xsmp rituel placer) pour recevoir des crédits
+  # et le Compas du Géomètre, qui sert à choisir ses chunks. Un admin valide chaque demande.
+  ritual:
+    item: NETHER_STAR
+    # Crédits de territoire par objet offert
+    credits-per-item: 32
+    # L'autel ne s'éveille que la nuit
+    night-only: true
+    # Membres de la faction près de l'autel (limité à la taille de la faction, 1 pour un joueur solo)
+    min-members: 2
+    # Annonce à tout le serveur (rituel accompli, territoire accepté)
+    announce: true
+    # Éclair (sans dégâts ni feu) à la fin du rituel
+    lightning: true
+    # Les boussoles pointent vers l'autel (le spawn du monde ne change pas)
+    compasses: true
+    # Le « Traité de l'Arpenteur » est donné une fois à chaque joueur
+    book: true
+  # Crédits par chunk
   chunk-cost: 1
-  # Chunks max par faction (0 = illimité)
+  # Chunks max par territoire (0 = illimité)
   max-chunks: 64
-  # Demandes en attente max par faction
-  max-pending: 3
-  # Un nouveau chunk doit toucher le territoire de la faction
+  # Les chunks doivent se toucher et toucher le territoire
   adjacent: true
   # Mondes où l'on peut claim (vide = tous, sauf la salle d'attente)
   worlds: []

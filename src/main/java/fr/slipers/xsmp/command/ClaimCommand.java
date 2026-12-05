@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 import java.util.Locale;
 
-/** /claim : menu du territoire de sa faction ; /claim demander, /claim bords. */
+/** /claim : menu de son territoire ; /claim selection, /claim livre, /claim bords. */
 public final class ClaimCommand implements TabExecutor {
 
     private final XSMPPlugin plugin;
@@ -24,16 +24,18 @@ public final class ClaimCommand implements TabExecutor {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (!(sender instanceof Player p)) {
-            Text.send(sender, "<prefix><red>Commande réservée aux joueurs (admins : /xsmp claims).");
+            Text.send(sender, "<prefix><red>Commande réservée aux joueurs (admins : /xsmp claims, /xsmp rituel).");
             return true;
         }
         String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
-            case "demander", "demande", "ici" -> {
-                String error = plugin.claims().submit(p);
-                Text.send(p, error == null ? "<prefix><#7bed9f>Demande de claim envoyée aux admins." : "<prefix><red>" + Text.escape(error));
-            }
+            case "selection", "sélection", "compas" -> new ClaimMenu.SelectionScreen(plugin, p).open();
+            case "livre", "book", "traite", "traité" -> plugin.ritual().giveBook(p);
             case "bords", "bordures", "voir" -> plugin.claims().showBorders(p);
+            case "suivi", "suivre", "statut" -> new ClaimMenu.PendingScreen(plugin, p).open();
+            case "discussion", "messages", "admins" -> new ClaimMenu.Discussion(plugin, p, "").open();
+            case "demander", "demande", "ici" -> Text.send(p, "<prefix><gray>Les territoires s'obtiennent par le <#ffd27f>rituel de l'Étoile</#ffd27f>, "
+                    + "puis se choisissent au Compas du Géomètre. <dark_gray>(/" + label + " livre pour le Traité de l'Arpenteur)");
             default -> new ClaimMenu(plugin, p).open();
         }
         return true;
@@ -45,6 +47,6 @@ public final class ClaimCommand implements TabExecutor {
             return List.of();
         }
         String a = args[0].toLowerCase(Locale.ROOT);
-        return List.of("demander", "bords").stream().filter(s -> s.startsWith(a)).toList();
+        return List.of("selection", "suivi", "discussion", "livre", "bords").stream().filter(s -> s.startsWith(a)).toList();
     }
 }

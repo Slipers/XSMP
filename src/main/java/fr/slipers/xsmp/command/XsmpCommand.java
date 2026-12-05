@@ -53,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web", "claims");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -108,6 +108,7 @@ public final class XsmpCommand implements TabExecutor {
                     new ApplicationCommand(plugin).admin(sender, Arrays.copyOfRange(args, 1, args.length));
             case "pickup", "ramassage", "ramasser" -> pickup(sender, label, args);
             case "claims", "claim", "territoires" -> claims(sender, label, args);
+            case "rituel", "ritual", "autel" -> ritual(sender, label, args);
             case "web", "editeur", "éditeur", "editor" -> plugin.webEditor().command(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
@@ -133,17 +134,21 @@ public final class XsmpCommand implements TabExecutor {
 
     private void rank(CommandSender sender, String label, String[] args) {
         if (args.length < 3) {
-            Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " rang <joueur> <majorant|maire|mvp|prepa>"));
+            Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " rang <joueur> <admin|matheux|modo|prepa>"));
             return;
         }
         Rank rank = Rank.byName(args[2]);
         if (rank == null) {
-            Text.send(sender, "<prefix><red>Rang inconnu : <white>" + Text.escape(args[2]) + "</white> <gray>(majorant, maire, mvp, prepa)");
+            Text.send(sender, "<prefix><red>Rang inconnu : <white>" + Text.escape(args[2]) + "</white> <gray>(admin, matheux, modo, prepa)");
             return;
         }
-        if (rank.automatic()) {
+        if (rank == Rank.MINORANT) {
             Text.send(sender, "<prefix><gray>Le rang <#b87dff>Minorant</#b87dff> est automatique : il va au joueur qui a le plus de morts "
                     + Text.escape("(/" + label + " morts)") + ".");
+            return;
+        }
+        if (rank == Rank.VOID) {
+            Text.send(sender, "<prefix><gray>Le rang <#8f8fb3>Void</#8f8fb3> est automatique : c'est celui des candidats en salle d'attente.");
             return;
         }
         if (!WhitelistMenu.NAME.matcher(args[1]).matches() || !luckPerms(sender)) {
@@ -170,9 +175,30 @@ public final class XsmpCommand implements TabExecutor {
             for (String cmd : RankManager.luckPermsSetupCommands()) {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
             }
-            Text.send(sender, "<prefix><green>Groupes LuckPerms créés : <red>majorant</red> (toutes les permissions), "
-                    + "<yellow>maire</yellow>, <aqua>mvp</aqua>, et <gray>default</gray> = Préparationnaire.");
+            Text.send(sender, "<prefix><green>Groupes LuckPerms créés : <red>admin</red> (toutes les permissions), "
+                    + "<gold>matheux</gold>, <aqua>modo</aqua>, et <gray>default</gray> = Prépa.");
             Text.send(sender, "<prefix><gray>Donne un rang avec " + Text.escape("/" + label + " rang <joueur> <rang>") + ".");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.ranks().refreshAll(), 20L);
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("migrer")) {
+            if (!luckPerms(sender)) {
+                return;
+            }
+            if (args.length < 3 || !args[2].equalsIgnoreCase("confirmer")) {
+                Text.send(sender, "<prefix><gold>Passage aux nouveaux rangs</gold> <gray>(LuckPerms) :");
+                Text.send(sender, "<gray> • le groupe <red>majorant</red> devient <gold>matheux</gold> et <white>perd le *</white> (juste le tag) ;");
+                Text.send(sender, "<gray> • les groupes <yellow>maire</yellow> et <aqua>mvp</aqua> sont supprimés (leurs joueurs repassent Prépa) ;");
+                Text.send(sender, "<gray> • les groupes <red>admin</red> (avec le *) et <aqua>modo</aqua> sont créés"
+                        + (sender instanceof Player ? ", et <white>tu es mis dans admin</white> pour garder tes droits." : "."));
+                Text.send(sender, "<prefix><click:run_command:'/" + label + " rangs migrer confirmer'><green><bold>[Confirmer la migration]</bold></green></click>");
+                return;
+            }
+            for (String cmd : RankManager.migrationCommands(sender instanceof Player p ? p.getName() : null)) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+            }
+            Text.send(sender, "<prefix><green>Rangs migrés : majorant → matheux (sans *), maire et mvp supprimés, admin et modo créés.");
+            Text.send(sender, "<prefix><gray>Mets les admins et les modos dans leur groupe avec " + Text.escape("/" + label + " rang <joueur> <admin|modo>") + ".");
             Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.ranks().refreshAll(), 20L);
             return;
         }
@@ -180,11 +206,14 @@ public final class XsmpCommand implements TabExecutor {
         for (Rank r : Rank.values()) {
             String hex = r.nameColor().asHexString();
             String how;
-            if (r.automatic()) {
+            if (r == Rank.VOID) {
+                how = "automatique : les candidats en salle d'attente";
+            } else if (r.automatic()) {
                 UUID holder = plugin.deaths().minorant();
                 how = "automatique : le joueur avec le plus de morts (" + (holder == null ? "personne" : Text.escape(DeathTracker.nameOf(holder))) + ")";
             } else {
-                how = "groupe <white>" + r.luckPermsGroup() + "</white>" + (r == Rank.PREPARATIONNAIRE ? " (par défaut)" : ", permission " + r.permission());
+                how = "groupe <white>" + r.luckPermsGroup() + "</white>" + (r.isDefault() ? " (par défaut)" : ", permission " + r.permission())
+                        + (r == Rank.ADMIN ? " <dark_gray>(et les ops)" : "");
             }
             Text.send(sender, "  <" + hex + "><bold>" + r.label() + "</bold></" + hex + "> <dark_gray>— " + how);
         }
@@ -197,7 +226,8 @@ public final class XsmpCommand implements TabExecutor {
             Text.send(sender, "<gray>En ligne : " + online.toString().trim());
         }
         Text.send(sender, "<dark_gray>Première installation : <click:suggest_command:'/" + label + " rangs setup'><gold>/" + label
-                + " rangs setup</gold></click> <dark_gray>(crée les groupes LuckPerms)");
+                + " rangs setup</gold></click> <dark_gray>(crée les groupes LuckPerms) • anciens rangs (majorant, maire, mvp) : "
+                + "<click:suggest_command:'/" + label + " rangs migrer'><gold>/" + label + " rangs migrer</gold></click>");
     }
 
     private void pack(CommandSender sender) {
@@ -390,7 +420,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     /** /xsmp pickup [on|off] : l'admin ramasse ou non les objets au sol (sans argument : inverse). */
-    /** /xsmp claims [voir <demande> | credits <faction> <nombre|+n|-n>]. */
+    /** /xsmp claims [demandes | voir <demande> | discussion <demande> | montrer <demande> | credits <faction|joueur> <nombre|+n|-n>]. */
     private void claims(CommandSender sender, String label, String[] args) {
         String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
@@ -407,29 +437,64 @@ public final class XsmpCommand implements TabExecutor {
                     new fr.slipers.xsmp.gui.ClaimsAdminMenu.RequestScreen(plugin, p, plugin.claims().request(args[2]).id()).open();
                 }
             }
-            case "credits", "crédits" -> {
-                fr.slipers.xsmp.apply.Faction f = null;
-                if (args.length > 2) {
-                    for (fr.slipers.xsmp.apply.Faction x : plugin.applications().factions()) {
-                        if (x.id().equalsIgnoreCase(args[2]) || x.name().equalsIgnoreCase(args[2])) {
-                            f = x;
-                        }
+            case "demandes", "requests" -> {
+                if (sender instanceof Player p) {
+                    fr.slipers.xsmp.gui.ClaimsAdminMenu.requestsScreen(plugin, p).open();
+                } else {
+                    for (var r : plugin.claims().requests()) {
+                        Text.send(sender, "<prefix><gray>" + r.id() + " : " + plugin.claims().ownerTag(r.owner()) + " <gray>" + r.size() + " chunk(s), "
+                                + Text.escape(r.place()) + " <dark_gray>(" + r.review().stage().shortLabel() + ")");
+                    }
+                    if (plugin.claims().requests().isEmpty()) {
+                        Text.send(sender, "<prefix><gray>Aucune demande de territoire en attente.");
                     }
                 }
+            }
+            case "discussion", "messages", "montrer", "show" -> {
+                var r = args.length < 3 ? null : plugin.claims().request(args[2]);
+                if (!(sender instanceof Player p)) {
+                    Text.send(sender, "<prefix><gray>À faire en jeu.");
+                } else if (r == null) {
+                    Text.send(sender, "<prefix><gray>Cette demande n'existe plus.");
+                    fr.slipers.xsmp.gui.ClaimsAdminMenu.requestsScreen(plugin, p).open();
+                } else if (sub.equals("montrer") || sub.equals("show")) {
+                    if (!p.getWorld().getName().equals(r.world())) {
+                        Text.send(sender, "<prefix><gray>La demande est dans le monde <white>" + Text.escape(r.world()) + "</white> : utilise « Y aller » dans /"
+                                + label + " claims voir " + r.id() + ".");
+                    } else {
+                        plugin.claims().highlight(p, r, 60);
+                    }
+                } else {
+                    new fr.slipers.xsmp.gui.ClaimsAdminMenu.Discussion(plugin, p, r.id(), "").open();
+                }
+            }
+            case "credits", "crédits" -> {
                 if (args.length < 4) {
-                    Text.send(sender, "<prefix><gray>/" + label + " claims credits <faction> <nombre|+n|-n>");
+                    Text.send(sender, "<prefix><gray>/" + label + " claims credits <faction|joueur> <nombre|+n|-n>");
                     return;
                 }
-                if (f == null) {
-                    Text.send(sender, "<prefix><red>Faction inconnue : <white>" + Text.escape(args[2]));
-                    return;
+                String owner = null;
+                for (fr.slipers.xsmp.apply.Faction x : plugin.applications().factions()) {
+                    if (!x.isWilderness() && (x.id().equalsIgnoreCase(args[2]) || x.name().equalsIgnoreCase(args[2]))) {
+                        owner = x.id();
+                    }
                 }
-                if (f.isWilderness()) {
-                    Text.send(sender, "<prefix><red>Wilderness (joueurs solo) n'a pas de territoire.");
+                if (owner == null) {
+                    // Un joueur : le territoire de sa faction, ou son territoire perso
+                    var app = plugin.applications().find(args[2]);
+                    java.util.UUID uuid = app != null ? app.uuid() : null;
+                    if (uuid == null) {
+                        var known = Bukkit.getOfflinePlayerIfCached(args[2]);
+                        uuid = known == null ? null : known.getUniqueId();
+                    }
+                    owner = uuid == null ? null : plugin.claims().ownerOf(uuid);
+                }
+                if (owner == null) {
+                    Text.send(sender, "<prefix><red>Faction ou joueur inconnu : <white>" + Text.escape(args[2]));
                     return;
                 }
                 String v = args[3];
-                int current = plugin.claims().credits(f.id());
+                int current = plugin.claims().credits(owner);
                 int value;
                 try {
                     value = v.startsWith("+") || v.startsWith("-") ? current + Integer.parseInt(v) : Integer.parseInt(v);
@@ -437,15 +502,111 @@ public final class XsmpCommand implements TabExecutor {
                     Text.send(sender, "<prefix><red>Nombre invalide : " + Text.escape(v));
                     return;
                 }
-                plugin.claims().setCredits(f.id(), value);
-                Text.send(sender, "<prefix><gray>Crédits de " + f.tag() + "<gray> : <white>" + plugin.claims().credits(f.id()));
+                plugin.claims().setCredits(owner, value);
+                Text.send(sender, "<prefix><gray>Crédits de " + plugin.claims().ownerTag(owner) + "<gray> : <white>" + plugin.claims().credits(owner));
             }
             default -> {
                 if (sender instanceof Player p) {
                     new fr.slipers.xsmp.gui.ClaimsAdminMenu(plugin, p).open();
                 } else {
                     Text.send(sender, "<prefix><gray>" + plugin.claims().totalChunks() + " chunk(s) claim, " + plugin.claims().requests().size()
-                            + " demande(s). /" + label + " claims credits <faction> <nombre|+n|-n>");
+                            + " demande(s). /" + label + " claims credits <faction|joueur> <nombre|+n|-n>");
+                }
+            }
+        }
+    }
+
+    /** /xsmp rituel [placer [confirmer] | retirer | tp | compas <joueur> | livre [joueur]] : l'autel du rituel des claims. */
+    private void ritual(CommandSender sender, String label, String[] args) {
+        var ritual = plugin.ritual();
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        Player p = sender instanceof Player pl ? pl : null;
+        switch (sub) {
+            case "placer", "batir", "bâtir", "place" -> {
+                // En jeu : là où est l'admin. Console : placer <x> [y] <z> [monde] (sans y : sur le sol)
+                List<Integer> numbers = new ArrayList<>();
+                String worldName = null;
+                boolean confirmed = false;
+                for (int i = 2; i < args.length; i++) {
+                    if (args[i].equalsIgnoreCase("confirmer")) {
+                        confirmed = true;
+                    } else {
+                        try {
+                            numbers.add(Integer.parseInt(args[i]));
+                        } catch (NumberFormatException e) {
+                            worldName = args[i];
+                        }
+                    }
+                }
+                if (p == null && numbers.size() < 2) {
+                    Text.send(sender, "<prefix><gray>Console : /" + label + " rituel placer <x> [y] <z> [monde] confirmer <dark_gray>(sans y : sur le sol)");
+                    return;
+                }
+                if (ritual.placed() && !confirmed) {
+                    Text.send(sender, "<prefix><gray>Un autel existe déjà en <white>" + Text.escape(ritual.altarLabel()) + "</white> : il ne sera plus protégé. "
+                            + "<click:run_command:'/" + label + " " + String.join(" ", args) + " confirmer'><#ffd27f><bold>[Bâtir quand même]</bold></click>"
+                            + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
+                    return;
+                }
+                String error;
+                if (numbers.size() >= 2) {
+                    World w = worldName != null ? Bukkit.getWorld(worldName) : p != null ? p.getWorld() : Bukkit.getWorlds().getFirst();
+                    if (w == null) {
+                        Text.send(sender, "<prefix><red>Monde inconnu : " + Text.escape(worldName));
+                        return;
+                    }
+                    int bx = numbers.getFirst();
+                    int bz = numbers.get(numbers.size() >= 3 ? 2 : 1);
+                    int by = numbers.size() >= 3 ? numbers.get(1) : w.getHighestBlockYAt(bx, bz);
+                    error = ritual.place(w, bx, by, bz, sender.getName());
+                } else {
+                    error = ritual.place(p);
+                }
+                Text.send(sender, error == null ? "<prefix><#ffd27f>✦ L'autel du rituel est bâti.</#ffd27f> <gray>Les boussoles pointent vers lui."
+                        : "<prefix><red>" + Text.escape(error));
+            }
+            case "retirer", "remove" -> {
+                if (!ritual.placed()) {
+                    Text.send(sender, "<prefix><gray>Il n'y a pas d'autel.");
+                    return;
+                }
+                ritual.remove();
+                Text.send(sender, "<prefix><gray>Autel retiré : plus protégé (les blocs restent), plus de rituel.");
+            }
+            case "tp", "aller" -> {
+                if (p == null || !ritual.placed()) {
+                    Text.send(sender, "<prefix><gray>" + (ritual.placed() ? "Commande en jeu." : "Il n'y a pas d'autel."));
+                    return;
+                }
+                p.teleportAsync(ritual.altarLocation().clone().add(0, -1, 3).setDirection(new org.bukkit.util.Vector(0, -0.3, -1)));
+            }
+            case "compas", "compass" -> {
+                Player target = args.length > 2 ? Bukkit.getPlayerExact(args[2]) : null;
+                if (target == null) {
+                    Text.send(sender, "<prefix><gray>/" + label + " rituel compas <joueur connecté>");
+                    return;
+                }
+                ritual.grantCompass(target);
+                Text.send(sender, "<prefix><gray>Compas du Géomètre donné à <white>" + Text.escape(target.getName()) + "</white> (il peut borner "
+                        + plugin.claims().ownerTag(plugin.claims().ownerOf(target)) + "<gray>).");
+            }
+            case "livre", "book" -> {
+                Player target = args.length > 2 ? Bukkit.getPlayerExact(args[2]) : p;
+                if (target == null) {
+                    Text.send(sender, "<prefix><gray>/" + label + " rituel livre <joueur connecté>");
+                    return;
+                }
+                ritual.giveBook(target);
+                if (target != sender) {
+                    Text.send(sender, "<prefix><gray>Livre donné à <white>" + Text.escape(target.getName()));
+                }
+            }
+            default -> {
+                if (p != null) {
+                    new fr.slipers.xsmp.gui.ClaimsAdminMenu.AltarScreen(plugin, p).open();
+                } else {
+                    Text.send(sender, "<prefix><gray>Autel : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : "aucun")
+                            + " <dark_gray>— /" + label + " rituel placer|retirer|tp|compas <joueur>|livre [joueur]");
                 }
             }
         }
@@ -486,7 +647,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "restart <temps> | cancel", "Redémarre proprement (ex : 30s, 5m, 1h)");
         line(sender, l, "reload", "Recharge la config et installe la dernière version");
         line(sender, l, "version", "Vérifie s'il existe une nouvelle version");
-        line(sender, l, "rang <joueur> <rang>", "Donne un rang (majorant, maire, mvp, prepa)");
+        line(sender, l, "rang <joueur> <rang>", "Donne un rang (admin, matheux, modo, prepa)");
         line(sender, l, "rangs [setup]", "Liste les rangs / crée les groupes LuckPerms");
         line(sender, l, "pack", "État du pack de ressources (et te le renvoie)");
         line(sender, l, "morts [set|reset]", "Compteur de morts / tag Minorant (GUI)");
@@ -495,9 +656,11 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
-        line(sender, l, "candidatures [liste|voir|accepter|refuser]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
+        line(sender, l, "candidatures [liste|voir|accepter|refuser|discussion|message]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
         line(sender, l, "pickup [on|off]", "Ramasser ou non les objets au sol (rien que pour toi)");
         line(sender, l, "web [code]", "Éditeur web : formulaire et réglages des candidatures");
+        line(sender, l, "claims [demandes|voir|discussion|montrer|credits]", "Territoires : demandes (avancement, discussion, contours), crédits, réglages");
+        line(sender, l, "rituel [placer|retirer|tp|compas|livre]", "Autel du rituel des claims (GUI)");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }
@@ -748,10 +911,10 @@ public final class XsmpCommand implements TabExecutor {
             return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
         }
         if ((sub.equals("rang") || sub.equals("rank")) && args.length == 3) {
-            return filter(List.of("majorant", "maire", "mvp", "prepa"), args[2]);
+            return filter(List.of("admin", "matheux", "modo", "prepa"), args[2]);
         }
         if ((sub.equals("rangs") || sub.equals("ranks")) && args.length == 2) {
-            return filter(List.of("setup"), args[1]);
+            return filter(List.of("setup", "migrer"), args[1]);
         }
         if ((sub.equals("topluck") || sub.equals("luck") || sub.equals("xray")) && args.length == 2) {
             return filter(plugin.topLuck().all().stream().map(TopLuck.Stats::name).toList(), args[1]);
@@ -786,7 +949,7 @@ public final class XsmpCommand implements TabExecutor {
             return filter(List.of("on", "off"), args[1]);
         }
         if (sub.equals("claims") && args.length == 2) {
-            return filter(List.of("voir", "credits"), args[1]);
+            return filter(List.of("demandes", "voir", "discussion", "montrer", "credits"), args[1]);
         }
         if (sub.equals("claims") && args.length == 3 && args[1].equalsIgnoreCase("credits")) {
             List<String> ids = new ArrayList<>();
@@ -795,12 +958,19 @@ public final class XsmpCommand implements TabExecutor {
                     ids.add(f.id());
                 }
             });
+            Bukkit.getOnlinePlayers().forEach(o -> ids.add(o.getName()));
             return filter(ids, args[2]);
         }
-        if (sub.equals("claims") && args.length == 3 && args[1].equalsIgnoreCase("voir")) {
+        if (sub.equals("claims") && args.length == 3 && List.of("voir", "discussion", "montrer").contains(args[1].toLowerCase(Locale.ROOT))) {
             List<String> ids = new ArrayList<>();
             plugin.claims().requests().forEach(r -> ids.add(r.id()));
             return filter(ids, args[2]);
+        }
+        if (sub.equals("rituel") && args.length == 2) {
+            return filter(List.of("placer", "retirer", "tp", "compas", "livre"), args[1]);
+        }
+        if (sub.equals("rituel") && args.length == 3 && (args[1].equalsIgnoreCase("compas") || args[1].equalsIgnoreCase("livre"))) {
+            return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
         }
         if ((sub.equals("web") || sub.equals("editeur") || sub.equals("éditeur") || sub.equals("editor")) && args.length == 2) {
             return filter(List.of("annuler"), args[1]);

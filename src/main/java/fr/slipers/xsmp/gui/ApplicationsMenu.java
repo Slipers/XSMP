@@ -102,7 +102,9 @@ public final class ApplicationsMenu extends Screen {
                 case DRAFT -> "#aaaaaa";
             };
             boolean unseen = a.status() == Application.Status.PENDING && a.seenAt() == 0;
+            boolean reply = a.status() == Application.Status.PENDING && a.unreadByStaff() > 0;
             button(Icon.head(a.uuid()), "<" + color + ">" + Text.escape(a.name()) + (unseen ? " <" + ApplicationManager.PINK + ">●" : "")
+                    + (reply ? " <gold>✉" : "")
                     + " <dark_gray>#" + a.number(), tooltip(a, now), () -> new ApplicationMenu(plugin, viewer, a).open());
         }
         pager(current, pages, p -> new ApplicationsMenu(plugin, viewer, filter, p).open());
@@ -131,6 +133,12 @@ public final class ApplicationsMenu extends Screen {
                 long bad = a.answers().stream().filter(Application.Answer::refused).count();
                 if (bad > 0) {
                     lore.add("<red>⚠ " + bad + " réponse(s) éliminatoire(s)");
+                }
+                int unread = a.unreadByStaff();
+                if (unread > 0) {
+                    lore.add("<gold>✉ " + unread + " réponse(s) à lire");
+                } else if (!a.messages().isEmpty()) {
+                    lore.add("<gray>✉ " + a.messages().size() + " message(s) échangé(s)");
                 }
             }
             case ACCEPTED -> {

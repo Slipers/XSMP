@@ -1,9 +1,7 @@
 package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.ApplicationManager;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
@@ -53,16 +51,16 @@ public final class ApplicationSettingsMenu extends Screen {
                         new ApplicationSettingsMenu(plugin, viewer).done("Candidatures désactivées.");
                     }));
         } else {
-            long concerned = Bukkit.getOnlinePlayers().stream().filter(p -> !ApplicationManager.exempt(p)
-                    && (apps.application(p.getUniqueId()) == null || apps.application(p.getUniqueId()).status() != Application.Status.ACCEPTED)).count();
+            int concerned = apps.wouldKick();
             text("<red><bold>● Candidatures désactivées</bold> <gray>: tout le monde peut jouer.");
             button(Icon.of(Material.RED_CONCRETE), "<red>Désactivées ✖", List.of("<yellow>▸ Clic pour activer"), () -> confirm("Activer les candidatures ?",
-                    List.of("<white>" + concerned + " joueur(s) connecté(s)</white> <gray>sans candidature acceptée",
-                            "<gray>vont passer <white>tout de suite</white> en salle d'attente (leur stuff",
-                            "<gray>et leur position sont gardés et rendus à l'acceptation)."), "<green>Activer", () -> {
+                    concerned == 0 ? List.of("<gray>Les joueurs sans candidature acceptée", "<gray>passeront par le formulaire en se connectant.")
+                            : List.of("<white>" + concerned + " joueur(s) connecté(s)</white> <gray>sans candidature acceptée",
+                            "<gray>vont être <white>déconnectés</white> : en revenant, ils rempliront",
+                            "<gray>le formulaire. Leur stuff et leur position sont", "<gray>gardés et rendus à l'acceptation."), "<green>Activer", () -> {
                         ApplicationSettingsMenu menu = new ApplicationSettingsMenu(plugin, viewer);
                         if (apps.setEnabled(true)) {
-                            menu.done("Candidatures activées : les nouveaux joueurs passent par le formulaire.");
+                            menu.done("Candidatures activées" + (concerned > 0 ? " : " + concerned + " joueur(s) déconnecté(s) pour remplir le formulaire." : "."));
                         } else {
                             menu.fail("Le formulaire est vide : ajoute au moins une question avant d'activer.");
                         }

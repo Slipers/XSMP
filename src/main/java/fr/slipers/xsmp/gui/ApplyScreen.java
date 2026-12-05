@@ -59,6 +59,15 @@ public abstract class ApplyScreen extends Screen {
         s.open();
     }
 
+    /** La discussion avec l'équipe (lire et répondre). */
+    public static void conversation(XSMPPlugin plugin, Player p, String notice) {
+        Conversation s = new Conversation(plugin, p, "");
+        if (notice != null) {
+            s.flash(notice);
+        }
+        s.open();
+    }
+
     /** Une question précise ({@code /candidature modifier <id>}). */
     public static void question(XSMPPlugin plugin, Player p, String questionId, boolean fromRecap) {
         if (plugin.applications().question(questionId) == null) {
@@ -546,7 +555,16 @@ public abstract class ApplyScreen extends Screen {
             if (app.publicNote() != null) {
                 text("", "<gray>Message de l'équipe :", "<white>« " + Text.escape(app.publicNote()) + " »");
             }
+            if (st == Application.Stage.ATTENTION) {
+                text("", "<" + st.color() + ">L'équipe a besoin de précisions : réponds-lui dans la discussion.");
+            }
             text("", "<dark_gray>Tu seras prévenu ici dès qu'un admin aura décidé.");
+            if (!app.messages().isEmpty()) {
+                int unread = app.unreadByPlayer();
+                button(Icon.of(Material.WRITABLE_BOOK), (unread > 0 ? "<gold>" : BLUE) + "✉ Discussion avec l'équipe"
+                                + (unread > 0 ? " <white>(" + unread + " nouveau" + (unread > 1 ? "x" : "") + ")" : ""),
+                        List.of("<gray>Lis les messages de l'équipe", "<gray>et réponds-lui."), () -> new Conversation(plugin, viewer, "").open());
+            }
             button(Icon.gui("icon/info"), BLUE + "⟳ Actualiser", this::refresh);
             button(Icon.of(Material.WRITABLE_BOOK), "<gray>☰ Mes réponses", () -> new Answers(plugin, viewer).open());
             wideButton(Icon.item("barrier"), "<red>✖ Me déconnecter en attendant", List.of("<gray>Reconnecte-toi quand tu veux", "<gray>pour suivre ta candidature."),
@@ -556,6 +574,67 @@ public abstract class ApplyScreen extends Screen {
         private static String ago(long at) {
             long s = Math.max(0, (System.currentTimeMillis() - at) / 1000);
             return s < 60 ? "à l'instant" : "il y a " + Durations.formatLong(s / 60 * 60);
+        }
+    }
+
+    /** Discussion avec l'équipe : les derniers messages, puis un champ pour répondre. */
+    static final class Conversation extends ApplyScreen {
+        private static final int SHOWN = 8;
+        private final String draft;
+
+        Conversation(XSMPPlugin plugin, Player viewer, String draft) {
+            super(plugin, viewer, Mode.REAL);
+            this.draft = draft == null ? "" : draft;
+        }
+
+        @Override
+        protected String title() {
+            return PINK + "<bold>✉ Discussion avec l'équipe";
+        }
+
+        @Override
+        protected void content() {
+            Application app = apps().application(viewer.getUniqueId());
+            if (app == null || app.status() != Application.Status.PENDING) {
+                text("<gray>Tu n'as pas de candidature en attente.");
+                return;
+            }
+            long readBefore = app.playerReadAt();
+            apps().markPlayerRead(app);
+            List<Application.Message> list = app.messages();
+            if (list.isEmpty()) {
+                text("<gray>Pas encore de message de l'équipe.");
+                return;
+            }
+            if (list.size() > SHOWN) {
+                text("<dark_gray>(" + (list.size() - SHOWN) + " message(s) plus ancien(s))");
+            }
+            for (Application.Message m : list.subList(Math.max(0, list.size() - SHOWN), list.size())) {
+                boolean fresh = m.staff() && m.at() > readBefore;
+                text((m.staff() ? BLUE + "<bold>Équipe</bold>" : GREEN + "<bold>Toi</bold>") + " <dark_gray>· " + Status.ago(m.at())
+                                + (fresh ? " <gold>● nouveau" : ""),
+                        "<white>" + Text.escape(m.text()), "");
+            }
+            if (ApplicationManager.playerStreak(app) >= ApplicationManager.MAX_PLAYER_STREAK) {
+                text("<gray>Attends la réponse de l'équipe pour écrire à nouveau.");
+                return;
+            }
+            textInput("msg", "<gray>Ta réponse", draft, ApplicationManager.MESSAGE_LENGTH, 3);
+            submit(Icon.gui("icon/checkmark"), GREEN + "<bold>✉ Envoyer", view -> {
+                String input = view == null ? null : view.getText("msg");
+                input = input == null ? "" : input;
+                String error = apps().playerMessage(viewer, input);
+                if (error != null) {
+                    new Conversation(plugin, viewer, input).fail(error);
+                } else {
+                    new Conversation(plugin, viewer, "").done("Message envoyé à l'équipe.");
+                }
+            });
+        }
+
+        @Override
+        protected void footer() {
+            exit("<gray>◀ Retour", () -> new Status(plugin, viewer).open());
         }
     }
 

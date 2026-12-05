@@ -128,4 +128,44 @@ class ApplyTest {
             assertTrue(l.length() <= 20 || !l.contains(" "), l);
         }
     }
+
+    @Test
+    void discussionSurvivesSaveAndLoadWithUnreadCounts() throws Exception {
+        UUID id = UUID.randomUUID();
+        Application app = new Application(id, "Candidat");
+        app.status(Application.Status.PENDING);
+        app.stage(Application.Stage.ATTENTION);
+        app.messages().add(new Application.Message(true, "Admin", "Tu joues depuis quand ?", 1000));
+        app.staffReadAt(1000);
+        app.messages().add(new Application.Message(false, "Candidat", "Depuis 2015 !", 2000));
+        app.messages().add(new Application.Message(false, "Candidat", "Surtout en survie.", 3000));
+
+        YamlConfiguration yml = new YamlConfiguration();
+        app.save(yml.createSection("a"));
+        YamlConfiguration reloaded = new YamlConfiguration();
+        reloaded.loadFromString(yml.saveToString());
+        Application back = Application.load(id, reloaded.getConfigurationSection("a"));
+
+        assertEquals(Application.Stage.ATTENTION, back.stage());
+        assertEquals(3, back.messages().size());
+        assertTrue(back.messages().getFirst().staff());
+        assertEquals("Admin", back.messages().getFirst().author());
+        assertEquals("Surtout en survie.", back.messages().get(2).text());
+        assertEquals(3000, back.messages().get(2).at());
+        // Le candidat n'a pas encore ouvert la discussion : le message de l'équipe est non lu
+        assertEquals(1, back.unreadByPlayer());
+        // L'équipe n'a pas lu les deux réponses
+        assertEquals(2, back.unreadByStaff());
+        assertEquals(2, ApplicationManager.playerStreak(back));
+
+        back.playerReadAt(3000);
+        back.staffReadAt(3000);
+        assertEquals(0, back.unreadByPlayer());
+        assertEquals(0, back.unreadByStaff());
+
+        // Nouvelle candidature : le fil repart à zéro
+        back.restart();
+        assertTrue(back.messages().isEmpty());
+        assertEquals(0, ApplicationManager.playerStreak(back));
+    }
 }

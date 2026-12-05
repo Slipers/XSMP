@@ -130,7 +130,67 @@ public final class ApplicationCommand implements TabExecutor {
                 apps.refuse(target, reason, apps.defaultRefuseHours() * 3_600_000L, sender.getName());
                 Text.send(sender, "<prefix><gray>Candidature de " + Text.escape(target.name()) + " refusée (recandidature dans " + apps.defaultRefuseHours() + " h).");
             }
-            default -> Text.send(sender, "<prefix><gray>/xsmp candidatures [liste | voir <#numéro|joueur> | accepter <joueur> [faction] | refuser <joueur> [motif]]");
+            case "activer", "on", "enable" -> {
+                if (apps.enabled()) {
+                    Text.send(sender, "<prefix><gray>Les candidatures sont déjà activées.");
+                    return;
+                }
+                int concerned = apps.wouldKick();
+                if (!apps.setEnabled(true)) {
+                    Text.send(sender, "<prefix><red>Le formulaire est vide : ajoute au moins une question avant d'activer.");
+                    return;
+                }
+                plugin.getLogger().info(sender.getName() + " a activé les candidatures.");
+                Text.send(sender, "<prefix><green>Candidatures activées" + (concerned > 0
+                        ? " : " + concerned + " joueur(s) déconnecté(s) pour remplir le formulaire." : "."));
+            }
+            case "desactiver", "désactiver", "off", "disable" -> {
+                if (!apps.switchedOn()) {
+                    Text.send(sender, "<prefix><gray>Les candidatures sont déjà désactivées.");
+                    return;
+                }
+                apps.setEnabled(false);
+                plugin.getLogger().info(sender.getName() + " a désactivé les candidatures.");
+                Text.send(sender, "<prefix><green>Candidatures désactivées : les joueurs en attente sont libérés.");
+            }
+            case "discussion", "messages" -> {
+                if (target == null) {
+                    Text.send(sender, "<prefix><red>Candidature introuvable.");
+                } else if (sender instanceof Player p) {
+                    new ApplicationMenu.Discussion(plugin, p, target, "").open();
+                } else {
+                    Text.send(sender, "<prefix><white>#" + target.number() + " " + Text.escape(target.name()) + " <gray>: "
+                            + target.messages().size() + " message(s)");
+                    for (Application.Message m : target.messages()) {
+                        Text.send(sender, "<gray> - " + (m.staff() ? "<aqua>" + Text.escape(m.author()) + " (équipe)" : "<light_purple>" + Text.escape(target.name()))
+                                + "<gray> » <white>" + Text.escape(m.text()));
+                    }
+                    apps.markStaffRead(target);
+                }
+            }
+            case "message", "msg", "ecrire" -> {
+                if (target == null) {
+                    Text.send(sender, "<prefix><red>Candidature introuvable.");
+                    return;
+                }
+                if (target.status() != Application.Status.PENDING) {
+                    Text.send(sender, "<prefix><red>Cette candidature n'est plus en attente : discussion fermée.");
+                    return;
+                }
+                String text = args.length > 2 ? String.join(" ", Arrays.copyOfRange(args, 2, args.length)).strip() : "";
+                if (text.isEmpty()) {
+                    Text.send(sender, "<prefix><gray>/xsmp candidatures message <joueur> <texte>");
+                    return;
+                }
+                if (text.length() > ApplicationManager.MESSAGE_LENGTH) {
+                    text = text.substring(0, ApplicationManager.MESSAGE_LENGTH);
+                }
+                apps.staffMessage(target, sender.getName(), text, true);
+                Text.send(sender, "<prefix><green>Message envoyé à " + Text.escape(target.name())
+                        + " <gray>(candidature en « " + Application.Stage.ATTENTION.shortLabel() + " »).");
+            }
+            default -> Text.send(sender, "<prefix><gray>/xsmp candidatures [liste | voir <#numéro|joueur> | accepter <joueur> [faction] | refuser <joueur> [motif]"
+                    + " | discussion <joueur> | message <joueur> <texte> | activer | desactiver]");
         }
     }
 
@@ -157,7 +217,7 @@ public final class ApplicationCommand implements TabExecutor {
             return List.of();
         }
         if (args.length == 1) {
-            return filter(List.of("liste", "voir", "accepter", "refuser"), args[0]);
+            return filter(List.of("liste", "voir", "accepter", "refuser", "discussion", "message", "activer", "desactiver"), args[0]);
         }
         if (args.length == 2) {
             List<String> names = new ArrayList<>();

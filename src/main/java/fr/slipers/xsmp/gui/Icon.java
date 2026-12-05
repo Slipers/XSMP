@@ -63,6 +63,11 @@ public final class Icon {
         return gui("mob_effect/" + name);
     }
 
+    /** Icône déjà construite (ex. : une texture du pack XSMP). */
+    public static Icon custom(Component component) {
+        return new Icon(component);
+    }
+
     /** Tête (avec le skin) d'un joueur. */
     public static Icon head(UUID uuid) {
         return new Icon(Component.object(ObjectContents.playerHead(uuid)));

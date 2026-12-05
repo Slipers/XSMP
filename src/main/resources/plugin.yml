@@ -89,8 +89,8 @@ commands:
     aliases: [map, dynmap, maps]
     permission: xsmp.map
   claim:
-    description: Territoire de ta faction — demander le chunk où tu es (validé par un admin), voir les bords
-    usage: /<command> [demander|bords]
+    description: Ton territoire (faction ou perso) — rituel de l'Étoile, sélection au compas, suivi de ta demande, livre
+    usage: /<command> [selection|suivi|discussion|livre|bords]
     aliases: [claims, territoire, terrain]
     permission: xsmp.claim
 
@@ -126,14 +126,14 @@ permissions:
   xsmp.announce:
     description: Peut utiliser /annonce
     default: op
-  xsmp.rank.majorant:
-    description: Affiche le rang Majorant (donnée par le groupe LuckPerms "majorant")
+  xsmp.rank.admin:
+    description: Affiche le rang Admin (groupe LuckPerms "admin" ; les ops l'ont d'office)
+    default: op
+  xsmp.rank.matheux:
+    description: Affiche le rang Matheux (donnée par le groupe LuckPerms "matheux")
     default: false
-  xsmp.rank.mvp:
-    description: Affiche le rang MVP (donnée par le groupe LuckPerms "mvp")
-    default: false
-  xsmp.rank.maire:
-    description: Affiche le rang Maire (donnée par le groupe LuckPerms "maire")
+  xsmp.rank.modo:
+    description: Affiche le rang Modo (donnée par le groupe LuckPerms "modo")
     default: false
   xsmp.chat.emoji:
     description: Peut utiliser les emojis (:sob:...) dans le chat
@@ -166,7 +166,7 @@ permissions:
     description: Peut ouvrir sa carte web personnelle (/carte)
     default: true
   xsmp.claim:
-    description: Peut demander des claims pour sa faction (/claim)
+    description: Peut faire le rituel et demander un territoire (/claim)
     default: true
   xsmp.profile:
     description: Profils d'inventaire (/profile) — les admins l'ont d'office

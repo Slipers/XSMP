@@ -19,9 +19,26 @@ class RankTest {
     }
 
     @Test
-    void onlyMinorantIsAutomatic() {
+    void onlyMinorantAndVoidAreAutomatic() {
         for (Rank rank : Rank.values()) {
-            assertEquals(rank == Rank.MINORANT, rank.automatic(), rank.name());
+            assertEquals(rank == Rank.MINORANT || rank == Rank.VOID, rank.automatic(), rank.name());
+        }
+    }
+
+    @Test
+    void oldRankNamesStillResolve() {
+        assertEquals(Rank.MATHEUX, Rank.byName("majorant"));
+        assertEquals(Rank.PREPA, Rank.byName("preparationnaire"));
+        assertEquals(Rank.PREPA, Rank.byName("default"));
+        assertEquals(Rank.MODO, Rank.byName("mod"));
+        assertEquals(Rank.ADMIN, Rank.byName("ADMIN"));
+    }
+
+    @Test
+    void glyphsAreUnique() {
+        java.util.Set<Character> seen = new java.util.HashSet<>();
+        for (Rank rank : Rank.values()) {
+            assertTrue(seen.add(rank.glyph()), "caractère en double : " + rank);
         }
     }
 }

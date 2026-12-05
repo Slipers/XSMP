@@ -7,15 +7,18 @@ Plugin **Paper 26.3** pour un SMP vanilla entre potes : horaires d'ouverture gé
 ## Fonctionnalités
 
 ### Rangs et badges
-Un badge s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **tab list** et dans le **chat**. Les images viennent d'un **pack de ressources** imposé par le plugin.
+Un tag arrondi s'affiche à gauche du pseudo : **au-dessus de la tête**, dans la **tab list** et dans le **chat**. Les images viennent d'un **pack de ressources** imposé par le plugin. Les tags sont dessinés avec [tools.lamico.net/rank-gen](https://tools.lamico.net/rank-gen) (style « Rounded Tag ») puis retouchés : coins arrondis, ombre teintée, icônes maison (outils et sources dans `tools/design/rank-tags`).
 
-| Rang | Couleur | Attribution |
+| Rang (du plus haut au plus bas) | Tag | Attribution |
 |---|---|---|
-| **Majorant** | rouge | groupe LuckPerms `majorant` (permission `xsmp.rank.majorant`, toutes les permissions) |
-| **Maire** | jaune | groupe LuckPerms `maire` (permission `xsmp.rank.maire`, tu ajoutes ses permissions toi-même) |
-| **MVP** | cyan (icône diamant) | groupe LuckPerms `mvp` (permission `xsmp.rank.mvp`), créé tout seul au premier `/xsmp rang <joueur> mvp` |
-| **Préparationnaire** | gris | tous les autres joueurs (groupe `default`) |
-| **Minorant** | violet | **automatique** : le joueur qui a le **plus de morts**. Le badge remplace son rang jusqu'à ce que quelqu'un le dépasse, puis il retrouve son rang. |
+| **ADMIN** | rouge, couronne | les **ops** et `xsmp.admin`, ou le groupe LuckPerms `admin` (permission `xsmp.rank.admin`, toutes les permissions) |
+| **MATHEUX** | doré, π | groupe LuckPerms `matheux` (permission `xsmp.rank.matheux`) |
+| **MODO** | bleu, bouclier | groupe LuckPerms `modo` (permission `xsmp.rank.modo`, tu ajoutes ses permissions toi-même) |
+| **PREPA** | gris, sablier | tous les autres joueurs acceptés (groupe `default`) |
+| **MINORANT** | violet, crâne | **automatique** : le joueur qui a le **plus de morts**. Le tag remplace son rang jusqu'à ce que quelqu'un le dépasse, puis il retrouve son rang. |
+| **VOID** | noir, ∅ | **automatique** : les candidats en salle d'attente (pas encore acceptés) |
+
+**Anciens rangs** (Majorant, Maire, MVP) : `/xsmp rangs migrer` (avec confirmation) renomme le groupe `majorant` en `matheux` en lui retirant le `*`, supprime `maire` et `mvp` (leurs joueurs repassent PREPA), crée `admin` (avec le `*`) et `modo`, et te met dans `admin` pour que tu gardes tes droits. À faire **avant** `/xsmp rangs setup`.
 
 - Le compteur de morts démarre avec les statistiques Minecraft déjà existantes. Dans le GUI (`/xsmp` → *Morts & Minorant*), tu peux le modifier pour chaque joueur (+1, -1, valeur exacte) ou tout remettre à zéro.
 - **Tuer un autre joueur rachète une mort** : le tueur perd 1 mort (jamais en dessous de 0), ce qui peut lui faire perdre le tag Minorant. Désactivable dans `/xsmp` → *Réglages*.
@@ -119,18 +122,19 @@ Toutes les **5 minutes**, le chat donne **3 mots en français** (avec une barre 
 ### Candidatures (whitelist sélective) et factions
 **Désactivé par défaut** : après la mise à jour, rien ne change pour les joueurs. Pour l'activer :
 1. `/xsmp` → *Candidatures & factions* → *Formulaire* : crée tes questions (ou charge le **formulaire d'exemple** et adapte-le). Le formulaire est vide au départ et les candidatures ne peuvent pas être activées sans au moins une question.
-2. *Candidatures & factions* → *Réglages* : clique sur l'interrupteur pour **activer** (les joueurs connectés sans candidature acceptée passent alors en salle d'attente).
+2. *Candidatures & factions* → *Réglages* : clique sur l'interrupteur pour **activer**. Les joueurs connectés sans candidature acceptée sont alors **déconnectés** : en revenant, ils arrivent en salle d'attente et remplissent le formulaire (leur stuff et leur position sont mis de côté, puis rendus à l'acceptation). Les admins ne sont pas concernés.
 
 Un joueur sans candidature acceptée arrive dans une **salle d'attente façon file d'attente 2b2t** : en **spectateur** (pas de corps visible), immobile, dans le **vide de l'End** (monde `xsmp_file_attente`, loin du dragon), invisible des autres, avec un titre **CANDIDATURE**. Il est **isolé** : chat vidé à l'arrivée, il ne voit ni les messages des joueurs, ni les connexions, morts, progrès, annonces ou messages privés, et personne ne voit les siens. Le monde n'est chargé que quand quelqu'un attend. Les admins (op ou `xsmp.admin`) sont exemptés.
 - **Formulaire dans un menu vanilla** (dialogue du jeu, façon Donut SMP) : un écran d'accueil, puis une question par écran. Réponse libre dans un **champ de texte** (jusqu'à 250 caractères, sur plusieurs lignes au-delà de 60), **Oui / Non**, **choix multiple** (boutons A, B, C...) et **règlement** affiché en entier avec **J'accepte / Je refuse** en bas (refuser déconnecte et oblige à refaire le formulaire). Le bouton *J'accepte* ne s'active qu'après un **temps de lecture** réglable (`applications.rules-delay`, 10 s par défaut). Échap ne ferme pas le formulaire ; le bouton *Fermer* le referme et `/candidature` le rouvre.
 - **Réponse éliminatoire** : pour une question Oui / Non ou à choix, certaines réponses sont marquées. Par défaut, la candidature est juste **signalée ⚠** aux admins (le candidat ne voit rien). Avec `applications.auto-refuse: true` (*Réglages* → *Refus automatique*), elle est refusée tout de suite, sans dire au candidat quelle réponse a posé problème.
 - **Récapitulatif** compact (une ligne par réponse) avec **Envoyer**, **Modifier une réponse** (liste des questions) et **Tout recommencer**. Après l'envoi, le joueur est déconnecté avec son numéro de candidature (ex : `#E89730`). En se reconnectant il revient en salle d'attente et voit l'état dans le menu : position dans la file, admins connectés, consultée ou non, avancement réglé par l'admin, message de l'équipe, ses réponses.
 - **Aperçu** : les admins voient le formulaire exactement comme un candidat (*Formulaire* → *Aperçu*, ou *Aperçu* sur une question), sans rien enregistrer.
-- **Côté admin** : message cliquable, title et son à l'arrivée d'une candidature (rappel à la connexion si tu étais hors ligne). `/xsmp candidatures` : onglets *En attente / Acceptées / Refusées / Toutes*, réponses du joueur, avancement visible par le candidat, message au candidat, note privée. **Accepter** en choisissant sa faction, **refuser** avec un motif et un délai (tout de suite, 1 h, 24 h, 7 j, 30 j, durée libre ou jamais).
+- **Côté admin** : message cliquable, title et son à l'arrivée d'une candidature (rappel à la connexion si tu étais hors ligne). `/xsmp candidatures` : onglets *En attente / Acceptées / Refusées / Toutes*, réponses du joueur, avancement visible par le candidat, discussion avec le candidat, note privée. **Accepter** en choisissant sa faction, **refuser** avec un motif et un délai (tout de suite, 1 h, 24 h, 7 j, 30 j, durée libre ou jamais).
+- **Discussion avec le candidat** : si une candidature demande des précisions, ouvre-la → **✉ Discussion**, écris ton message et laisse cochée la case **« Nécessite une plus grande attention »** (nouvel état, visible par le candidat). Connecté, le joueur le lit tout de suite ; sinon la discussion s'ouvre **à sa prochaine connexion**, et il répond dans le menu (3 messages d'affilée au plus, ensuite il attend ta réponse). Chaque réponse t'arrive en message cliquable **[Lire]** (avec title et son), et à ta connexion tu as un rappel des réponses non lues. Un ✉ doré marque ces candidatures dans la liste. Quand tu as tes réponses, *Repasser « En cours d'examen »*. Aussi en commande : `/xsmp candidatures message <joueur> <texte>`.
 - **Anciens joueurs** : eux aussi passent par la candidature, mais leur stuff, XP, vie, effets et position sont mis de côté et rendus à l'acceptation. Un nouveau joueur apparaît au point de sa faction (ou au spawn).
 - **Accueil** à l'acceptation : title BIENVENUE, son, feux d'artifice sans dégâts et annonce au serveur avec sa faction (chacun désactivable).
 - **Factions** : nom, couleur, tag coloré après le pseudo (tab list, au-dessus de la tête, chat) ou étiquette visible des admins seulement, point d'apparition (arrivée et réapparition sans lit), chat de faction (message commençant par `!`). Dans le menu d'une faction : liste des **membres** (en retirer un) et **➕ Ajouter un joueur** (connecté ou par pseudo) sans passer par le formulaire.
-- **Wilderness** : faction toujours présente pour ceux qui veulent **jouer solo** (à choisir à l'acceptation ou via *Ajouter un joueur*). Pas de territoire, pas de chat de faction, impossible à supprimer.
+- **Wilderness** : faction toujours présente pour ceux qui veulent **jouer solo** (à choisir à l'acceptation ou via *Ajouter un joueur*). Pas de chat de faction, impossible à supprimer ; chacun peut avoir un territoire perso par le rituel.
 - Questions et factions dans `plugins/XSMP/candidatures.yml`, dossiers dans `candidatures-data.yml` : tout se règle dans le menu, inutile d'y toucher.
 
 #### Éditeur web (comme l'éditeur LuckPerms)
@@ -141,14 +145,17 @@ Le formulaire et les réglages des candidatures se modifient aussi depuis un nav
 
 Le lien ne sert qu'une fois et expire au bout d'une heure (`web-editor.expire-minutes`). Les données passent par [pastes.dev](https://pastes.dev) : uniquement les questions et les réglages, jamais de pseudo, de réponse ni de secret. Le navigateur garde un brouillon : si le lien expire, rouvre `/xsmp web` et clique sur « Reprendre ». Les menus en jeu restent disponibles.
 
-### Claims de faction (`/claim`)
-Le territoire appartient à la **faction**, pas au joueur, et se compte **par chunk** (16×16, toute la hauteur).
-1. Un membre se place dans le chunk voulu et fait `/claim` → **Demander ce chunk** (`/claim bords` montre les bords du chunk 10 s).
-2. Le **1er chunk** (fondation) coûte une **Étoile du Nether** (`claims.first-item`, réglable : cœur de la mer, lingot de netherite, totem...). Les suivants coûtent des **crédits** (`claims.chunk-cost`, 1 par défaut), que **seuls les admins donnent**. L'objet ou les crédits sont mis de côté pendant la demande et **rendus** si elle est refusée ou annulée.
-3. Un admin valide : `/xsmp` → *Candidatures & factions* → **Claims** (ou `/xsmp claims`) → la demande → *Y aller* / **Accepter** / **Refuser** (avec un motif). Le demandeur est prévenu.
+### Territoires et rituel de l'Étoile (`/claim`)
+Un territoire se compte **par chunk** (16×16, toute la hauteur). Il appartient à une **faction**, ou au joueur lui-même s'il joue sans faction (territoire perso, qui **rejoint sa faction** s'il en intègre une plus tard). On l'obtient par un petit rituel :
+1. **L'autel** : un admin se place où il veut et fait `/xsmp rituel placer`. L'**Observatoire du Géomètre** (11×11, quartz et cuivre, rose des vents, magnétite au centre, quatre piliers) est bâti sous ses pieds. Il est protégé (casse, explosions, feu, pistons) et personne ne peut claim les chunks qu'il touche. Les **boussoles** de tous les joueurs pointent vers lui (le spawn du monde ne bouge pas).
+2. **Le rituel** : **de nuit**, avec **un autre membre** de sa faction à côté (seul pour un joueur solo), un joueur **jette une Étoile du Nether** sur la magnétite. L'étoile s'élève, les piliers s'éveillent un à un, la foudre tombe (sans dégâts) : son territoire reçoit **32 crédits par étoile** et lui le **Compas du Géomètre**. Tout le serveur est prévenu. Sinon l'autel repousse l'étoile en disant pourquoi.
+3. **Le bornage** : compas en main (objet décoratif avec sa texture, lié au joueur), **clic droit** ajoute ou retire le chunk où il est (les bords de la sélection s'affichent en doré, le territoire en vert), **accroupi + clic droit** ouvre la sélection pour l'**envoyer aux admins**. Un chunk coûte 1 crédit. La sélection doit être d'un seul bloc, collée au territoire. Seul un joueur qui a fait le rituel peut envoyer.
+4. **Le jugement** : `/xsmp claims` → la demande → **Avancement** (Reçue → Consultée → En cours d'examen → Plus grande attention → Décision imminente, comme les candidatures : les joueurs du territoire sont prévenus), **Discussion** (messages avec les joueurs du territoire, prévenus en jeu ou à leur connexion ; case pour passer en « plus grande attention »), **Y aller et voir les chunks** (téléporte au milieu de la demande et montre pendant 60 s, visibles de très loin et à toi seul, des murs de particules **dorés** autour des chunks demandés, des colonnes de lumière aux coins, le territoire du demandeur en **vert** et les autres en **rouge** ; aussi *Montrer les chunks d'ici* ou `/xsmp claims montrer <id>`), *Les chunks*, **Accepter** ou **Refuser** (avec un motif). Accepté : les chunks sont au territoire et le joueur reçoit un message. Refusé : **l'étoile est rendue** (à la prochaine connexion s'il est absent), le pacte est rompu et ses crédits retirés, il faut refaire le rituel. Les crédits non utilisés restent pour s'agrandir plus tard (un refus d'agrandissement rend juste les crédits).
+- **Suivi joueur** : `/claim` (menu vanilla) montre le territoire, les crédits, la demande en cours avec son **avancement** et la **discussion avec les admins** (`/claim suivi`, `/claim discussion` ; 3 messages d'affilée max sans réponse), ou la dernière décision, la sélection, et où est l'autel. Les admins connectés sont prévenus des messages ([Lire]), et rappelés à la connexion des demandes en attente et des réponses non lues. `/claim | `/claim [selection|suivi|discussion|livre|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins),` redonne le livre, `/claim bords` montre les bords du chunk 10 s. Compas perdu : clic droit sur la magnétite de l'autel.
+- **Le | `/claim [selection|suivi|discussion|livre|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins),** : le *Traité de l'Arpenteur* raconte la légende de l'autel et explique le rituel. Il est donné une fois à chaque joueur, à l'acceptation de sa candidature, ou à sa prochaine connexion pour les anciens.
 - **Protection** dans le territoire (chacune désactivable) : construire/casser, coffres, portes et leviers, animaux, explosions, feu. Les membres et les admins ne sont pas bloqués.
-- **Gestion admin** par faction (menu de la faction → *Territoire & crédits*) : donner/retirer des crédits, marquer comme fondée, **claim gratuit** du chunk où tu es, liste des chunks (s'y téléporter, retirer), tout retirer.
-- **Règles** : 64 chunks max par faction (`claims.max-chunks`), 3 demandes en attente max, nouveau chunk collé au territoire (`claims.adjacent`), mondes autorisés (`claims.worlds`, vide = tous sauf la salle d'attente). La suppression d'une faction libère son territoire. Données dans `plugins/XSMP/claims.yml`.
+- **Gestion admin** (`/xsmp claims`, ou menu de la faction → *Territoire & crédits*) : crédits, **claim gratuit** du chunk où tu es, liste des chunks (s'y téléporter, retirer), tout retirer, territoires perso des joueurs solo. `/xsmp rituel` : rebâtir l'autel, y aller, le retirer, **donner un compas** à un joueur (sans rituel), recevoir le | `/claim [selection|suivi|discussion|livre|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins),.
+- **Réglages** (menu *Réglages* ou `claims.ritual.*`) : offrande (étoile, cœur de la mer, netherite...), crédits par offrande, nuit seulement, membres présents, annonce, éclair, boussoles, | `/claim [selection|suivi|discussion|livre|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins), ; coût d'un chunk, 64 chunks max par territoire (`claims.max-chunks`), territoire d'un seul bloc (`claims.adjacent`), mondes autorisés (`claims.worlds`, vide = tous sauf la salle d'attente). La suppression d'une faction libère son territoire (étoiles en attente rendues). Données dans `plugins/XSMP/claims.yml` et `ritual.yml`.
 
 ### Carte web personnelle (`/carte`)
 Chaque joueur a **sa propre carte** dans le navigateur, qui ne montre **que les chunks qu'il a chargés lui-même** (pas la carte du serveur : rien à espionner). Vue de dessus avec les couleurs des blocs, zoom et déplacement, sa position, Overworld / Nether / End.
@@ -200,7 +207,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/parametres` (`/settings`, `/options`) | Menu des paramètres du joueur : chat, notifications, affichage, confidentialité. |
 | `/profile [nom\|sauver\|liste]` (`/profil`) | Profils d'inventaire (admins et permission `xsmp.profile`). |
 | `/carte [nouveau]` (`/map`) | Lien vers ta carte web personnelle (seulement ce que tu as exploré). |
-| `/claim [demander\|bords]` (`/territoire`) | Territoire de ta faction : demander le chunk où tu es (validé par un admin), voir les bords, demandes en cours. |
+| `/claim [selection\|suivi\|discussion\|livre\|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins), sélection au Compas du Géomètre, où est l'autel, le livre du rituel, les bords du chunk. |
 | `/vocab [top]` (`/quiz`) | Jeu de vocabulaire : question en cours ou temps avant la prochaine, tes victoires ; `/vocab top` : classement. Admins : `/vocab menu`, `/vocab start` (question maintenant), `/vocab stop` (annuler). |
 
 `/xsmp` sans argument affiche aux joueurs la liste de leurs commandes.
@@ -220,11 +227,12 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp restart cancel` | Annule le redémarrage |
 | `/xsmp reload` | Recharge la config et télécharge la dernière version |
 | `/xsmp version` | Vérifie la version sans rien télécharger |
-| `/xsmp rangs setup` | Crée les groupes LuckPerms `majorant`, `maire` et `mvp` (à faire une fois) |
+| `/xsmp rangs setup` | Crée les groupes LuckPerms `admin`, `matheux` et `modo` (à faire une fois) |
+| `/xsmp rangs migrer` | Passe des anciens rangs (majorant, maire, mvp) aux nouveaux, avec confirmation |
 | `/xsmp rangs` | Liste les rangs et les joueurs connectés |
-| `/xsmp rang <joueur> <majorant\|maire\|mvp\|prepa>` | Donne un rang (via LuckPerms) |
+| `/xsmp rang <joueur> <admin\|matheux\|modo\|prepa>` | Donne un rang (via LuckPerms) |
 | `/xsmp morts` | GUI des compteurs de morts / Minorant |
-| `/xsmp morts set <joueur> <nombre>` | Change le nombre de morts d'un joueur |
+| `/xsmp morts set <Aussi : `demandes`, `voir <id>`, `discussion <id>`, `montrer <id>` (contours en particules), `credits <faction|joueur> <n|+n|-n>` |ombre>` | Change le nombre de morts d'un joueur |
 | `/xsmp morts reset [joueur]` | Remet à zéro un joueur ou tout le monde |
 | `/xsmp commandes` | GUI pour activer / désactiver les commandes joueurs |
 | `/xsmp pack` | État du pack de ressources (et te le renvoie) |
@@ -232,12 +240,13 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp coffres` | Coffres de mort : réglages et coffres en attente (GUI, ou liste dans la console) |
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
-| `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]` |
+| `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]`, `discussion <joueur>` (fil de messages), `message <joueur> <texte>` (écrire au candidat), `activer` / `desactiver` (marche aussi depuis la console du panel) |
 | `/xsmp pickup [on\|off]` | Ramasser ou non les objets au sol, rien que pour toi (sans argument : inverse). Pratique pour inspecter un coffre de mort ou une base sans rien prendre. Gardé après déconnexion, aussi dans le panneau `/xsmp` |
 | `/xsmp web [code]` | Éditeur web du formulaire et des réglages des candidatures : sans argument, donne le lien ; avec le code donné par le site, affiche le récap à appliquer |
-| `/xsmp claims` | Claims de faction (GUI) : demandes, crédits, chunks, réglages. Aussi : `voir <id>`, `credits <faction> <n\|+n\|-n>` |
+| `/xsmp claims` | Territoires (GUI) : demandes, autel, crédits, chunks, réglages. Aussi : `demandes`, `voir <id>`, `discussion <id>`, `montrer <id>` (contours en particules), `credits <faction\|joueur> <n\|+n\|-n>` |
+| `/xsmp rituel` | Autel du rituel (GUI) : `placer` (là où tu es), `retirer`, `tp`, `compas <joueur>`, `| `/claim [selection|suivi|discussion|livre|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins), [joueur]` |
 
-**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` (op), `xsmp.sus` (op), `xsmp.profile` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen`, `xsmp.settings`, `xsmp.map`, `xsmp.claim` (tout le monde).
+**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` (op), `xsmp.sus` (op), `xsmp.profile` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.admin` (op) / `xsmp.rank.matheux` / `xsmp.rank.modo` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen`, `xsmp.settings`, `xsmp.map`, `xsmp.claim` (tout le monde).
 
 ## Installation
 
@@ -250,7 +259,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
    - colle le token dans `updater.token`, puis tape `/xsmp reload`.
 4. Sur ton panel, active le **redémarrage automatique** quand le serveur s'arrête, pour que `/xsmp restart` relance bien le serveur. Si tu lances le serveur avec un script en boucle, mets plutôt `restart.method: SCRIPT`.
 5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Réglages* → *Discord*.
-6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois et `/xsmp rang <pseudo> majorant` (ou `maire`, `mvp`).
+6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois (ou `/xsmp rangs migrer` si tu avais les anciens rangs) et `/xsmp rang <pseudo> matheux` (ou `admin`, `modo`).
 7. En jeu : `/xsmp` pour régler les horaires, la whitelist, les rappels, les commandes et les morts.
 
 Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format [MiniMessage](https://docs.papermc.io/adventure/minimessage/format). Les horaires, la whitelist et les rappels sont stockés dans `plugins/XSMP/data.yml`.

@@ -1,5 +1,6 @@
 package fr.slipers.xsmp.rank;
 
+import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.Glyphs;
 import fr.slipers.xsmp.util.Text;
@@ -69,18 +70,30 @@ public final class RankManager implements Listener {
         return Bukkit.getScoreboardManager().getMainScoreboard();
     }
 
-    /** Rang calculé depuis les permissions (thread principal). */
+    /** Ancienne permission du rang Majorant, devenu Matheux (groupes LuckPerms pas encore migrés). */
+    private static final String LEGACY_MAJORANT = "xsmp.rank.majorant";
+
+    /** Rang calculé depuis les permissions (thread principal) : les ops et les admins XSMP sont Admin. */
     public Rank rankOf(Player player) {
+        if (player.isOp() || player.hasPermission(Perms.ADMIN)) {
+            return Rank.ADMIN;
+        }
         for (Rank r : Rank.values()) {
-            if (r != Rank.PREPARATIONNAIRE && !r.automatic() && player.hasPermission(r.permission())) {
+            if (!r.isDefault() && !r.automatic() && player.hasPermission(r.permission())) {
                 return r;
             }
         }
-        return Rank.PREPARATIONNAIRE;
+        if (player.hasPermission(LEGACY_MAJORANT)) {
+            return Rank.MATHEUX;
+        }
+        return Rank.PREPA;
     }
 
-    /** Rang affiché : Minorant pour le joueur qui a le plus de morts, sinon son rang. */
+    /** Rang affiché : Void pour un candidat en salle d'attente, Minorant pour le joueur qui a le plus de morts, sinon son rang. */
     public Rank displayRank(Player player) {
+        if (plugin.applications() != null && plugin.applications().isWaiting(player)) {
+            return Rank.VOID;
+        }
         if (plugin.deaths() != null && plugin.deaths().isMinorant(player.getUniqueId())) {
             return Rank.MINORANT;
         }
@@ -89,7 +102,7 @@ public final class RankManager implements Listener {
 
     /** Dernier rang affiché connu (utilisable depuis le chat asynchrone). */
     public Rank cachedRank(UUID uuid) {
-        return ranks.getOrDefault(uuid, Rank.PREPARATIONNAIRE);
+        return ranks.getOrDefault(uuid, Rank.PREPA);
     }
 
     /** Badge du rang : glyphe du pack, ou texte si le pack est désactivé. */
@@ -195,31 +208,48 @@ public final class RankManager implements Listener {
 
     /** Commandes LuckPerms pour créer le groupe d'un rang (sans effet s'il existe déjà). */
     public static List<String> groupSetupCommands(Rank rank) {
-        if (rank.automatic() || rank == Rank.PREPARATIONNAIRE) {
+        if (rank.automatic() || rank.isDefault()) {
             return List.of();
         }
         String g = rank.luckPermsGroup();
-        return List.of("lp creategroup " + g,
+        List<String> cmds = new ArrayList<>(List.of("lp creategroup " + g,
                 "lp group " + g + " setweight " + rank.listOrder(),
-                "lp group " + g + " permission set " + rank.permission() + " true");
+                "lp group " + g + " permission set " + rank.permission() + " true",
+                "lp group " + g + " setdisplayname " + rank.label()));
+        if (rank == Rank.ADMIN) {
+            // Le groupe admin a tous les droits (comme l'ancien groupe majorant)
+            cmds.add("lp group " + g + " permission set * true");
+        }
+        return cmds;
     }
 
-    /** Commandes LuckPerms pour créer les groupes de rangs. */
+    /** Commandes LuckPerms pour créer les groupes de rangs (admin, matheux, modo ; default = Prépa). */
     public static List<String> luckPermsSetupCommands() {
-        return List.of(
-                "lp creategroup majorant",
-                "lp creategroup maire",
-                "lp creategroup mvp",
-                "lp group majorant setweight 300",
-                "lp group maire setweight 200",
-                "lp group mvp setweight 150",
-                "lp group majorant permission set xsmp.rank.majorant true",
-                "lp group majorant permission set * true",
-                "lp group maire permission set xsmp.rank.maire true",
-                "lp group mvp permission set xsmp.rank.mvp true",
-                "lp group majorant setdisplayname Majorant",
-                "lp group maire setdisplayname Maire",
-                "lp group mvp setdisplayname MVP",
-                "lp group default setdisplayname Préparationnaire");
+        List<String> cmds = new ArrayList<>();
+        for (Rank r : Rank.values()) {
+            cmds.addAll(groupSetupCommands(r));
+        }
+        cmds.add("lp group default setdisplayname Prépa");
+        return cmds;
+    }
+
+    /**
+     * Passage des anciens rangs aux nouveaux : le groupe majorant devient matheux SANS le « * » (juste le tag),
+     * maire et mvp sont supprimés (leurs joueurs repassent Prépa). {@code keepAdmin} : pseudo mis d'abord dans le
+     * groupe admin (celui qui lance la migration, pour qu'il ne perde pas ses droits s'il les tenait du « * »).
+     */
+    public static List<String> migrationCommands(String keepAdmin) {
+        List<String> cmds = new ArrayList<>(groupSetupCommands(Rank.ADMIN));
+        if (keepAdmin != null) {
+            cmds.add("lp user " + keepAdmin + " parent add admin");
+        }
+        cmds.addAll(List.of(
+                "lp group majorant rename matheux",
+                "lp group matheux permission unset *",
+                "lp group matheux permission unset " + LEGACY_MAJORANT,
+                "lp deletegroup maire",
+                "lp deletegroup mvp"));
+        cmds.addAll(luckPermsSetupCommands());
+        return cmds;
     }
 }

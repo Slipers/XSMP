@@ -28,6 +28,7 @@ public final class Application {
         RECEIVED("Reçue, en attente d'un admin", "#ffd23f", "Reçue"),
         SEEN("Consultée par un admin", "#7fe7ff", "Consultée"),
         REVIEWING("En cours d'examen", "#b87dff", "En cours d'examen"),
+        ATTENTION("Nécessite une plus grande attention", "#ff9f43", "Plus grande attention"),
         ALMOST("Bientôt une réponse", "#7bed9f", "Décision imminente");
 
         private final String label;
@@ -55,6 +56,45 @@ public final class Application {
 
     /** Une question et la réponse donnée, figées à l'envoi (le formulaire peut changer ensuite). */
     public record Answer(String question, String answer, boolean refused) {
+    }
+
+    /** Un message de la discussion entre l'équipe et le candidat. */
+    public record Message(boolean staff, String author, String text, long at) {
+    }
+
+    /** Discussion équipe ↔ candidat, et dernières lectures de chaque côté. */
+    private final List<Message> messages = new ArrayList<>();
+    private long staffReadAt;
+    private long playerReadAt;
+
+    public List<Message> messages() {
+        return messages;
+    }
+
+    public long staffReadAt() {
+        return staffReadAt;
+    }
+
+    public void staffReadAt(long value) {
+        this.staffReadAt = value;
+    }
+
+    public long playerReadAt() {
+        return playerReadAt;
+    }
+
+    public void playerReadAt(long value) {
+        this.playerReadAt = value;
+    }
+
+    /** Messages de l'équipe pas encore lus par le candidat. */
+    public int unreadByPlayer() {
+        return (int) messages.stream().filter(m -> m.staff() && m.at() > playerReadAt).count();
+    }
+
+    /** Réponses du candidat pas encore lues par l'équipe. */
+    public int unreadByStaff() {
+        return (int) messages.stream().filter(m -> !m.staff() && m.at() > staffReadAt).count();
     }
 
     /** Refus : délai avant de pouvoir recandidater (0 = tout de suite, -1 = jamais). */
@@ -231,6 +271,9 @@ public final class Application {
         status = Status.DRAFT;
         stage = Stage.RECEIVED;
         draft.clear();
+        messages.clear();
+        staffReadAt = 0;
+        playerReadAt = 0;
     }
 
     /** Numéro de candidature : "#E89730". */
@@ -269,6 +312,18 @@ public final class Application {
         s.set("public-note", publicNote);
         s.set("attempts", attempts == 0 ? null : attempts);
         s.set("welcomed", welcomed ? null : false);
+        List<Map<String, Object>> thread = new ArrayList<>();
+        for (Message m : messages) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("from", m.staff() ? "staff" : "player");
+            map.put("by", m.author());
+            map.put("text", m.text());
+            map.put("at", m.at());
+            thread.add(map);
+        }
+        s.set("messages", thread.isEmpty() ? null : thread);
+        s.set("staff-read", staffReadAt == 0 ? null : staffReadAt);
+        s.set("player-read", playerReadAt == 0 ? null : playerReadAt);
     }
 
     public static Application load(UUID uuid, ConfigurationSection s) {
@@ -305,6 +360,13 @@ public final class Application {
         a.publicNote = s.getString("public-note");
         a.attempts = s.getInt("attempts");
         a.welcomed = s.getBoolean("welcomed", true);
+        for (Map<?, ?> m : s.getMapList("messages")) {
+            Object at = m.get("at");
+            a.messages.add(new Message("staff".equals(m.get("from")), String.valueOf(m.get("by")), String.valueOf(m.get("text")),
+                    at instanceof Number n ? n.longValue() : 0L));
+        }
+        a.staffReadAt = s.getLong("staff-read");
+        a.playerReadAt = s.getLong("player-read");
         return a;
     }
 }
