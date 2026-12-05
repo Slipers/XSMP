@@ -32,6 +32,7 @@ import fr.slipers.xsmp.restart.RestartManager;
 import fr.slipers.xsmp.update.HotSwap;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Text;
+import fr.slipers.xsmp.web.WebEditor;
 import fr.slipers.xsmp.gui.Menu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
@@ -69,6 +70,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private VocabQuiz vocab;
     private ApplicationManager applications;
     private AdminPickup pickup;
+    private WebEditor webEditor;
     private boolean hotSwapping;
 
     @Override
@@ -114,6 +116,7 @@ public final class XSMPPlugin extends JavaPlugin {
         applications = new ApplicationManager(this);
         applications.load();
         pickup = new AdminPickup(this);
+        webEditor = new WebEditor(this);
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -397,6 +400,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public ApplicationManager applications() {
         return applications;
+    }
+
+    public WebEditor webEditor() {
+        return webEditor;
     }
 
     public AdminPickup pickup() {

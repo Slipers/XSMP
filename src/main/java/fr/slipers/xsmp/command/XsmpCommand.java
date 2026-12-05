@@ -53,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -107,6 +107,7 @@ public final class XsmpCommand implements TabExecutor {
             case "candidatures", "candidature", "cands", "applications" ->
                     new ApplicationCommand(plugin).admin(sender, Arrays.copyOfRange(args, 1, args.length));
             case "pickup", "ramassage", "ramasser" -> pickup(sender, label, args);
+            case "web", "editeur", "éditeur", "editor" -> plugin.webEditor().command(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
                     new CommandsMenu(plugin, player).open();
@@ -434,6 +435,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
         line(sender, l, "candidatures [liste|voir|accepter|refuser]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
         line(sender, l, "pickup [on|off]", "Ramasser ou non les objets au sol (rien que pour toi)");
+        line(sender, l, "web [code]", "Éditeur web : formulaire et réglages des candidatures");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }
@@ -720,6 +722,9 @@ public final class XsmpCommand implements TabExecutor {
         }
         if ((sub.equals("pickup") || sub.equals("ramassage") || sub.equals("ramasser")) && args.length == 2) {
             return filter(List.of("on", "off"), args[1]);
+        }
+        if ((sub.equals("web") || sub.equals("editeur") || sub.equals("éditeur") || sub.equals("editor")) && args.length == 2) {
+            return filter(List.of("annuler"), args[1]);
         }
         if (sub.equals("restart") && args.length == 2) {
             return filter(List.of("10s", "30s", "1m", "5m", "10m", "30m", "1h", "cancel"), args[1]);

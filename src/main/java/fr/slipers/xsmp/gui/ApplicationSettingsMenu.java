@@ -148,6 +148,10 @@ public final class ApplicationSettingsMenu extends Menu {
                     closeLater();
                     apps.preview(viewer);
                 });
+        set(8, fr.slipers.xsmp.web.WebEditor.button(), click -> {
+            closeLater();
+            plugin.webEditor().open(viewer);
+        });
         set(53, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
     }
 }

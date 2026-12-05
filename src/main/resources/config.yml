@@ -318,6 +318,15 @@ applications:
     submitted-kick: "<white>Merci pour ta candidature <#ff7aa8><bold>#<number></bold></#ff7aa8> !\n\n<gray>Tu pourras suivre son avancement en te reconnectant.\n<gray>À bientôt !"
     rules-kick: "<white>Tu dois accepter le règlement pour jouer sur le serveur.\n\n<gray>Reconnecte-toi pour recommencer ta candidature."
 
+web-editor:
+  # /xsmp web : ouvre le formulaire et les réglages des candidatures dans un éditeur web (comme l'éditeur LuckPerms).
+  # Le plugin dépose les questions et réglages (jamais de pseudo, de réponse ni de token) sur un service de partage
+  # public, le site les affiche, puis te donne une commande /xsmp web <code> pour récupérer tes modifications.
+  # Rien n'est appliqué sans ton clic sur [Appliquer] dans le chat.
+  url: "https://slipers.github.io/XSMP-web/"
+  # Durée de validité d'un lien, en minutes (un lien ne sert qu'une fois)
+  expire-minutes: 60
+
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "
 

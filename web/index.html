@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Éditeur web · XSMP</title>
+  <meta name="description" content="Éditeur web du formulaire de candidature du plugin XSMP : questions, réglages et aperçu en direct.">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="./" title="Accueil de l'éditeur">
+      <img src="logo.png" alt="" width="40" height="40">
+      <span class="brand-text">
+        <strong>Éditeur web</strong>
+        <span id="server-name" class="server-name mc">XSMP</span>
+      </span>
+    </a>
+    <div class="topbar-right" id="topbar-right"></div>
+  </header>
+
+  <main id="view">
+    <div class="center-state">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Chargement…</p>
+    </div>
+  </main>
+
+  <div id="tooltip" class="mc-tooltip mc" role="tooltip" hidden></div>
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <noscript><p class="noscript">L'éditeur a besoin de JavaScript.</p></noscript>
+
+  <script src="mm.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

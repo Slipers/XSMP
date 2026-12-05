@@ -312,6 +312,10 @@ public final class CategoryMenu extends Menu {
         set(32, Items.item(Material.BOOKSHELF, "<gold><bold>Historique",
                         "<gray>Toutes les candidatures : acceptées,", "<gray>refusées (avec motif et délai)...", "", "<yellow>▸ Clic pour ouvrir"),
                 click -> navigate(new ApplicationsMenu(plugin, viewer, ApplicationsMenu.Filter.ALL, 0)));
+        set(40, fr.slipers.xsmp.web.WebEditor.button(), click -> {
+            closeLater();
+            plugin.webEditor().open(viewer);
+        });
     }
 
     // ───────────────────────────── Joueurs ─────────────────────────────

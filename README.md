@@ -131,6 +131,14 @@ Un joueur sans candidature acceptée arrive dans une **salle d'attente** : dans 
 - **Factions** : nom, couleur, tag coloré après le pseudo (tab list, au-dessus de la tête, chat) ou étiquette visible des admins seulement, point d'apparition (arrivée et réapparition sans lit), chat de faction (message commençant par `!`).
 - Questions et factions dans `plugins/XSMP/candidatures.yml`, dossiers dans `candidatures-data.yml` : tout se règle dans le menu, inutile d'y toucher.
 
+#### Éditeur web (comme l'éditeur LuckPerms)
+Le formulaire et les réglages des candidatures se modifient aussi depuis un navigateur, sur [slipers.github.io/XSMP-web](https://slipers.github.io/XSMP-web/) ([démo](https://slipers.github.io/XSMP-web/#demo)) :
+1. `/xsmp web` (ou le bouton **✎ Éditeur web** dans *Candidatures & factions*, *Formulaire* et *Réglages*) donne un lien cliquable dans le chat.
+2. Sur le site : questions (glisser-déposer, 4 types, choix, réponses éliminatoires, pages du règlement avec mise en forme), réglages et messages, avec un **aperçu en direct** du chat du candidat, du livre du règlement, du récapitulatif et des écrans (title, déconnexions).
+3. **Enregistrer** donne une commande `/xsmp web <code>` : en jeu, le récap des changements s'affiche avec **[Appliquer]** / **[Annuler]**. Rien ne change avant le clic sur Appliquer.
+
+Le lien ne sert qu'une fois et expire au bout d'une heure (`web-editor.expire-minutes`). Les données passent par [pastes.dev](https://pastes.dev) : uniquement les questions et les réglages, jamais de pseudo, de réponse ni de secret. Le navigateur garde un brouillon : si le lien expire, rouvre `/xsmp web` et clique sur « Reprendre ». Les menus en jeu restent disponibles.
+
 ### Commandes pour les joueurs
 Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coords`). Les doublons `/xsmp:…` sont masqués de l'autocomplétion. Chaque commande peut être **désactivée** dans le GUI (`/xsmp` → *Joueurs* → *Commandes*). Elle ne marche alors plus pour personne et disparaît de l'autocomplétion.
 
@@ -179,6 +187,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
 | `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]` |
 | `/xsmp pickup [on\|off]` | Ramasser ou non les objets au sol, rien que pour toi (sans argument : inverse). Pratique pour inspecter un coffre de mort ou une base sans rien prendre. Gardé après déconnexion, aussi dans le panneau `/xsmp` |
+| `/xsmp web [code]` | Éditeur web du formulaire et des réglages des candidatures : sans argument, donne le lien ; avec le code donné par le site, affiche le récap à appliquer |
 
 **Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` (op), `xsmp.sus` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.majorant` / `xsmp.rank.maire` / `xsmp.rank.mvp` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen` (tout le monde).
 
@@ -214,6 +223,12 @@ Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format 
 ```
 
 Le script compile le plugin, publie le pack de ressources sur le repo public `Slipers/XSMP-pack` s'il a changé, met à jour la version, crée le tag `v1.0.1` et pousse le tout. GitHub Actions vérifie que le pack en ligne correspond, puis publie `XSMP.jar` dans une release. Sur le serveur, la nouvelle version s'installe toute seule dans les 10 minutes (ou tout de suite avec `/xsmp reload`), sans redémarrage.
+
+Le site de l'éditeur web (dossier `web/`) se publie à part sur le repo public `Slipers/XSMP-web` (GitHub Pages) :
+
+```powershell
+.\scripts\publish-web.ps1 "message"
+```
 
 ## Compiler soi-même
 
