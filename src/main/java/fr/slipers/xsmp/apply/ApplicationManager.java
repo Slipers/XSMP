@@ -328,6 +328,10 @@ public final class ApplicationManager implements Listener {
         } catch (IOException e) {
             plugin.getLogger().warning("Impossible d'enregistrer candidatures.yml : " + e.getMessage());
         }
+        if (plugin.rules() != null) {
+            // Règlement modifié (menus, livre importé, éditeur web) : tout le monde devra l'accepter à nouveau
+            plugin.rules().formSaved();
+        }
     }
 
     public void saveData() {
@@ -1069,6 +1073,8 @@ public final class ApplicationManager implements Listener {
             app.adminNote("⚠ Réponse éliminatoire : " + refusal);
         }
         saveData();
+        // Il vient de lire et d'accepter le règlement dans le formulaire
+        plugin.rules().accept(p.getUniqueId());
         plugin.getLogger().info("Nouvelle candidature #" + app.number() + " de " + p.getName() + ".");
         notifyAdmins(app);
         p.kick(Text.mm("<server>\n\n" + submittedKick().replace("<number>", app.number())));

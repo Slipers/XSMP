@@ -89,11 +89,11 @@ public final class ExploredMap implements Listener {
     private record Painted(int cx, int cz, int[] argb) {
     }
 
-    private record Pos(String world, double x, double z, float yaw) {
+    record Pos(String world, double x, double z, float yaw) {
     }
 
     /** Les chunks vus par un joueur : monde → région → 1 bit par chunk. */
-    private static final class Explored {
+    static final class Explored {
         final Map<String, Map<Long, long[]>> worlds = new HashMap<>();
         volatile long lastUse = System.currentTimeMillis();
         boolean dirty;
@@ -159,6 +159,8 @@ public final class ExploredMap implements Listener {
     private BukkitTask tickTask;
     private BukkitTask slowTask;
     private byte[] page;
+    private final GitHubMapSync github;
+    private volatile boolean githubActive;
 
     public ExploredMap(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -169,6 +171,7 @@ public final class ExploredMap implements Listener {
         for (int i = 0; i < locks.length; i++) {
             locks[i] = new Object();
         }
+        this.github = new GitHubMapSync(plugin, this, root);
     }
 
     // ───────────────────────────── Réglages ─────────────────────────────
@@ -205,13 +208,53 @@ public final class ExploredMap implements Listener {
         return Math.max(1, Math.min(32, cfg().getInt("map.chunks-per-tick", 6)));
     }
 
-    /** Le serveur web tourne-t-il ? Sinon {@link #error()} dit pourquoi. */
+    /** Cartes publiées sur GitHub (par défaut) plutôt que par le petit site du plugin. */
+    public boolean onGitHub() {
+        return !"SERVEUR".equalsIgnoreCase(cfg().getString("map.hosting", "GITHUB").strip());
+    }
+
+    /** La carte marche-t-elle ? Sinon {@link #error()} dit pourquoi. */
     public boolean running() {
-        return http != null;
+        return githubActive ? github.error() == null : http != null;
     }
 
     public String error() {
-        return httpError;
+        return githubActive ? github.error() : httpError;
+    }
+
+    // ───────────────────────────── GitHub (menus) ─────────────────────────────
+
+    public String githubRepository() {
+        return github.repository();
+    }
+
+    public int githubInterval() {
+        return github.intervalMinutes();
+    }
+
+    public boolean githubConfigured() {
+        return github.configured();
+    }
+
+    public long githubLastSync() {
+        return github.lastSync();
+    }
+
+    public int githubLastUploads() {
+        return github.lastUploads();
+    }
+
+    public int githubBacklog() {
+        return github.backlog();
+    }
+
+    public boolean githubSyncing() {
+        return github.syncing();
+    }
+
+    /** Envoie les cartes sur GitHub dans la minute. */
+    public void githubSyncSoon() {
+        github.requestSoon();
     }
 
     // ───────────────────────────── Démarrage / arrêt ─────────────────────────────
@@ -246,7 +289,15 @@ public final class ExploredMap implements Listener {
         }
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 1L);
         slowTask = Bukkit.getScheduler().runTaskTimer(plugin, this::slow, 100L, 100L);
-        startHttp();
+        if (onGitHub()) {
+            githubActive = true;
+            github.start();
+            String problem = github.setupProblem();
+            plugin.getLogger().info("Carte : publiée sur GitHub (" + github.repository() + ", toutes les " + github.intervalMinutes() + " min)"
+                    + (problem == null ? "." : " — " + problem + "."));
+        } else {
+            startHttp();
+        }
     }
 
     private void startHttp() {
@@ -281,6 +332,8 @@ public final class ExploredMap implements Listener {
             http.stop(0);
             http = null;
         }
+        github.stop();
+        githubActive = false;
         if (worker != null) {
             ExecutorService w = worker;
             worker = null;
@@ -688,6 +741,15 @@ public final class ExploredMap implements Listener {
     // ───────────────────────────── Fichiers ─────────────────────────────
 
     private Explored loadPlayer(UUID id) {
+        try {
+            return readPlayer(id);
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Carte : lecture impossible de " + id + ".bin");
+            return new Explored();
+        }
+    }
+
+    private Explored readPlayer(UUID id) throws IOException {
         Explored ex = new Explored();
         File f = new File(playersDir, id + ".bin");
         if (!f.isFile()) {
@@ -697,10 +759,43 @@ public final class ExploredMap implements Listener {
             if (in.readInt() == MAGIC) {
                 readWorlds(in, ex.worlds);
             }
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("Carte : lecture impossible de " + f.getName());
         }
         return ex;
+    }
+
+    // ───────────────────────────── Pour l'envoi sur GitHub ─────────────────────────────
+
+    /** Les chunks explorés d'un joueur, sans le garder en mémoire s'il n'y est pas (null si son fichier est illisible). */
+    Explored peekExplored(UUID id) {
+        Explored ex = explored.get(id);
+        if (ex != null) {
+            return ex;
+        }
+        try {
+            return readPlayer(id);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    Map<UUID, String> linksSnapshot() {
+        return Map.copyOf(tokens);
+    }
+
+    List<MapWorld> worldList() {
+        return worlds;
+    }
+
+    File tileFile(String world, int rx, int rz) {
+        return new File(new File(tilesDir, world), rx + "_" + rz + ".png");
+    }
+
+    Pos position(UUID id) {
+        return positions.get(id);
+    }
+
+    String nameOf(UUID id) {
+        return names.getOrDefault(id, "");
     }
 
     private void savePlayer(UUID id, Explored ex) {
@@ -858,8 +953,11 @@ public final class ExploredMap implements Listener {
             tokens.put(p.getUniqueId(), token);
             owners.put(token, p.getUniqueId());
             saveLinks();
+            if (githubActive) {
+                github.requestSoon();
+            }
         }
-        return publicUrl() + "/c/" + token + "/";
+        return githubActive ? github.link(token) : publicUrl() + "/c/" + token + "/";
     }
 
     /** Nombre de chunks explorés par un joueur (pour les menus). */
@@ -874,7 +972,17 @@ public final class ExploredMap implements Listener {
             Text.send(p, "<prefix><gray>La carte web n'est pas activée sur ce serveur.");
             return;
         }
+        if (githubActive && !github.configured()) {
+            Text.send(p, "<prefix><gray>La carte n'est pas encore reliée à GitHub" + (p.hasPermission(fr.slipers.xsmp.Perms.ADMIN)
+                    ? " : " + Text.escape(github.setupProblem()) + "." : " : un admin doit finir de la régler."));
+            return;
+        }
+        boolean fresh = !tokens.containsKey(p.getUniqueId()) || renew;
         String url = link(p, renew);
+        if (githubActive && fresh) {
+            Text.send(p, "<prefix><gray>Ta carte se prépare : elle arrive dans une à deux minutes, puis se met à jour toutes les "
+                    + github.intervalMinutes() + " min.");
+        }
         Text.send(p, "<prefix>" + (renew ? "<green>Nouveau lien créé (l'ancien ne marche plus). " : "")
                 + "<gray>Ta carte : <click:open_url:'" + url + "'><hover:show_text:'<gray>Ouvrir ta carte dans le navigateur'>"
                 + "<#7fe7ff><bold>[Ouvrir ma carte]</bold></hover></click> <dark_gray>— <gray>tu n'y vois que ce que tu as exploré.");
@@ -957,12 +1065,14 @@ public final class ExploredMap implements Listener {
 
     /** Région masquée : seuls les chunks explorés par le joueur restent visibles. */
     private byte[] tile(UUID owner, String world, int rx, int rz) throws IOException {
+        long[] bits = exploredOf(owner).bits(world, regionKey(rx, rz));
+        return bits == null ? null : maskedTile(bits, world, rx, rz);
+    }
+
+    /** L'image d'une région où ne restent que les chunks de {@code bits} (null si la région n'est pas dessinée). */
+    byte[] maskedTile(long[] bits, String world, int rx, int rz) throws IOException {
         long key = regionKey(rx, rz);
-        long[] bits = exploredOf(owner).bits(world, key);
-        if (bits == null) {
-            return null;
-        }
-        File file = new File(new File(tilesDir, world), rx + "_" + rz + ".png");
+        File file = tileFile(world, rx, rz);
         BufferedImage src;
         synchronized (lock(world, key)) {
             if (!file.isFile()) {

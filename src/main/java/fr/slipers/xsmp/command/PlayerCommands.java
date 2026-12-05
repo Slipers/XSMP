@@ -73,6 +73,16 @@ public final class PlayerCommands implements Listener {
                 "Ta carte web : seulement ce que tu as exploré", "[nouveau]", "xsmp.map", new MapCommand(plugin)));
         add(new Entry("claim", List.of("territoire", "terrain"), Material.GREEN_BANNER,
                 "Territoire de ta faction : demander un chunk, voir les bords", "[demander|bords]", "xsmp.claim", new ClaimCommand(plugin)));
+        add(new Entry("reglement", List.of("regles", "rules"), Material.WRITTEN_BOOK,
+                "Relire le règlement du serveur", "", "xsmp.rules", new RulesCommand(plugin)));
+        add(new Entry("home", List.of("maison"), Material.RED_BED,
+                "Se téléporter à un de ses homes", "[nom]", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.HOME)));
+        add(new Entry("homes", List.of("maisons", "listhomes"), Material.WHITE_BED,
+                "Menu de ses homes : y aller, en poser, les gérer", "", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.LIST)));
+        add(new Entry("sethome", List.of("addhome", "createhome"), Material.LIME_BED,
+                "Poser un home là où on est (ou le déplacer)", "[nom]", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.SET)));
+        add(new Entry("delhome", List.of("deletehome", "removehome", "rmhome"), Material.BARRIER,
+                "Supprimer un de ses homes", "<nom>", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.DELETE)));
     }
 
     private void add(Entry entry) {

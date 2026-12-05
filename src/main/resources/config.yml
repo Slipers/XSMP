@@ -306,6 +306,9 @@ applications:
     announce: true
   # Secondes de lecture avant de pouvoir cliquer « J'accepte le règlement » (0 = tout de suite)
   rules-delay: 10
+  # Quand le règlement du formulaire change, chaque joueur (sauf les admins) doit le relire et l'accepter
+  # à sa prochaine connexion (refus = déconnecté, sans rien perdre). /reglement pour le relire.
+  rules-reaccept: true
   # Réponse éliminatoire : false = juste signalée aux admins (⚠), true = candidature refusée tout de suite
   # (le candidat ne sait pas quelle réponse a posé problème)
   auto-refuse: false
@@ -337,6 +340,16 @@ profiles:
   max: 10
   # Téléporter à la position du profil quand on en change (chacun peut le changer dans /profile)
   teleport: true
+
+homes:
+  # /home [nom], /sethome [nom], /delhome <nom>, /homes (menu). Pour l'instant réservés à la permission xsmp.home
+  # (les admins l'ont d'office). Gestion de ceux de tout le monde : /xsmp homes. Données : plugins/XSMP/homes.yml
+  # Homes par joueur (les admins n'ont pas de limite)
+  max: 3
+  # Secondes sans bouger ni prendre de dégâts avant la téléportation (0 = tout de suite ; les admins partent tout de suite)
+  delay: 3
+  # Interdire de poser un home dans le territoire d'une autre faction (les admins peuvent toujours)
+  claims: true
 
 performance:
   # Économies de RAM (/xsmp -> Serveur -> Performances & RAM)
@@ -370,8 +383,25 @@ performance:
 # Sur un panel (Pterodactyl...), ajoute un port en plus au serveur et mets-le ici, puis l'adresse publique dans « url ».
 map:
   enabled: false
+  # Où sont publiées les cartes :
+  #   GITHUB  : sur un dépôt GitHub public, chiffrées (seul le lien /carte d'un joueur ouvre la sienne).
+  #             Rien à ouvrir sur ton panel, le serveur n'héberge rien (recommandé).
+  #   SERVEUR : petit site hébergé par le plugin sur "port" (port à allouer sur ton panel, carte en direct)
+  hosting: GITHUB
+  github:
+    # Dépôt public qui reçoit les cartes (il ne garde qu'un commit, remplacé à chaque envoi)
+    repository: "Slipers/XSMP-cartes"
+    branch: "main"
+    # Jeton GitHub "Fine-grained" limité à ce dépôt, permission "Contents : Read and write".
+    # Crée-le sur https://github.com/settings/personal-access-tokens/new et ne le partage jamais.
+    token: ""
+    # Page qui affiche les cartes (GitHub Pages)
+    viewer: "https://slipers.github.io/XSMP-web/carte/"
+    # Minutes entre deux envois (GitHub garde de toute façon les fichiers 5 min en cache)
+    interval: 5
+  # Mode SERVEUR : port du petit site
   port: 8100
-  # Adresse donnée aux joueurs (ex. : http://mon-serveur.fr:8100) ; vide = devinée (souvent http://localhost:port)
+  # Mode SERVEUR : adresse donnée aux joueurs (ex. : http://mon-serveur.fr:8100) ; vide = devinée (souvent http://localhost:port)
   url: ""
   # Chunks dessinés par tick au maximum (plus = carte plus vite à jour, mais un peu plus de travail pour le serveur)
   chunks-per-tick: 6

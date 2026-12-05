@@ -65,10 +65,12 @@ public final class XSMPPlugin extends JavaPlugin {
     private ServerIcon serverIcon;
     private VocabQuiz vocab;
     private ApplicationManager applications;
+    private fr.slipers.xsmp.apply.RulesConsent rules;
     private AdminPickup pickup;
     private WebEditor webEditor;
     private fr.slipers.xsmp.feature.PlayerSettings settings;
     private fr.slipers.xsmp.profile.ProfileManager profiles;
+    private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.map.ExploredMap map;
     private fr.slipers.xsmp.claim.ClaimManager claims;
@@ -117,6 +119,8 @@ public final class XSMPPlugin extends JavaPlugin {
         vocab.load();
         applications = new ApplicationManager(this);
         applications.load();
+        rules = new fr.slipers.xsmp.apply.RulesConsent(this);
+        rules.load();
         pickup = new AdminPickup(this);
         webEditor = new WebEditor(this);
         settings = new fr.slipers.xsmp.feature.PlayerSettings(this);
@@ -129,6 +133,8 @@ public final class XSMPPlugin extends JavaPlugin {
         ritual = new fr.slipers.xsmp.claim.Ritual(this, compass);
         claims.load();
         ritual.load();
+        homes = new fr.slipers.xsmp.home.HomeManager(this);
+        homes.load();
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
@@ -151,9 +157,11 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(cheatCheck, this);
         pm.registerEvents(vocab, this);
         pm.registerEvents(applications, this);
+        pm.registerEvents(rules, this);
         pm.registerEvents(pickup, this);
         pm.registerEvents(settings, this);
         pm.registerEvents(profiles, this);
+        pm.registerEvents(homes, this);
         pm.registerEvents(performance, this);
         pm.registerEvents(map, this);
         pm.registerEvents(claims, this);
@@ -258,6 +266,9 @@ public final class XSMPPlugin extends JavaPlugin {
         if (profiles != null) {
             profiles.shutdown();
         }
+        if (homes != null) {
+            homes.shutdown();
+        }
         if (vanish != null) {
             vanish.shutdown();
         }
@@ -325,6 +336,7 @@ public final class XSMPPlugin extends JavaPlugin {
         mobs.applyAll();
         vocab.load();
         applications.load();
+        rules.load();
         map.start();
         claims.load();
         ritual.load();
@@ -435,6 +447,11 @@ public final class XSMPPlugin extends JavaPlugin {
         return applications;
     }
 
+    /** Le règlement à (re)faire accepter quand il change. */
+    public fr.slipers.xsmp.apply.RulesConsent rules() {
+        return rules;
+    }
+
     public WebEditor webEditor() {
         return webEditor;
     }
@@ -449,6 +466,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.profile.ProfileManager profiles() {
         return profiles;
+    }
+
+    public fr.slipers.xsmp.home.HomeManager homes() {
+        return homes;
     }
 
     public fr.slipers.xsmp.feature.Performance performance() {

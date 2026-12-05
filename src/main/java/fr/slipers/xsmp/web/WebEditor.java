@@ -90,6 +90,7 @@ public final class WebEditor {
             Setting.bool("accepted.fireworks", "Feux d'artifice"),
             Setting.bool("accepted.announce", "Annonce au serveur"),
             new Setting("rules-delay", Kind.INT, 0, 300, "Temps de lecture du règlement (s)"),
+            Setting.bool("rules-reaccept", "Réaccepter le règlement modifié"),
             Setting.bool("auto-refuse", "Refus automatique"),
             new Setting("auto-refuse-hours", Kind.INT, 0, 720, "Délai après un refus automatique (h)"),
             new Setting("default-refuse-hours", Kind.INT, 1, 720, "Délai de refus par défaut (h)"),
@@ -355,6 +356,7 @@ public final class WebEditor {
         map.put("accepted.fireworks", apps.fireworks());
         map.put("accepted.announce", apps.announceAccepted());
         map.put("rules-delay", apps.rulesDelay());
+        map.put("rules-reaccept", plugin.getConfig().getBoolean("applications.rules-reaccept", true));
         map.put("auto-refuse", apps.autoRefuse());
         map.put("auto-refuse-hours", apps.autoRefuseHours());
         map.put("default-refuse-hours", apps.defaultRefuseHours());

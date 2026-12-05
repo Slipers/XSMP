@@ -84,6 +84,9 @@ public final class ApplicationSettingsMenu extends Screen {
                 KEY + "messages.rules-kick", apps.rulesKick(), 600);
         configNumber(Icon.of(Material.CLOCK), "<white>Temps de lecture du règlement", List.of("<gray>Secondes avant que le candidat", "<gray>puisse cliquer « J'accepte »", "<gray>(0 = tout de suite)."),
                 KEY + "rules-delay", 10, 0, 300, 5, " s", null);
+        configToggle(Icon.of(Material.WRITABLE_BOOK), "<white>Réaccepter le règlement modifié", KEY + "rules-reaccept", true, List.of(
+                "<gray>Quand tu modifies le règlement, chaque", "<gray>joueur (sauf les admins) doit le relire",
+                "<gray>et l'accepter à sa prochaine connexion.", "<gray>Refus = déconnecté, sans rien perdre."), null);
 
         // ── Notifications admin ──
         configToggle(Icon.of(Material.GLOW_ITEM_FRAME), "<white>Titre pour les admins", KEY + "notify.title", true,

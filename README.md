@@ -159,7 +159,9 @@ Un territoire se compte **par chunk** (16×16, toute la hauteur). Il appartient 
 
 ### Carte web personnelle (`/carte`)
 Chaque joueur a **sa propre carte** dans le navigateur, qui ne montre **que les chunks qu'il a chargés lui-même** (pas la carte du serveur : rien à espionner). Vue de dessus avec les couleurs des blocs, zoom et déplacement, sa position, Overworld / Nether / End.
-- **Désactivée par défaut** : il faut un **port en plus** sur le panel. Dans `config.yml` : `map.enabled: true`, `map.port` (8100 par défaut, à ouvrir/allouer sur le panel) et `map.url` (l'adresse publique, ex. `http://ip-du-serveur:8100`). Puis `/xsmp reload`. État et réglages : `/xsmp` → *Réglages* → *Carte web*.
+- **Hébergée sur GitHub** (par défaut, `map.hosting: GITHUB`) : rien à ouvrir sur le panel, le serveur n'héberge rien. Toutes les 5 min (`map.github.interval`), le plugin envoie les cartes sur le dépôt public `Slipers/XSMP-cartes`, **chiffrées** (AES-GCM) avec une clé tirée du lien de chaque joueur : la clé est après le `#` du lien, elle n'arrive jamais chez GitHub, donc personne d'autre ne peut lire une carte. La page est sur `slipers.github.io/XSMP-web/carte/`. Le dépôt ne garde qu'un seul commit, remplacé à chaque envoi (il ne grossit pas). La position du joueur est celle du dernier envoi (grisée s'il est hors ligne).
+- **Mise en route** : crée un jeton GitHub *Fine-grained* limité au dépôt `XSMP-cartes`, permission **Contents : Read and write** (https://github.com/settings/personal-access-tokens/new), mets-le dans `map.github.token`, puis `map.enabled: true` et `/xsmp reload`. État, dernier envoi et bouton *Envoyer maintenant* : `/xsmp` → *Réglages* → *Carte web*.
+- **Mode serveur** (`map.hosting: SERVEUR`) : l'ancien petit site du plugin, en direct, mais il faut un port en plus sur le panel (`map.port`, et `map.url` = l'adresse publique, ex. `http://ip-du-serveur:8100`).
 - `/carte` (ou le bouton **Ma carte** de `/parametres`) donne un lien privé ; `/carte nouveau` en crée un autre et coupe l'ancien (si le lien a fuité).
 - La carte se remplit à partir de l'activation : les zones visitées avant ne sont pas dessinées.
 

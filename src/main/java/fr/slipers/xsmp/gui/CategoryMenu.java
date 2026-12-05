@@ -372,6 +372,14 @@ public final class CategoryMenu extends Screen {
         button(Icon.of(Material.ARMOR_STAND), "<#7bed9f>Paramètres des joueurs", List.of(
                 "<gray>Ce que les joueurs peuvent régler eux-", "<gray>mêmes avec <white>/parametres</white>.", "", "<yellow>▸ Clic pour voir ton menu"),
                 () -> new PlayerSettingsMenu(plugin, viewer, this).open());
+
+        var homes = plugin.homes();
+        button(Icon.of(Material.RED_BED), "<#ffd27f>Homes", List.of(
+                "<gray>/home, /sethome, /delhome, /homes :", "<gray>réservés à la permission <white>xsmp.home</white>",
+                "<gray>(les admins l'ont d'office).", "",
+                "<gray>Homes posés : <white>" + homes.total() + " <dark_gray>(" + homes.owners().size() + " joueur(s))",
+                "<gray>Par joueur : <white>" + homes.max() + " <dark_gray>• <gray>délai : <white>" + homes.delay() + " s",
+                "", "<yellow>▸ Clic pour gérer les homes"), () -> new HomesAdminMenu(plugin, viewer, 0).open());
     }
 
     // ───────────────────────────── Monde ─────────────────────────────

@@ -46,6 +46,7 @@
     { key: 'accepted.fireworks', kind: 'bool', group: 'accepted', label: 'Feux d\'artifice', help: 'Sans dégâts, aux couleurs de sa faction.' },
     { key: 'accepted.announce', kind: 'bool', group: 'accepted', label: 'Annonce au serveur', help: 'Tout le monde voit l\'arrivée du nouveau joueur.' },
     { key: 'rules-delay', kind: 'int', group: 'room', min: 0, max: 300, unit: 's', label: 'Temps de lecture du règlement', help: 'Secondes avant que le candidat puisse cliquer « J\'accepte ». 0 = tout de suite.' },
+    { key: 'rules-reaccept', kind: 'bool', group: 'room', label: 'Réaccepter le règlement modifié', help: 'Quand le règlement change, chaque joueur (sauf les admins) doit le relire et l\'accepter à sa prochaine connexion. Refus = déconnecté, sans rien perdre.' },
     { key: 'auto-refuse', kind: 'bool', group: 'refuse', label: 'Refus automatique', help: 'Désactivé : une réponse éliminatoire est juste signalée aux admins. Activé : la candidature est refusée tout de suite, sans dire au candidat quelle réponse pose problème.' },
     { key: 'auto-refuse-hours', kind: 'int', group: 'refuse', min: 0, max: 720, unit: 'h', label: 'Délai après un refus automatique', help: 'Avant de pouvoir recandidater. 0 = tout de suite.' },
     { key: 'default-refuse-hours', kind: 'int', group: 'refuse', min: 1, max: 720, unit: 'h', label: 'Délai proposé quand un admin refuse', help: 'Modifiable à chaque refus.' },
@@ -407,7 +408,7 @@
       example: EXAMPLE,
       settings: {
         enabled: false, 'waiting-room.title': true, 'notify.title': true, 'notify.sound': true,
-        'accepted.title': true, 'accepted.fireworks': true, 'accepted.announce': true, 'rules-delay': 10, 'auto-refuse': false, 'auto-refuse-hours': 24, 'default-refuse-hours': 24,
+        'accepted.title': true, 'accepted.fireworks': true, 'accepted.announce': true, 'rules-delay': 10, 'rules-reaccept': true, 'auto-refuse': false, 'auto-refuse-hours': 24, 'default-refuse-hours': 24,
         'faction-chat-prefix': '!',
         'messages.welcome': 'Ce serveur est en <gold>whitelist sélective</gold> : pour jouer, réponds à quelques questions. Un admin lira ta candidature et te donnera une réponse.',
         'messages.submitted-kick': '<white>Merci pour ta candidature <#ff7aa8><bold>#<number></bold></#ff7aa8> !\n\n<gray>Tu pourras suivre son avancement en te reconnectant.\n<gray>À bientôt !',

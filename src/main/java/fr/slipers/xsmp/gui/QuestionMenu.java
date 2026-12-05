@@ -300,6 +300,12 @@ public final class QuestionMenu extends Screen {
         text("", "<gray>Le règlement s'affiche en entier dans le menu, avec <green>J'accepte</green>",
                 "<gray>/ <red>Je refuse</red> en bas. S'il refuse, le candidat est déconnecté et",
                 "<gray>devra refaire le formulaire. Pages : <white>" + pages.size());
+        if (plugin.getConfig().getBoolean("applications.rules-reaccept", true)) {
+            long changed = plugin.rules().changedAt();
+            text("<#ffd27f>☰ À chaque modification, tous les joueurs (sauf les admins)", "<#ffd27f>devront l'accepter à nouveau à leur prochaine connexion.",
+                    changed == 0 ? "<dark_gray>Pas encore modifié." : "<gray>Modifié " + ClaimMenu.ago(changed) + " <dark_gray>• <gray>déjà accepté par <white>"
+                            + plugin.rules().acceptedCount() + "</white> joueur(s).");
+        }
         for (int i = 0; i < Math.min(4, pages.size()); i++) {
             String plain = Text.plain(Text.mm(pages.get(i).replace("\\n", " "))).replace('\n', ' ');
             text("<dark_gray>  " + (i + 1) + ". " + Text.escape(plain.length() > 48 ? plain.substring(0, 48) + "…" : plain));

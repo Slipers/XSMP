@@ -94,6 +94,31 @@ commands:
     aliases: [claims, territoire, terrain]
     permission: xsmp.claim
 
+  reglement:
+    description: Relire le règlement du serveur (à accepter à nouveau quand il change)
+    usage: /<command>
+    aliases: [regles, rules]
+    permission: xsmp.rules
+  home:
+    description: Se téléporter à un de tes homes (sans nom avec plusieurs homes, ouvre le menu)
+    usage: /<command> [nom]
+    aliases: [maison]
+    permission: xsmp.home
+  homes:
+    description: Menu de tes homes (y aller, en poser, renommer, supprimer)
+    usage: /<command>
+    aliases: [maisons, listhomes]
+    permission: xsmp.home
+  sethome:
+    description: Pose un home là où tu es (ou déplace celui qui a ce nom)
+    usage: /<command> [nom]
+    aliases: [addhome, createhome]
+    permission: xsmp.home
+  delhome:
+    description: Supprime un de tes homes
+    usage: /<command> <nom>
+    aliases: [deletehome, removehome, rmhome]
+    permission: xsmp.home
   candidature:
     description: Formulaire de candidature (boutons du chat) et état de ta candidature ; /xsmp candidatures pour les admins
     usage: /<command>
@@ -105,6 +130,7 @@ permissions:
     default: op
     children:
       xsmp.profile: true
+      xsmp.home: true
   xsmp.bypass:
     description: Peut se connecter même quand le serveur est fermé (en plus de la whitelist)
     default: false
@@ -168,6 +194,12 @@ permissions:
   xsmp.claim:
     description: Peut faire le rituel et demander un territoire (/claim)
     default: true
+  xsmp.rules:
+    description: Peut relire le règlement (/reglement)
+    default: true
   xsmp.profile:
     description: Profils d'inventaire (/profile) — les admins l'ont d'office
+    default: op
+  xsmp.home:
+    description: Homes (/home, /sethome, /delhome, /homes) — les admins l'ont d'office
     default: op
