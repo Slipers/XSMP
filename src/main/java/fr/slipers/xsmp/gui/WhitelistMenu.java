@@ -3,7 +3,6 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.data.Whitelist;
 import fr.slipers.xsmp.util.Durations;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -17,12 +16,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/**
- * Liste paginée de la whitelist.
- */
-public final class WhitelistMenu extends Menu {
+/** Whitelist des horaires (menu vanilla) : les joueurs autorisés quand le serveur est fermé. */
+public final class WhitelistMenu extends Screen {
 
-    private static final int PER_PAGE = 45;
+    private static final int PER_PAGE = 20;
     /** Pseudos Java (3-16) + préfixes Bedrock courants (. ou *). */
     public static final Pattern NAME = Pattern.compile("^[.*]?[A-Za-z0-9_]{2,16}$");
 
@@ -34,86 +31,58 @@ public final class WhitelistMenu extends Menu {
     }
 
     @Override
-    protected int rows() {
-        return 6;
+    protected String title() {
+        return "<green><bold>Whitelist <reset><gray>(" + plugin.data().whitelist().size() + ")";
     }
 
     @Override
-    protected String title() {
-        return "<dark_gray>Whitelist <gray>(" + plugin.data().whitelist().size() + ")";
+    protected Screen back() {
+        return new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER);
     }
 
     @Override
     protected void build() {
         List<Whitelist.Entry> entries = plugin.data().whitelist().entries();
-        int pages = Math.max(1, (entries.size() + PER_PAGE - 1) / PER_PAGE);
+        int pages = pages(entries.size(), PER_PAGE);
         int current = Math.min(page, pages - 1);
-
-        for (int slot = 0; slot < PER_PAGE; slot++) {
-            clear(slot);
+        text("<gray>Ces joueurs peuvent se connecter même quand le serveur est fermé."
+                + (plugin.getConfig().getBoolean("access.ops-bypass", true) ? " <dark_gray>Les ops ont toujours accès." : ""));
+        if (pages > 1) {
+            text("<dark_gray>Page " + (current + 1) + " / " + pages);
         }
-        for (int i = 0; i < PER_PAGE; i++) {
-            int idx = current * PER_PAGE + i;
-            if (idx >= entries.size()) {
-                break;
-            }
-            Whitelist.Entry e = entries.get(idx);
+        button(Icon.of(Material.OAK_SIGN), "<green>＋ Ajouter par pseudo", List.of("<gray>Un ou plusieurs pseudos, séparés", "<gray>par des espaces ou des virgules."),
+                () -> askText("Ajouter à la whitelist", List.of("<gray>Pseudo(s) à ajouter :"), "", 200, 1, input -> {
+                    if (input.isBlank()) {
+                        return "Écris au moins un pseudo.";
+                    }
+                    addNames(plugin, viewer, input);
+                    return null;
+                }));
+        button(Icon.head(viewer.getUniqueId()), "<green>＋ Joueur connecté", List.of("<gray>Choisis parmi les joueurs en ligne."),
+                () -> new OnlinePlayersMenu(plugin, viewer).open());
+        for (Whitelist.Entry e : slice(entries, current, PER_PAGE)) {
             Player online = e.uuid() != null ? Bukkit.getPlayer(e.uuid()) : Bukkit.getPlayerExact(e.name());
-            List<String> lore = new ArrayList<>();
-            lore.add(online != null ? "<green>● En ligne" : "<gray>● Hors ligne");
-            lore.add("<gray>Ajouté par <white>" + Text.escape(e.addedBy()));
-            lore.add("<gray>le <white>" + Durations.formatAbsolute(Instant.ofEpochMilli(e.addedAt()).atZone(plugin.access().zone())));
+            List<String> tip = new ArrayList<>();
+            tip.add(online != null ? "<green>● En ligne" : "<gray>● Hors ligne");
+            tip.add("<gray>Ajouté par <white>" + Text.escape(e.addedBy()));
+            tip.add("<gray>le <white>" + Durations.formatAbsolute(Instant.ofEpochMilli(e.addedAt()).atZone(plugin.access().zone())));
             if (e.uuid() == null) {
-                lore.add("<dark_gray>(pas encore connecté depuis l'ajout)");
+                tip.add("<dark_gray>(pas encore connecté depuis l'ajout)");
             }
-            lore.add("");
-            lore.add("<red>▸ Clic droit : retirer de la whitelist");
+            tip.add("");
+            tip.add("<red>▸ Clic : retirer de la whitelist");
             String name = e.name();
-            set(i, Items.head(e.uuid(), name, "<white><bold>" + Text.escape(name), lore), click -> {
-                if (!click.isRightClick()) {
-                    return;
-                }
-                if (plugin.data().whitelist().remove(name)) {
-                    plugin.data().save();
-                    Text.send(viewer, "<prefix><gray><white>" + Text.escape(name) + "</white> a été retiré de la whitelist.");
-                    plugin.getLogger().info(viewer.getName() + " a retiré " + name + " de la whitelist.");
-                }
-                refresh();
-            });
+            button(e.uuid() != null ? Icon.head(e.uuid()) : Icon.of(Material.PLAYER_HEAD), (online != null ? "<green>" : "<white>") + Text.escape(name), tip,
+                    () -> confirm("Retirer " + Text.escape(name) + " ?", List.of("<gray>Il ne pourra plus se connecter quand le serveur est fermé."),
+                            "<red>Retirer", () -> {
+                                if (plugin.data().whitelist().remove(name)) {
+                                    plugin.data().save();
+                                    plugin.getLogger().info(viewer.getName() + " a retiré " + name + " de la whitelist.");
+                                }
+                                new WhitelistMenu(plugin, viewer, current).done(Text.escape(name) + " a été retiré de la whitelist.");
+                            }));
         }
-
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER)));
-        if (current > 0) {
-            set(47, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"), click -> navigate(new WhitelistMenu(plugin, viewer, current - 1)));
-        }
-        set(48, Items.item(Material.PLAYER_HEAD, "<green><bold>+ Joueur connecté",
-                        "<gray>Choisis parmi les joueurs en ligne.", "", "<yellow>▸ Clic pour ouvrir"),
-                click -> navigate(new OnlinePlayersMenu(plugin, viewer)));
-
-        List<String> info = new ArrayList<>();
-        info.add("<gray>Ces joueurs peuvent se connecter");
-        info.add("<gray>même quand le serveur est fermé.");
-        if (plugin.getConfig().getBoolean("access.ops-bypass", true)) {
-            info.add("<dark_gray>Les ops ont toujours accès.");
-        }
-        info.add("");
-        info.add("<gray>Page <white>" + (current + 1) + "/" + pages);
-        set(49, Items.item(Material.BOOK, "<yellow><bold>Whitelist : <white>" + entries.size() + " joueur(s)", info));
-
-        set(50, Items.item(Material.OAK_SIGN, "<green><bold>+ Ajouter par pseudo",
-                        "<gray>Tape un ou plusieurs pseudos dans le chat", "<gray>(séparés par des espaces ou des virgules).",
-                        "", "<yellow>▸ Clic pour écrire"),
-                click -> plugin.prompts().ask(viewer,
-                        "<white>Tape le(s) <green>pseudo(s)</green> à ajouter à la whitelist :",
-                        input -> {
-                            addNames(plugin, viewer, input);
-                            new WhitelistMenu(plugin, viewer, current).open();
-                        },
-                        () -> new WhitelistMenu(plugin, viewer, current).open()));
-
-        if (current < pages - 1) {
-            set(51, Items.item(Material.SPECTRAL_ARROW, "<yellow>Page suivante ▶"), click -> navigate(new WhitelistMenu(plugin, viewer, current + 1)));
-        }
+        pager(current, pages, p -> new WhitelistMenu(plugin, viewer, p).open());
     }
 
     /** Ajoute une liste de pseudos (utilisé par le GUI et la commande). */

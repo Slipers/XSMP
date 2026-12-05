@@ -53,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web", "claims");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -107,6 +107,7 @@ public final class XsmpCommand implements TabExecutor {
             case "candidatures", "candidature", "cands", "applications" ->
                     new ApplicationCommand(plugin).admin(sender, Arrays.copyOfRange(args, 1, args.length));
             case "pickup", "ramassage", "ramasser" -> pickup(sender, label, args);
+            case "claims", "claim", "territoires" -> claims(sender, label, args);
             case "web", "editeur", "éditeur", "editor" -> plugin.webEditor().command(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
@@ -389,6 +390,67 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     /** /xsmp pickup [on|off] : l'admin ramasse ou non les objets au sol (sans argument : inverse). */
+    /** /xsmp claims [voir <demande> | credits <faction> <nombre|+n|-n>]. */
+    private void claims(CommandSender sender, String label, String[] args) {
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (sub) {
+            case "voir", "view" -> {
+                if (!(sender instanceof Player p)) {
+                    var r = args.length < 3 ? null : plugin.claims().request(args[2]);
+                    Text.send(sender, r == null ? "<prefix><gray>Cette demande n'existe plus."
+                            : "<prefix><gray>Demande " + Text.escape(r.id()) + " : <white>" + Text.escape(r.place()) + " <gray>par <white>"
+                            + Text.escape(r.byName()) + " <gray>(à valider en jeu : /" + label + " claims)");
+                } else if (args.length < 3 || plugin.claims().request(args[2]) == null) {
+                    Text.send(sender, "<prefix><gray>Cette demande n'existe plus.");
+                    new fr.slipers.xsmp.gui.ClaimsAdminMenu(plugin, p).open();
+                } else {
+                    new fr.slipers.xsmp.gui.ClaimsAdminMenu.RequestScreen(plugin, p, plugin.claims().request(args[2]).id()).open();
+                }
+            }
+            case "credits", "crédits" -> {
+                fr.slipers.xsmp.apply.Faction f = null;
+                if (args.length > 2) {
+                    for (fr.slipers.xsmp.apply.Faction x : plugin.applications().factions()) {
+                        if (x.id().equalsIgnoreCase(args[2]) || x.name().equalsIgnoreCase(args[2])) {
+                            f = x;
+                        }
+                    }
+                }
+                if (args.length < 4) {
+                    Text.send(sender, "<prefix><gray>/" + label + " claims credits <faction> <nombre|+n|-n>");
+                    return;
+                }
+                if (f == null) {
+                    Text.send(sender, "<prefix><red>Faction inconnue : <white>" + Text.escape(args[2]));
+                    return;
+                }
+                if (f.isWilderness()) {
+                    Text.send(sender, "<prefix><red>Wilderness (joueurs solo) n'a pas de territoire.");
+                    return;
+                }
+                String v = args[3];
+                int current = plugin.claims().credits(f.id());
+                int value;
+                try {
+                    value = v.startsWith("+") || v.startsWith("-") ? current + Integer.parseInt(v) : Integer.parseInt(v);
+                } catch (NumberFormatException e) {
+                    Text.send(sender, "<prefix><red>Nombre invalide : " + Text.escape(v));
+                    return;
+                }
+                plugin.claims().setCredits(f.id(), value);
+                Text.send(sender, "<prefix><gray>Crédits de " + f.tag() + "<gray> : <white>" + plugin.claims().credits(f.id()));
+            }
+            default -> {
+                if (sender instanceof Player p) {
+                    new fr.slipers.xsmp.gui.ClaimsAdminMenu(plugin, p).open();
+                } else {
+                    Text.send(sender, "<prefix><gray>" + plugin.claims().totalChunks() + " chunk(s) claim, " + plugin.claims().requests().size()
+                            + " demande(s). /" + label + " claims credits <faction> <nombre|+n|-n>");
+                }
+            }
+        }
+    }
+
     private void pickup(CommandSender sender, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             Text.send(sender, "<prefix><red>Commande réservée aux joueurs.");
@@ -722,6 +784,23 @@ public final class XsmpCommand implements TabExecutor {
         }
         if ((sub.equals("pickup") || sub.equals("ramassage") || sub.equals("ramasser")) && args.length == 2) {
             return filter(List.of("on", "off"), args[1]);
+        }
+        if (sub.equals("claims") && args.length == 2) {
+            return filter(List.of("voir", "credits"), args[1]);
+        }
+        if (sub.equals("claims") && args.length == 3 && args[1].equalsIgnoreCase("credits")) {
+            List<String> ids = new ArrayList<>();
+            plugin.applications().factions().forEach(f -> {
+                if (!f.isWilderness()) {
+                    ids.add(f.id());
+                }
+            });
+            return filter(ids, args[2]);
+        }
+        if (sub.equals("claims") && args.length == 3 && args[1].equalsIgnoreCase("voir")) {
+            List<String> ids = new ArrayList<>();
+            plugin.claims().requests().forEach(r -> ids.add(r.id()));
+            return filter(ids, args[2]);
         }
         if ((sub.equals("web") || sub.equals("editeur") || sub.equals("éditeur") || sub.equals("editor")) && args.length == 2) {
             return filter(List.of("annuler"), args[1]);

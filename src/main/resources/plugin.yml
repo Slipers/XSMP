@@ -73,6 +73,27 @@ commands:
     aliases: [vocabulaire, quiz]
     permission: xsmp.vocab
 
+  parametres:
+    description: Tes paramètres de jeu (chat, notifications, affichage, confidentialité)
+    usage: /<command>
+    aliases: [parametre, settings, options, reglages]
+    permission: xsmp.settings
+  profile:
+    description: Profils d'inventaire (admins) — /profile pour le menu, /profile <nom> pour changer
+    usage: /<command> [nom|sauver|liste]
+    aliases: [profil, profils, profiles]
+    permission: xsmp.profile
+  carte:
+    description: Ta carte web personnelle (seulement les zones que tu as explorées) — /carte nouveau pour changer de lien
+    usage: /<command> [nouveau]
+    aliases: [map, dynmap, maps]
+    permission: xsmp.map
+  claim:
+    description: Territoire de ta faction — demander le chunk où tu es (validé par un admin), voir les bords
+    usage: /<command> [demander|bords]
+    aliases: [claims, territoire, terrain]
+    permission: xsmp.claim
+
   candidature:
     description: Formulaire de candidature (boutons du chat) et état de ta candidature ; /xsmp candidatures pour les admins
     usage: /<command>
@@ -82,6 +103,8 @@ permissions:
   xsmp.admin:
     description: Administration XSMP (GUI, whitelist, restart, reload, rangs, morts, commandes)
     default: op
+    children:
+      xsmp.profile: true
   xsmp.bypass:
     description: Peut se connecter même quand le serveur est fermé (en plus de la whitelist)
     default: false
@@ -136,3 +159,15 @@ permissions:
   xsmp.vocab:
     description: Peut voir la question de vocabulaire et le classement (/vocab) ; tout le monde peut répondre dans le chat
     default: true
+  xsmp.settings:
+    description: Peut ouvrir /parametres (ses paramètres de jeu)
+    default: true
+  xsmp.map:
+    description: Peut ouvrir sa carte web personnelle (/carte)
+    default: true
+  xsmp.claim:
+    description: Peut demander des claims pour sa faction (/claim)
+    default: true
+  xsmp.profile:
+    description: Profils d'inventaire (/profile) — les admins l'ont d'office
+    default: op

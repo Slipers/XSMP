@@ -3,8 +3,8 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.apply.ApplicationManager;
 import fr.slipers.xsmp.apply.Question;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
+import fr.slipers.xsmp.web.WebEditor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
@@ -14,79 +14,80 @@ import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.WritableBookMeta;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.TreeSet;
 
 /**
- * Réglage d'une question : texte, type, réponses acceptées, longueur, livre du règlement.
+ * Une question du formulaire (menu vanilla) : texte, type, réponses acceptées, longueur, règlement, ordre.
  */
-public final class QuestionMenu extends Menu {
+public final class QuestionMenu extends Screen {
 
-    private static final int MAX_CHOICES = 6;
+    private static final String PINK = "<" + ApplicationManager.PINK + ">";
+    private static final String BLUE = "<" + ApplicationManager.BLUE + ">";
     private static final int MAX_PAGES = 50;
 
     private final Question question;
-    private boolean confirmDelete;
-    private boolean confirmClear;
 
     public QuestionMenu(XSMPPlugin plugin, Player viewer, Question question) {
         super(plugin, viewer);
         this.question = question;
     }
 
-    @Override
-    protected int rows() {
-        return 6;
-    }
-
-    @Override
-    protected String title() {
-        return "<" + ApplicationManager.PINK + "><bold>Question " + number() + "</bold></" + ApplicationManager.PINK + "> <dark_gray>• " + question.type().label();
-    }
-
-    @Override
-    protected Menu copy() {
-        return new QuestionMenu(plugin, viewer, question);
-    }
-
     private int number() {
         return plugin.applications().questions().indexOf(question) + 1;
     }
 
+    private boolean exists() {
+        return plugin.applications().questions().contains(question);
+    }
+
     private void save() {
         plugin.applications().saveForm();
-        refresh();
+    }
+
+    @Override
+    protected String title() {
+        return PINK + "<bold>Question " + number() + "</bold> <dark_gray>• <gray>" + question.type().label();
+    }
+
+    @Override
+    protected Screen back() {
+        return new FormMenu(plugin, viewer);
     }
 
     @Override
     protected void build() {
-        set(4, Items.glow(Items.item(FormMenu.icon(question.type()), "<" + ApplicationManager.PINK + "><bold>Question " + number(), FormMenu.summary(question))));
-
-        // ── Texte ──
-        List<String> textLore = new ArrayList<>();
-        for (String line : ApplicationManager.wrap(question.text(), 38)) {
-            textLore.add("<white>" + Text.escape(line));
+        if (!exists()) {
+            text("<red>Cette question a été supprimée.");
+            return;
         }
-        textLore.add("");
-        textLore.add("<yellow>▸ Clic pour réécrire la question");
-        set(19, Items.item(Material.OAK_SIGN, "<white><bold>Texte de la question", textLore),
-                click -> ask("<white>Nouveau texte de la question :", input -> {
-                    question.text(input.trim());
-                    plugin.applications().saveForm();
-                }));
+        List<Question> questions = plugin.applications().questions();
+        int index = questions.indexOf(question);
+        text(FormMenu.summary(question));
 
-        // ── Type ──
-        List<String> typeLore = new ArrayList<>();
+        // ── Texte, type, aperçu, ordre ──
+        button(Icon.of(Material.OAK_SIGN), "<white>✎ Texte de la question", List.of("<gray>Réécrire la question."),
+                () -> askText("Texte de la question", List.of("<gray>Nouveau texte de la question :"), question.text(), WebEditor.MAX_QUESTION_LENGTH, 3, input -> {
+                    String text = input.strip();
+                    if (text.isEmpty()) {
+                        return "La question ne peut pas être vide.";
+                    }
+                    question.text(text);
+                    save();
+                    return null;
+                }));
+        List<String> typeTip = new ArrayList<>();
         for (Question.Type t : Question.Type.values()) {
             boolean current = t == question.type();
-            typeLore.add((current ? "<white>▶ " : "<dark_gray>  ") + t.label() + (current ? " <white>◀" : ""));
+            typeTip.add((current ? "<white>▶ " : "<dark_gray>  ") + t.label());
             if (current) {
-                typeLore.add("<gray>    " + t.description());
+                typeTip.add("<gray>    " + t.description());
             }
         }
-        typeLore.add("");
-        typeLore.add("<yellow>▸ Clic : type suivant");
-        set(21, Items.item(FormMenu.icon(question.type()), "<gold><bold>Type : " + question.type().label(), typeLore), click -> {
+        typeTip.add("");
+        typeTip.add("<yellow>▸ Clic : type suivant");
+        button(Icon.of(FormMenu.icon(question.type())), "<gold>Type : <white>" + question.type().label(), typeTip, () -> {
             question.type(question.type().next());
             if (question.type() == Question.Type.CHOICE && question.choices().isEmpty()) {
                 question.choices().addAll(List.of("Choix A", "Choix B"));
@@ -95,21 +96,24 @@ public final class QuestionMenu extends Menu {
                 question.pages().add("<bold>Règlement</bold>\n\n1. Respecte les autres joueurs.\n2. Pas de triche.\n3. Pas de grief.");
             }
             save();
+            refresh();
         });
-
-        // ── Aperçu ──
-        set(23, Items.item(Material.SPYGLASS, "<" + ApplicationManager.BLUE + "><bold>Aperçu",
-                        question.type() == Question.Type.RULES ? "<gray>Ouvre le livre du règlement." : "<gray>Affiche la question dans le chat", question.type() == Question.Type.RULES ? "" : "<gray>comme le candidat la voit.", "",
-                        "<yellow>▸ Clic"),
-                click -> {
-                    if (question.type() == Question.Type.RULES) {
-                        closeLater();
-                        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> viewer.openBook(plugin.applications().rulesBook(question)));
-                    } else {
-                        closeLater();
-                        plugin.applications().preview(viewer);
-                    }
-                });
+        button(Icon.of(Material.SPYGLASS), BLUE + "Aperçu", List.of("<gray>Cette question comme le", "<gray>candidat la voit."),
+                () -> ApplyScreen.previewQuestion(plugin, viewer, question.id(), new QuestionMenu(plugin, viewer, question)));
+        if (index > 0) {
+            button(Icon.NONE, "<gray>▲ Monter", () -> {
+                Collections.swap(questions, index, index - 1);
+                save();
+                refresh();
+            });
+        }
+        if (index < questions.size() - 1) {
+            button(Icon.NONE, "<gray>▼ Descendre", () -> {
+                Collections.swap(questions, index, index + 1);
+                save();
+                refresh();
+            });
+        }
 
         // ── Selon le type ──
         switch (question.type()) {
@@ -119,64 +123,34 @@ public final class QuestionMenu extends Menu {
             case RULES -> buildRules();
         }
 
-        // ── Bas ──
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour au formulaire"), click -> navigate(new FormMenu(plugin, viewer)));
-        if (confirmDelete) {
-            set(49, Items.glow(Items.item(Material.TNT, "<red><bold>Confirmer la suppression ?", "", "<red>▸ Clic pour supprimer la question")), click -> {
-                if (plugin.applications().switchedOn() && plugin.applications().questions().size() <= 1) {
-                    confirmDelete = false;
-                    playError();
-                    Text.send(viewer, "<prefix><red>C'est la dernière question : désactive d'abord les candidatures.");
-                    refresh();
-                    return;
-                }
-                plugin.applications().questions().remove(question);
-                plugin.applications().saveForm();
-                Text.send(viewer, "<prefix><gray>Question supprimée.");
-                navigate(new FormMenu(plugin, viewer));
-            });
-        } else {
-            set(49, Items.item(Material.LAVA_BUCKET, "<red><bold>Supprimer la question", "", "<yellow>▸ Clic"), click -> {
-                confirmDelete = true;
-                refresh();
-            });
-        }
-        set(53, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+        button(Icon.item("barrier"), "<red>Supprimer la question", () -> confirm("Supprimer la question " + number() + " ?",
+                List.of("<white>" + Text.escape(question.text())), "<red>Supprimer", () -> {
+                    if (plugin.applications().switchedOn() && plugin.applications().questions().size() <= 1) {
+                        fail("C'est la dernière question : désactive d'abord les candidatures.");
+                        return;
+                    }
+                    plugin.applications().questions().remove(question);
+                    save();
+                    new FormMenu(plugin, viewer).done("Question supprimée.");
+                }));
     }
 
     // ───────────────────────────── Réponse libre ─────────────────────────────
 
     private void buildText() {
-        numberSetting(29, Material.STRING, "<white><bold>Longueur minimale", question.minLength(), 0, question.maxLength(), 1, 5,
-                "Réponse plus courte = le candidat", "doit la réécrire.", question::minLength);
-        set(31, Items.item(Material.PAPER, "<" + ApplicationManager.BLUE + "><bold>Saisie",
-                "<gray>Le candidat clique sur <" + ApplicationManager.GREEN + ">[✎ Réponse]</" + ApplicationManager.GREEN + "> <gray>dans le chat :",
-                "<gray>une fenêtre de saisie s'ouvre, il écrit", "<gray>sa réponse et valide.", "",
-                "<gray>Une saisie fait <white>" + Question.INPUT_LIMIT + " caractères</white> <gray>maximum (limite",
-                "<gray>de Minecraft) : au-delà, il ajoute une suite", "<gray>avec <" + ApplicationManager.BLUE + ">[+ Continuer ma réponse]</" + ApplicationManager.BLUE + ">."));
-        numberSetting(33, Material.WRITABLE_BOOK, "<white><bold>Longueur maximale", question.maxLength(), Math.max(1, question.minLength()), Question.INPUT_LIMIT * 5, 10, 50,
-                "Jusqu'à " + Question.INPUT_LIMIT * 5 + " caractères", "(en plusieurs saisies).", question::maxLength);
-    }
-
-    private interface IntSetter {
-        void set(int value);
-    }
-
-    private void numberSetting(int slot, Material icon, String name, int value, int min, int max, int step, int bigStep,
-                               String line1, String line2, IntSetter setter) {
-        List<String> lore = List.of("<gray>" + line1, "<gray>" + line2, "", "<gray>Valeur : <white><bold>" + value + " caractère" + (value > 1 ? "s" : ""),
-                "<yellow>▸ Clic gauche : +" + step + " <dark_gray>• <yellow>Clic droit : -" + step,
-                "<yellow>▸ Maj + clic : ±" + bigStep);
-        set(slot, Items.amount(Items.item(icon, name, lore), Math.max(1, Math.min(64, value))), click -> {
-            int delta = click.isShiftClick() ? bigStep : step;
-            int next = Math.max(min, Math.min(max, value + (click.isRightClick() ? -delta : delta)));
-            if (next == value) {
-                playError();
-                return;
-            }
-            setter.set(next);
-            save();
-        });
+        int max = Question.INPUT_LIMIT * 5;
+        button(Icon.of(Material.STRING), "<white>Longueur minimale <gray>" + question.minLength(), List.of(
+                "<gray>Réponse plus courte = le candidat", "<gray>doit la réécrire.", "", "<yellow>▸ Clic pour modifier"),
+                () -> askNumber("Longueur minimale", List.of("<gray>Nombre de caractères minimum."), 0, question.maxLength(), 1, question.minLength(), " caractères", v -> {
+                    question.minLength(v);
+                    save();
+                }));
+        button(Icon.of(Material.WRITABLE_BOOK), "<white>Longueur maximale <gray>" + question.maxLength(), List.of(
+                "<gray>Jusqu'à " + max + " caractères. Au-delà de 60,", "<gray>le champ de réponse a plusieurs lignes.", "", "<yellow>▸ Clic pour modifier"),
+                () -> askNumber("Longueur maximale", List.of("<gray>Nombre de caractères maximum."), Math.max(1, question.minLength()), max, 5, question.maxLength(), " caractères", v -> {
+                    question.maxLength(v);
+                    save();
+                }));
     }
 
     // ───────────────────────────── Oui / Non ─────────────────────────────
@@ -184,19 +158,16 @@ public final class QuestionMenu extends Menu {
     private void buildYesNo() {
         TreeSet<Integer> accepted = question.accepted();
         int expected = accepted.size() == 1 ? accepted.first() : -1;
-        List<String> lore = new ArrayList<>();
-        lore.add("<gray>Si le candidat donne l'autre réponse,");
-        lore.add("<gray>sa candidature est <red>refusée automatiquement</red><gray>");
-        lore.add("<gray>(il est prévenu avant d'envoyer).");
-        lore.add("");
-        lore.add((expected == -1 ? "<white>▶ " : "<dark_gray>  ") + "Peu importe");
-        lore.add((expected == 0 ? "<white>▶ " : "<dark_gray>  ") + "<green>Oui obligatoire");
-        lore.add((expected == 1 ? "<white>▶ " : "<dark_gray>  ") + "<red>Non obligatoire");
-        lore.add("");
-        lore.add("<yellow>▸ Clic : changer");
+        List<String> tip = new ArrayList<>(List.of("<gray>Si le candidat donne l'autre réponse,", "<gray>sa candidature est <red>refusée automatiquement</red>",
+                "<gray>(il est prévenu avant d'envoyer).", ""));
+        tip.add((expected == -1 ? "<white>▶ " : "<dark_gray>  ") + "Peu importe");
+        tip.add((expected == 0 ? "<white>▶ " : "<dark_gray>  ") + "<green>Oui obligatoire");
+        tip.add((expected == 1 ? "<white>▶ " : "<dark_gray>  ") + "<red>Non obligatoire");
+        tip.add("");
+        tip.add("<yellow>▸ Clic : changer");
         Material icon = expected == -1 ? Material.GRAY_DYE : expected == 0 ? Material.LIME_DYE : Material.RED_DYE;
-        String name = expected == -1 ? "<white><bold>Réponse attendue : aucune" : expected == 0 ? "<green><bold>Réponse attendue : Oui" : "<red><bold>Réponse attendue : Non";
-        set(31, Items.item(icon, name, lore), click -> {
+        String label = expected == -1 ? "<white>Réponse attendue : <gray>aucune" : expected == 0 ? "<white>Réponse attendue : <green>Oui" : "<white>Réponse attendue : <red>Non";
+        button(Icon.of(icon), label, tip, () -> {
             accepted.clear();
             if (expected == -1) {
                 accepted.add(0);
@@ -204,6 +175,7 @@ public final class QuestionMenu extends Menu {
                 accepted.add(1);
             }
             save();
+            refresh();
         });
     }
 
@@ -211,85 +183,29 @@ public final class QuestionMenu extends Menu {
 
     private void buildChoices() {
         List<String> choices = question.choices();
-        TreeSet<Integer> accepted = question.accepted();
-        set(27, Items.item(Material.BOOK, "<white><bold>Choix proposés",
-                "<gray>Un bouton par choix dans le chat.", "", "<green>✔</green> <gray>accepté  <red>✖</red> <gray>refus automatique",
-                "<dark_gray>Si tout est ✔, toute réponse convient."));
-        for (int i = 0; i < Math.min(MAX_CHOICES, choices.size()); i++) {
-            int index = i;
+        text("", "<gray>Choix : <green>✔</green> accepté, <red>✖</red> refus automatique. <dark_gray>Tout ✔ = toute réponse convient.");
+        for (int i = 0; i < choices.size(); i++) {
+            int idx = i;
             boolean ok = question.acceptable(i);
-            List<String> lore = new ArrayList<>();
-            lore.add(ok ? "<green>✔ Réponse acceptée" : "<red>✖ Refus automatique");
-            lore.add("");
-            lore.add("<yellow>▸ Clic gauche : " + (ok ? "rendre éliminatoire" : "accepter"));
-            lore.add("<yellow>▸ Clic droit : renommer");
-            lore.add("<yellow>▸ Maj + clic droit : retirer");
-            var item = Items.item(ok ? Material.LIME_STAINED_GLASS : Material.RED_STAINED_GLASS,
-                    (ok ? "<green>" : "<red>") + "<bold>" + Question.letter(i) + " · " + Text.escape(choices.get(i)), lore);
-            set(28 + i, ok ? item : Items.glow(item), click -> {
-                if (click.isShiftClick() && click.isRightClick()) {
-                    if (choices.size() <= 2) {
-                        Text.send(viewer, "<prefix><red>Il faut au moins 2 choix.");
-                        playError();
-                        return;
-                    }
-                    choices.remove(index);
-                    TreeSet<Integer> shifted = new TreeSet<>();
-                    for (int a : accepted) {
-                        if (a != index) {
-                            shifted.add(a > index ? a - 1 : a);
-                        }
-                    }
-                    accepted.clear();
-                    accepted.addAll(shifted);
-                    normalize();
-                    save();
-                } else if (click.isRightClick()) {
-                    ask("<white>Nouveau texte du choix " + Question.letter(index) + " ? <gray>(30 caractères max)", input -> {
-                        String value = input.trim();
-                        if (value.isEmpty() || value.length() > 30) {
-                            Text.send(viewer, "<prefix><red>1 à 30 caractères.");
-                            return;
-                        }
-                        choices.set(index, value);
-                        plugin.applications().saveForm();
-                    });
-                } else {
-                    if (ok) {
-                        if (accepted.isEmpty()) {
-                            for (int c = 0; c < choices.size(); c++) {
-                                accepted.add(c);
-                            }
-                        }
-                        accepted.remove(index);
-                        if (accepted.isEmpty()) {
-                            Text.send(viewer, "<prefix><red>Au moins un choix doit être accepté.");
-                            accepted.clear();
-                            playError();
-                            return;
-                        }
-                    } else {
-                        accepted.add(index);
-                    }
-                    normalize();
-                    save();
-                }
-            });
+            button(Icon.of(ok ? Material.LIME_STAINED_GLASS : Material.RED_STAINED_GLASS),
+                    (ok ? "<green>✔ " : "<red>✖ ") + Question.letter(i) + " · <white>" + Text.escape(choices.get(i)),
+                    List.of(ok ? "<green>Réponse acceptée" : "<red>Refus automatique", "", "<yellow>▸ Clic : accepter / refuser, renommer, retirer"),
+                    () -> new ChoiceScreen(idx).open());
         }
-        if (choices.size() < MAX_CHOICES) {
-            set(34, Items.item(Material.LIME_DYE, "<green><bold>+ Ajouter un choix", "<gray>Jusqu'à " + MAX_CHOICES + " choix.", "", "<yellow>▸ Clic"),
-                    click -> ask("<white>Texte du nouveau choix ? <gray>(30 caractères max)", input -> {
-                        String value = input.trim();
-                        if (value.isEmpty() || value.length() > 30) {
-                            Text.send(viewer, "<prefix><red>1 à 30 caractères.");
-                            return;
+        if (choices.size() < WebEditor.MAX_CHOICES) {
+            button(Icon.of(Material.LIME_DYE), "<green>＋ Ajouter un choix", List.of("<gray>Jusqu'à " + WebEditor.MAX_CHOICES + " choix."),
+                    () -> askText("Nouveau choix", List.of("<gray>Texte du nouveau choix :"), "", WebEditor.MAX_CHOICE_LENGTH, 1, input -> {
+                        String value = input.strip();
+                        if (value.isEmpty()) {
+                            return "Le choix ne peut pas être vide.";
                         }
-                        boolean allAccepted = accepted.isEmpty();
+                        boolean allAccepted = question.accepted().isEmpty();
                         choices.add(value);
                         if (!allAccepted) {
-                            accepted.add(choices.size() - 1);
+                            question.accepted().add(choices.size() - 1);
                         }
-                        plugin.applications().saveForm();
+                        save();
+                        return null;
                     }));
         }
     }
@@ -301,59 +217,121 @@ public final class QuestionMenu extends Menu {
         }
     }
 
+    private final class ChoiceScreen extends Screen {
+        private final int index;
+
+        ChoiceScreen(int index) {
+            super(QuestionMenu.this.plugin, QuestionMenu.this.viewer);
+            this.index = index;
+        }
+
+        @Override
+        protected String title() {
+            return PINK + "<bold>Choix " + Question.letter(index);
+        }
+
+        @Override
+        protected Screen back() {
+            return new QuestionMenu(plugin, viewer, question);
+        }
+
+        @Override
+        protected void build() {
+            List<String> choices = question.choices();
+            if (index >= choices.size()) {
+                text("<red>Ce choix n'existe plus.");
+                return;
+            }
+            TreeSet<Integer> accepted = question.accepted();
+            boolean ok = question.acceptable(index);
+            text("<white>" + Text.escape(choices.get(index)), ok ? "<green>✔ Réponse acceptée" : "<red>✖ Refus automatique de la candidature");
+            button(Icon.of(ok ? Material.RED_DYE : Material.LIME_DYE), ok ? "<red>Rendre éliminatoire" : "<green>Accepter cette réponse", () -> {
+                if (ok) {
+                    if (accepted.isEmpty()) {
+                        for (int c = 0; c < choices.size(); c++) {
+                            accepted.add(c);
+                        }
+                    }
+                    accepted.remove(index);
+                    if (accepted.isEmpty()) {
+                        fail("Au moins un choix doit être accepté.");
+                        return;
+                    }
+                } else {
+                    accepted.add(index);
+                }
+                normalize();
+                save();
+                refresh();
+            });
+            button(Icon.of(Material.NAME_TAG), "<white>Renommer", () -> askText("Renommer le choix " + Question.letter(index),
+                    List.of("<gray>Nouveau texte du choix :"), choices.get(index), WebEditor.MAX_CHOICE_LENGTH, 1, input -> {
+                        String value = input.strip();
+                        if (value.isEmpty()) {
+                            return "Le choix ne peut pas être vide.";
+                        }
+                        choices.set(index, value);
+                        save();
+                        return null;
+                    }));
+            if (choices.size() > 2) {
+                button(Icon.item("barrier"), "<red>Retirer", () -> {
+                    choices.remove(index);
+                    TreeSet<Integer> shifted = new TreeSet<>();
+                    for (int a : accepted) {
+                        if (a != index) {
+                            shifted.add(a > index ? a - 1 : a);
+                        }
+                    }
+                    accepted.clear();
+                    accepted.addAll(shifted);
+                    normalize();
+                    save();
+                    new QuestionMenu(plugin, viewer, question).done("Choix retiré.");
+                });
+            }
+        }
+    }
+
     // ───────────────────────────── Règlement ─────────────────────────────
 
     private void buildRules() {
         List<String> pages = question.pages();
-        List<String> info = new ArrayList<>();
-        info.add("<gray>Le candidat lit le livre jusqu'au bout :");
-        info.add("<gray>la dernière page propose <dark_green>J'accepte</dark_green> <gray>/ <dark_red>Je refuse</dark_red><gray>.");
-        info.add("<gray>S'il refuse, il est déconnecté et devra");
-        info.add("<gray>refaire le formulaire.");
-        info.add("");
-        info.add("<gray>Pages : <white>" + pages.size());
+        text("", "<gray>Le règlement s'affiche en entier dans le menu, avec <green>J'accepte</green>",
+                "<gray>/ <red>Je refuse</red> en bas. S'il refuse, le candidat est déconnecté et",
+                "<gray>devra refaire le formulaire. Pages : <white>" + pages.size());
         for (int i = 0; i < Math.min(4, pages.size()); i++) {
             String plain = Text.plain(Text.mm(pages.get(i).replace("\\n", " "))).replace('\n', ' ');
-            info.add("<dark_gray>  " + (i + 1) + ". " + Text.escape(plain.length() > 32 ? plain.substring(0, 32) + "…" : plain));
+            text("<dark_gray>  " + (i + 1) + ". " + Text.escape(plain.length() > 48 ? plain.substring(0, 48) + "…" : plain));
         }
-        set(28, Items.item(Material.WRITTEN_BOOK, "<gold><bold>Règlement", info));
-
-        set(30, Items.item(Material.WRITABLE_BOOK, "<" + ApplicationManager.GREEN + "><bold>Importer le livre en main",
-                        "<gray>Écris ton règlement dans un livre", "<gray>(livre et plume ou livre signé), prends-le", "<gray>en main et clique ici : ses pages", "<gray>remplacent le règlement actuel.", "",
-                        "<yellow>▸ Clic"),
-                click -> importBook());
-        set(32, Items.item(Material.FEATHER, "<" + ApplicationManager.BLUE + "><bold>+ Ajouter une page",
-                        "<gray>Écris la page dans le chat.", "<gray>Retour à la ligne : <white>\\n", "<gray>Couleurs MiniMessage acceptées.", "",
-                        "<yellow>▸ Clic"),
-                click -> {
-                    if (pages.size() >= MAX_PAGES) {
-                        playError();
-                        return;
-                    }
-                    ask("<white>Texte de la page " + (pages.size() + 1) + " ? <gray>(\\n pour aller à la ligne)", input -> {
-                        pages.add(input.trim());
-                        plugin.applications().saveForm();
-                    });
-                });
-        if (confirmClear) {
-            set(34, Items.glow(Items.item(Material.TNT, "<red><bold>Confirmer ?", "<gray>Efface toutes les pages.", "", "<red>▸ Clic pour confirmer")), click -> {
-                pages.clear();
-                confirmClear = false;
-                save();
-            });
-        } else {
-            set(34, Items.item(Material.SPONGE, "<red><bold>Effacer les pages", "<gray>Retire la dernière page (clic droit)", "<gray>ou toutes les pages (clic gauche).", "", "<yellow>▸ Clic"),
-                    click -> {
-                        if (click.isRightClick()) {
-                            if (!pages.isEmpty()) {
-                                pages.removeLast();
+        button(Icon.of(Material.WRITABLE_BOOK), "<#7bed9f>Importer le livre en main", List.of(
+                "<gray>Écris ton règlement dans un livre", "<gray>(livre et plume ou livre signé), prends-le", "<gray>en main et clique ici : ses pages",
+                "<gray>remplacent le règlement actuel."), this::importBook);
+        if (pages.size() < MAX_PAGES) {
+            button(Icon.of(Material.FEATHER), BLUE + "＋ Ajouter une page", List.of("<gray>Couleurs MiniMessage acceptées."),
+                    () -> askText("Page " + (pages.size() + 1), List.of("<gray>Texte de la nouvelle page :", "<dark_gray>Retour à la ligne : une nouvelle ligne ou \\n"),
+                            "", 1000, 6, input -> {
+                                String value = input.strip();
+                                if (value.isEmpty()) {
+                                    return "La page ne peut pas être vide.";
+                                }
+                                pages.add(value);
                                 save();
-                            }
-                            return;
-                        }
-                        confirmClear = true;
-                        refresh();
-                    });
+                                return null;
+                            }));
+        }
+        if (!pages.isEmpty()) {
+            button(Icon.of(Material.SHEARS), "<gold>Retirer la dernière page", () -> {
+                pages.removeLast();
+                save();
+                done("Dernière page retirée.");
+            });
+            button(Icon.of(Material.SPONGE), "<red>Effacer toutes les pages", () -> confirm("Effacer le règlement ?",
+                    List.of("<gray>Les " + pages.size() + " pages seront effacées."), "<red>Effacer", () -> {
+                        pages.clear();
+                        save();
+                        new QuestionMenu(plugin, viewer, question).done("Pages effacées.");
+                    }));
         }
     }
 
@@ -369,20 +347,17 @@ public final class QuestionMenu extends Menu {
                 pages.add(Text.escape(page));
             }
         } else {
-            Text.send(viewer, "<prefix><red>Prends un livre (livre et plume ou livre signé) en main.");
-            playError();
+            fail("Prends un livre (livre et plume ou livre signé) en main.");
             return;
         }
         pages.removeIf(String::isBlank);
         if (pages.isEmpty()) {
-            Text.send(viewer, "<prefix><red>Ce livre est vide.");
-            playError();
+            fail("Ce livre est vide.");
             return;
         }
         question.pages().clear();
         question.pages().addAll(pages.subList(0, Math.min(MAX_PAGES, pages.size())));
-        Text.send(viewer, "<prefix><green>Règlement importé : <white>" + question.pages().size() + " page(s)</white>.");
-        playSuccess();
         save();
+        done("Règlement importé : <white>" + question.pages().size() + " page(s)</white>.");
     }
 }

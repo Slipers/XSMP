@@ -37,7 +37,7 @@ public final class Mentions {
                     String lower = name.toLowerCase(Locale.ROOT);
                     if ((lower.equals("tous") || lower.equals("everyone") || lower.equals("all")) && sender.hasPermission(EVERYONE_PERMISSION)) {
                         everyone[0] = true;
-                        mentioned.addAll(Bukkit.getOnlinePlayers());
+                        mentioned.addAll(Text.audience());
                         return Text.msg("mention-everyone");
                     }
                     Player target = Bukkit.getPlayerExact(name);
@@ -59,8 +59,10 @@ public final class Mentions {
                 if (!target.isOnline()) {
                     continue;
                 }
-                target.playSound(target.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.6f);
+                if (plugin.settings().get(target, fr.slipers.xsmp.feature.PlayerSettings.Setting.MENTION_SOUND)) {
+                    target.playSound(target.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.6f);
                 target.playSound(target.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7f, 1.8f);
+                }
                 target.sendActionBar(Text.msg("mention-actionbar", Text.ph("player", from)));
                 if (!everyone[0] && plugin.afk().isAfk(target.getUniqueId()) && sender.isOnline()) {
                     Text.send(sender, "<prefix><gray><white>" + Text.escape(target.getName()) + "</white> est AFK, il ne répondra peut-être pas tout de suite.");

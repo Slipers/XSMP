@@ -46,6 +46,11 @@ public final class SeenCommand implements TabExecutor {
             Text.send(sender, "<prefix><red><white>" + Text.escape(args[0]) + "</white> ne s'est jamais connecté sur le serveur.");
             return true;
         }
+        if (!plugin.settings().get(target.getUniqueId(), fr.slipers.xsmp.feature.PlayerSettings.Setting.SEEN) && !sender.hasPermission(fr.slipers.xsmp.Perms.ADMIN)
+                && !(sender instanceof Player self && self.getUniqueId().equals(target.getUniqueId()))) {
+            Text.send(sender, "<prefix><gray><white>" + Text.escape(Objects.requireNonNullElse(target.getName(), args[0])) + "</white> a choisi de masquer sa dernière connexion.");
+            return true;
+        }
         long last = target.getLastSeen() > 0 ? target.getLastSeen() : target.getLastLogin();
         ZonedDateTime now = plugin.access().now();
         ZonedDateTime lastSeen = Instant.ofEpochMilli(last).atZone(plugin.access().zone());

@@ -305,7 +305,7 @@ public final class DiscordNotifier implements Listener {
         send(DiscordEvent.QUIT, null, "**" + escape(p.getName()) + "** s'est déconnecté (" + online + " en ligne)", p.getUniqueId(), p.getName());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         Player p = event.getPlayer();
         String message = plain(event.deathMessage());

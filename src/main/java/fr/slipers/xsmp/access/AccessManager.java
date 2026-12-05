@@ -321,7 +321,9 @@ public final class AccessManager {
                 p.sendActionBar(actionBar);
             } else {
                 p.showTitle(title);
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, Math.min(2f, pitch));
+                if (plugin.settings().get(p, fr.slipers.xsmp.feature.PlayerSettings.Setting.CLOSING_SOUNDS)) {
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, Math.min(2f, pitch));
+                }
             }
         }
     }
@@ -338,7 +340,9 @@ public final class AccessManager {
                 p.sendMessage(whitelisted);
             }
             p.sendActionBar(actionBar);
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.2f);
+            if (plugin.settings().get(p, fr.slipers.xsmp.feature.PlayerSettings.Setting.CLOSING_SOUNDS)) {
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.2f);
+            }
         }
         plugin.getLogger().info("Rappel envoyé : fermeture dans " + time + ".");
     }
@@ -403,7 +407,7 @@ public final class AccessManager {
     }
 
     private static void broadcast(Component message) {
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
             p.sendMessage(message);
         }
     }

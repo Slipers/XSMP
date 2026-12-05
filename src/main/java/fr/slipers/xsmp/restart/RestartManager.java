@@ -87,7 +87,7 @@ public final class RestartManager implements Listener {
         }
 
         Component announce = Text.msg("restart-announce", Text.ph("time", Durations.formatLong(total)));
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
             p.sendMessage(announce);
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1f);
         }
@@ -135,7 +135,7 @@ public final class RestartManager implements Listener {
         stop();
         plugin.protection().shutdownCancelled();
         Component message = Text.msg("restart-cancelled");
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
             p.sendMessage(message);
         }
         plugin.getLogger().info("Redémarrage annulé.");
@@ -176,7 +176,7 @@ public final class RestartManager implements Listener {
         long barFrom = Math.max(10, plugin.getConfig().getLong("restart.bossbar-from-seconds", 300));
         if (bar == null && remaining > 0 && remaining <= barFrom && plugin.getConfig().getBoolean("restart.bossbar", true)) {
             bar = BossBar.bossBar(bossBarName(remaining), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
-            for (Player p : Bukkit.getOnlinePlayers()) {
+            for (Player p : Text.audience()) {
                 p.showBossBar(bar);
             }
         }

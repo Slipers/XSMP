@@ -35,7 +35,7 @@ public final class CoordsCommand implements TabExecutor {
 
         if (args.length == 0) {
             String message = "<prefix><yellow>" + player.getName() + "</yellow> <gray>partage sa position :</gray> " + position;
-            Bukkit.getOnlinePlayers().forEach(p -> Text.send(p, message));
+            Text.audience().forEach(p -> Text.send(p, message));
             return true;
         }
         Player target = Bukkit.getPlayerExact(args[0]);

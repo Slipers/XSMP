@@ -8,42 +8,29 @@ import fr.slipers.xsmp.feature.DeathTracker;
 import fr.slipers.xsmp.feature.MobCaps;
 import fr.slipers.xsmp.feature.VocabQuiz;
 import fr.slipers.xsmp.gui.CategoryMenu.Category;
-import fr.slipers.xsmp.schedule.AccessMode;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Durations;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Panneau principal /xsmp, dans le style de l'ancien panneau : l'état du serveur en haut, puis les six
- * catégories en quinconce avec leurs infos en direct, et le ramassage des objets (réglage perso de l'admin).
+ * Panneau principal /xsmp (menu vanilla) : l'état du serveur en haut, puis les catégories sur deux colonnes
+ * avec leurs infos en direct au survol, le ramassage des objets (réglage perso de l'admin) et les profils.
  */
-public final class MainMenu extends Menu {
+public final class MainMenu extends Screen {
 
     public MainMenu(XSMPPlugin plugin, Player viewer) {
         super(plugin, viewer);
     }
 
     @Override
-    protected int rows() {
-        return 5;
-    }
-
-    @Override
     protected String title() {
-        return "<gradient:#ff9a3c:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>• Administration";
-    }
-
-    @Override
-    protected Menu copy() {
-        return new MainMenu(plugin, viewer);
+        return "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>• <white>Administration";
     }
 
     @Override
@@ -53,51 +40,49 @@ public final class MainMenu extends Menu {
         ApplicationManager apps = plugin.applications();
         int pending = apps.enabled() ? apps.pending().size() : 0;
 
-        // ── État du serveur ──
-        List<String> statusLore = new ArrayList<>();
-        statusLore.add("");
-        statusLore.addAll(access.statusLines());
-        statusLore.add("");
-        if (pending > 0) {
-            statusLore.add("<" + ApplicationManager.PINK + ">✉ " + pending + " candidature" + (pending > 1 ? "s" : "") + " en attente");
+        // ── État du serveur : le strict nécessaire (le détail est au survol du bouton Serveur) ──
+        text((open ? "<green><bold>● Ouvert</bold>" : "<red><bold>● Fermé</bold>") + " <dark_gray>• <gray>" + Bukkit.getOnlinePlayers().size() + "/" + Bukkit.getMaxPlayers()
+                + " joueurs <dark_gray>• <gray>RAM " + plugin.performance().usageLabel()
+                + (pending > 0 ? " <dark_gray>• <" + ApplicationManager.PINK + ">✉ " + pending : ""));
+
+        server();
+        applications(pending);
+        players();
+        world();
+        games();
+        settings();
+        pickup();
+        if (plugin.profiles().allowed(viewer)) {
+            button(Icon.of(Material.ARMOR_STAND), "<#7bed9f>Profils d'inventaire", List.of(
+                    "<gray>Plusieurs inventaires pour toi : un pour", "<gray>jouer, un pour construire, un pour modérer...",
+                    "", "<gray>Profil actif : <white>" + Text.escape(plugin.profiles().activeName(viewer)),
+                    "", "<yellow>▸ Clic pour ouvrir"), () -> new ProfilesMenu(plugin, viewer).open());
         }
-        statusLore.add("<dark_gray>Heure du serveur : " + Durations.formatAbsolute(access.now()));
-        set(4, Items.glow(Items.item(open ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
-                open ? "<green><bold>● SERVEUR OUVERT" : "<red><bold>● SERVEUR FERMÉ", statusLore)));
-
-        // Rangée du haut : 19, 21, 23, 25 — rangée du bas : 29, 31, 33 (en quinconce, comme l'ancien panneau)
-        server(19);
-        applications(21, pending);
-        players(23);
-        world(25);
-        games(29);
-        pickup(31);
-        settings(33);
-
-        set(40, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
     }
 
     // ───────────────────────────── Catégories ─────────────────────────────
 
-    private void server(int slot) {
+    private void server() {
         AccessManager access = plugin.access();
-        AccessMode mode = access.mode();
         int windows = plugin.data().schedule().windows().size();
-        int whitelist = plugin.data().whitelist().entries().size();
         Updater updater = plugin.updater();
         List<String> info = new ArrayList<>();
-        info.add(info("Mode d'accès", "<" + mode.color() + ">" + mode.label()));
+        info.add(access.isOpen() ? "<green>● Serveur ouvert" : "<red>● Serveur fermé");
+        for (String line : access.statusLines()) {
+            info.add("<dark_gray>• " + line);
+        }
+        info.add(info("Heure du serveur", "<white>" + Durations.formatAbsolute(access.now())));
         info.add(info("Créneaux d'ouverture", "<white>" + windows));
-        info.add(info("Whitelist des horaires", "<white>" + whitelist + " joueur" + (whitelist > 1 ? "s" : "")));
         if (plugin.restart().isScheduled()) {
             info.add(info("Redémarrage", "<gold>dans " + Durations.formatLong(plugin.restart().remainingSeconds())));
         }
+        info.add(info("Mémoire", plugin.performance().usageLabel()));
         info.add(info("Version", "<white>v" + updater.currentVersion()
                 + (updater.pendingVersion() != null ? " <green>→ v" + updater.pendingVersion() + " prête" : "")));
-        category(slot, 1, false, Category.SERVER, List.of("Horaires, mode d'accès, whitelist,", "rappels, redémarrage, mises à jour."), info);
+        category(Category.SERVER, "", List.of("Horaires, mode d'accès, whitelist,", "rappels, redémarrage, performances."), info);
     }
 
-    private void applications(int slot, int pending) {
+    private void applications(int pending) {
         ApplicationManager apps = plugin.applications();
         int questions = apps.questions().size();
         int factions = apps.factions().size();
@@ -110,11 +95,11 @@ public final class MainMenu extends Menu {
         }
         info.add(info("Formulaire", questions == 0 ? "<gold>vide (à créer)" : "<white>" + questions + " question" + (questions > 1 ? "s" : "")));
         info.add(info("Factions", "<white>" + factions));
-        category(slot, Math.max(1, pending), pending > 0, Category.APPLICATIONS,
+        category(Category.APPLICATIONS, pending > 0 ? " <" + ApplicationManager.PINK + ">(" + pending + ")" : "",
                 List.of("Whitelist sélective : les nouveaux joueurs", "candidatent, tu acceptes ou refuses."), info);
     }
 
-    private void players(int slot) {
+    private void players() {
         int online = Bukkit.getOnlinePlayers().size();
         int enabled = 0;
         java.util.Collection<PlayerCommands.Entry> entries = plugin.commands().entries();
@@ -128,10 +113,10 @@ public final class MainMenu extends Menu {
         info.add(info("Connectés", "<white>" + online + " <dark_gray>/ " + Bukkit.getMaxPlayers()));
         info.add(info("Commandes actives", "<white>" + enabled + " <dark_gray>/ " + entries.size()));
         info.add(info("Minorant", top.isEmpty() ? "<dark_gray>personne" : "<#b87dff>" + Text.escape(top.getFirst().name())));
-        category(slot, 1, false, Category.PLAYERS, List.of("Commandes des joueurs, morts et", "badge Minorant, TopLuck (anti x-ray)."), info);
+        category(Category.PLAYERS, "", List.of("Commandes des joueurs, morts et", "badge Minorant, TopLuck (anti x-ray)."), info);
     }
 
-    private void world(int slot) {
+    private void world() {
         int chests = plugin.deathChests().all().size();
         List<String> info = new ArrayList<>();
         info.add(info("Invincibilité", plugin.protection().joinEnabled() ? "<green>" + plugin.protection().joinSeconds() + " s <gray>à la connexion" : "<red>désactivée"));
@@ -139,10 +124,10 @@ public final class MainMenu extends Menu {
                 + " <dark_gray>· <gray>agressifs " + MobCaps.coloredPercent(plugin.mobs().percent(MobCaps.Kind.HOSTILE))));
         info.add(info("Coffres de mort", plugin.deathChests().enabled()
                 ? "<green>activés <dark_gray>· <white>" + chests + " <gray>en attente" : "<red>désactivés"));
-        category(slot, 1, false, Category.WORLD, List.of("Connexion & arrêt, apparition", "des mobs, coffres de mort."), info);
+        category(Category.WORLD, "", List.of("Connexion & arrêt, apparition", "des mobs, coffres de mort."), info);
     }
 
-    private void games(int slot) {
+    private void games() {
         VocabQuiz vocab = plugin.vocab();
         String holder = vocab.tagHolderName();
         List<String> info = new ArrayList<>();
@@ -154,59 +139,49 @@ public final class MainMenu extends Menu {
             info.add(info("Vocabulaire", "<green>prochaine dans " + Durations.formatLong(Math.max(60, vocab.secondsUntilNext()))));
         }
         info.add(info("Polyglotte", holder == null ? "<dark_gray>personne" : "<#7fe7ff>" + Text.escape(holder)));
-        category(slot, 1, false, Category.GAMES, List.of("Les petits jeux qui animent le chat :", "vocabulaire et tag Polyglotte."), info);
+        category(Category.GAMES, "", List.of("Les petits jeux qui animent le chat :", "vocabulaire et tag Polyglotte."), info);
     }
 
-    private void settings(int slot) {
+    private void settings() {
         java.time.LocalTime daily = plugin.restart().dailyTime();
         List<String> info = new ArrayList<>();
         info.add(info("Discord", plugin.discord().isEnabled() ? "<green>● activé"
                 : plugin.discord().isConfigured() ? "<red>● désactivé" : "<red>● pas de webhook"));
         info.add(info("Redémarrage de nuit", daily != null ? "<white>" + daily : "<red>désactivé"));
         info.add(info("Mises à jour à chaud", plugin.updater().hotReloadEnabled() ? "<green>activées" : "<red>désactivées"));
-        category(slot, 1, false, Category.SETTINGS, List.of("Discord, sauvegardes, chat, tab list,", "logo du serveur, monde figé..."), info);
+        category(Category.SETTINGS, "", List.of("Discord, sauvegardes, chat, tab list,", "logo du serveur, monde figé..."), info);
     }
 
     /** Réglage perso de l'admin qui ouvre le menu : ramasser ou non les objets au sol (= /xsmp pickup). */
-    private void pickup(int slot) {
+    private void pickup() {
         boolean on = plugin.pickup().enabled(viewer);
-        List<String> lore = new ArrayList<>();
-        lore.add("<gray>Réglage perso : quand c'est coupé, tu ne");
-        lore.add("<gray>ramasses plus rien au sol (pratique pour");
-        lore.add("<gray>inspecter un coffre de mort sans rien prendre).");
-        lore.add("");
-        lore.add(on ? "<green><bold>✔ ACTIVÉ" : "<gold><bold>✖ COUPÉ");
-        lore.add("");
-        lore.add("<yellow>▸ Clic pour " + (on ? "couper" : "réactiver"));
-        lore.add("<dark_gray>Ou : /xsmp pickup on|off");
-        ItemStack item = Items.item(Material.HOPPER, (on ? "<#c8d6e5>" : "<gold>") + "<bold>Ramassage des objets", lore);
-        set(slot, on ? item : Items.glow(item), click -> {
-            plugin.pickup().set(viewer, !on);
-            Text.send(viewer, on ? "<prefix><gold>Ramassage des objets coupé : <gray>tu ne ramasses plus rien au sol."
-                    : "<prefix><green>Ramassage des objets activé.");
-            refresh();
+        toggle(Icon.of(Material.HOPPER), "<#c8d6e5>Ramassage", on, List.of(
+                "<gray>Réglage perso : quand c'est coupé, tu ne",
+                "<gray>ramasses plus rien au sol (pratique pour",
+                "<gray>inspecter un coffre de mort sans rien prendre).",
+                "<dark_gray>Ou : /xsmp pickup on|off"), value -> {
+            plugin.pickup().set(viewer, value);
+            Text.send(viewer, value ? "<prefix><green>Ramassage des objets activé."
+                    : "<prefix><gold>Ramassage des objets coupé : <gray>tu ne ramasses plus rien au sol.");
         });
     }
 
     // ───────────────────────────── Outils ─────────────────────────────
 
     private static String info(String label, String value) {
-        return "<dark_gray>  • <gray>" + label + " : " + value;
+        return "<dark_gray>• <gray>" + label + " : " + value;
     }
 
-    private void category(int slot, int amount, boolean glow, Category category, List<String> description, List<String> info) {
-        List<String> lore = new ArrayList<>();
-        description.forEach(line -> lore.add("<gray>" + line));
-        lore.add("");
-        lore.addAll(info);
-        lore.add("");
-        lore.add("<yellow>▸ Clic pour ouvrir");
-        String name = "<" + category.color() + "><bold>" + category.label();
-        // Joueurs : la tête (avec le skin) de l'admin qui ouvre le menu
-        ItemStack item = category.icon() == Material.PLAYER_HEAD
-                ? Items.head(viewer.getUniqueId(), viewer.getName(), name, lore)
-                : Items.item(category.icon(), name, lore);
-        item = Items.amount(item, amount);
-        set(slot, glow ? Items.glow(item) : item, click -> navigate(new CategoryMenu(plugin, viewer, category)));
+    private void category(Category category, String badge, List<String> description, List<String> info) {
+        List<String> tip = new ArrayList<>();
+        tip.add("<" + category.color() + "><bold>" + category.label());
+        description.forEach(line -> tip.add("<gray>" + line));
+        tip.add("");
+        tip.addAll(info);
+        tip.add("");
+        tip.add("<yellow>▸ Clic pour ouvrir");
+        Icon icon = category == Category.PLAYERS ? Icon.head(viewer.getUniqueId()) : category.icon();
+        button(icon, "<" + category.color() + ">" + category.label() + badge, tip,
+                () -> new CategoryMenu(plugin, viewer, category).open());
     }
 }

@@ -51,8 +51,12 @@ public final class PlaytimeCommand implements TabExecutor {
             Text.send(sender, "<prefix><red>Usage : /" + label + " " + Text.escape("<joueur>") + " ou /" + label + " top");
             return true;
         }
-        long seconds = playSeconds(target);
         boolean self = sender instanceof Player p && p.getUniqueId().equals(target.getUniqueId());
+        if (!self && !visible(sender, target)) {
+            Text.send(sender, "<prefix><gray><white>" + Text.escape(String.valueOf(target.getName())) + "</white> a choisi de masquer son temps de jeu.");
+            return true;
+        }
+        long seconds = playSeconds(target);
         Text.send(sender, "<prefix><gray>" + (self ? "Ton temps de jeu" : "Temps de jeu de <white>" + Text.escape(String.valueOf(target.getName())) + "</white>")
                 + " : <gold><bold>" + Durations.playtime(seconds));
         return true;
@@ -63,7 +67,7 @@ public final class PlaytimeCommand implements TabExecutor {
         }
         List<Row> rows = new ArrayList<>();
         for (OfflinePlayer op : Bukkit.getOfflinePlayers()) {
-            if (op.getName() == null || (!op.isOnline() && !op.hasPlayedBefore())) {
+            if (op.getName() == null || (!op.isOnline() && !op.hasPlayedBefore()) || !visible(sender, op)) {
                 continue;
             }
             long seconds = playSeconds(op);
@@ -81,6 +85,13 @@ public final class PlaytimeCommand implements TabExecutor {
             String color = i < MEDALS.length ? MEDALS[i] : "<gray>";
             Text.send(sender, "  " + color + "<bold>" + (i + 1) + ".</bold> " + Text.escape(row.name()) + " <dark_gray>—</dark_gray> <white>" + Durations.playtime(row.seconds()));
         }
+    }
+
+    /** Temps de jeu visible : le joueur ne l'a pas masqué dans /parametres (les admins voient tout). */
+    private boolean visible(CommandSender sender, OfflinePlayer target) {
+        return sender.hasPermission(fr.slipers.xsmp.Perms.ADMIN)
+                || plugin.settings().get(target.getUniqueId(), fr.slipers.xsmp.feature.PlayerSettings.Setting.PLAYTIME)
+                || (sender instanceof Player p && p.getUniqueId().equals(target.getUniqueId()));
     }
 
     private long playSeconds(OfflinePlayer player) {

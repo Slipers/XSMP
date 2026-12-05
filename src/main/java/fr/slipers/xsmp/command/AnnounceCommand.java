@@ -53,7 +53,7 @@ public final class AnnounceCommand implements TabExecutor {
                 Text.msg("announce-title"),
                 plain.length() <= TITLE_MAX_LENGTH ? content : Text.msg("announce-subtitle-long"),
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofMillis(800)));
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
             p.sendMessage(box);
             if (title) {
                 p.showTitle(screen);

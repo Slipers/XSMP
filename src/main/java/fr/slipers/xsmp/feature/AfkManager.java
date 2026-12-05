@@ -104,11 +104,16 @@ public final class AfkManager implements Listener {
         if (ignoreSleep) {
             player.setSleepingIgnored(value);
         }
+        plugin.performance().afkChanged(player, value);
         // Le tag [AFK] est affiché par le système de rangs (suffixe de l'équipe : tab list + nametag)
         plugin.ranks().refresh(player);
         Component message = Text.msg(value ? "afk-on" : "afk-off", Text.ph("player", player.getName()));
         if (announce && !plugin.vanish().isVanished(player)) {
-            Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(message));
+            Text.audience().forEach(p -> {
+                if (p == player || plugin.settings().get(p, fr.slipers.xsmp.feature.PlayerSettings.Setting.AFK)) {
+                    p.sendMessage(message);
+                }
+            });
         } else {
             player.sendMessage(message);
         }

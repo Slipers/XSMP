@@ -65,6 +65,14 @@ public final class PlayerCommands implements Listener {
                 "<joueur> [secondes]", "xsmp.sus", new SusCommand(plugin)));
         add(new Entry("vocab", List.of("vocabulaire", "quiz"), Material.WRITABLE_BOOK, "Jeu de vocabulaire : question en cours, classement",
                 "[top]", "xsmp.vocab", new VocabCommand(plugin)));
+        add(new Entry("parametres", List.of("parametre", "settings", "options", "reglages"), Material.COMPARATOR,
+                "Tes paramètres de jeu : chat, notifications, affichage...", "", "xsmp.settings", new SettingsCommand(plugin)));
+        add(new Entry("profile", List.of("profil", "profils", "profiles"), Material.ARMOR_STAND,
+                "Profils d'inventaire : changer, créer, sauvegarder (admins)", "[nom|sauver]", "xsmp.profile", new ProfileCommand(plugin)));
+        add(new Entry("carte", List.of("map", "dynmap", "maps"), Material.FILLED_MAP,
+                "Ta carte web : seulement ce que tu as exploré", "[nouveau]", "xsmp.map", new MapCommand(plugin)));
+        add(new Entry("claim", List.of("territoire", "terrain"), Material.GREEN_BANNER,
+                "Territoire de ta faction : demander un chunk, voir les bords", "[demander|bords]", "xsmp.claim", new ClaimCommand(plugin)));
     }
 
     private void add(Entry entry) {

@@ -21,10 +21,10 @@
   const SAMPLE_NUMBER = '4F2A9C';
 
   const TYPES = {
-    text: { label: 'Réponse libre', icon: 'text', desc: 'Le joueur écrit sa réponse dans une fenêtre de saisie.' },
-    yes_no: { label: 'Oui / Non', icon: 'yesno', desc: 'Deux boutons dans le chat : Oui ou Non.' },
-    choice: { label: 'Choix multiple', icon: 'choice', desc: 'Un bouton par choix dans le chat (A, B, C…).' },
-    rules: { label: 'Règlement (livre)', icon: 'book', desc: 'Un livre à lire en entier, J\'accepte / Je refuse à la fin.' },
+    text: { label: 'Réponse libre', icon: 'text', desc: 'Le joueur écrit sa réponse dans un champ de texte du menu.' },
+    yes_no: { label: 'Oui / Non', icon: 'yesno', desc: 'Deux boutons dans le menu : Oui ou Non.' },
+    choice: { label: 'Choix multiple', icon: 'choice', desc: 'Un bouton par choix dans le menu (A, B, C…).' },
+    rules: { label: 'Règlement', icon: 'book', desc: 'Le règlement s\'affiche en entier, J\'accepte / Je refuse en bas.' },
   };
 
   const GROUPS = [
@@ -39,14 +39,15 @@
 
   const SETTINGS = [
     { key: 'enabled', kind: 'bool', group: 'activation', label: 'Candidatures activées', help: 'Les joueurs sans candidature acceptée passent par la salle d\'attente et répondent au formulaire. Les admins sont exemptés.' },
-    { key: 'waiting-room.blindness', kind: 'bool', group: 'room', label: 'Cécité pendant l\'attente', help: 'Le candidat ne voit que le chat.' },
-    { key: 'waiting-room.title', kind: 'bool', group: 'room', label: 'Title « REGARDE LE CHAT »', help: 'Affiché en grand à l\'arrivée du candidat.' },
+    { key: 'waiting-room.title', kind: 'bool', group: 'room', label: 'Title « CANDIDATURE »', help: 'Affiché en grand à l\'arrivée du candidat, avant le formulaire.' },
     { key: 'notify.title', kind: 'bool', group: 'notify', label: 'Title à chaque candidature', help: 'En plus du message dans le chat.' },
     { key: 'notify.sound', kind: 'bool', group: 'notify', label: 'Son à chaque candidature' },
     { key: 'accepted.title', kind: 'bool', group: 'accepted', label: 'Title « BIENVENUE »', help: 'Pour le joueur accepté.' },
     { key: 'accepted.fireworks', kind: 'bool', group: 'accepted', label: 'Feux d\'artifice', help: 'Sans dégâts, aux couleurs de sa faction.' },
     { key: 'accepted.announce', kind: 'bool', group: 'accepted', label: 'Annonce au serveur', help: 'Tout le monde voit l\'arrivée du nouveau joueur.' },
-    { key: 'auto-refuse-hours', kind: 'int', group: 'refuse', min: 0, max: 720, unit: 'h', label: 'Délai après une réponse éliminatoire', help: 'Avant de pouvoir recandidater. 0 = tout de suite.' },
+    { key: 'rules-delay', kind: 'int', group: 'room', min: 0, max: 300, unit: 's', label: 'Temps de lecture du règlement', help: 'Secondes avant que le candidat puisse cliquer « J\'accepte ». 0 = tout de suite.' },
+    { key: 'auto-refuse', kind: 'bool', group: 'refuse', label: 'Refus automatique', help: 'Désactivé : une réponse éliminatoire est juste signalée aux admins. Activé : la candidature est refusée tout de suite, sans dire au candidat quelle réponse pose problème.' },
+    { key: 'auto-refuse-hours', kind: 'int', group: 'refuse', min: 0, max: 720, unit: 'h', label: 'Délai après un refus automatique', help: 'Avant de pouvoir recandidater. 0 = tout de suite.' },
     { key: 'default-refuse-hours', kind: 'int', group: 'refuse', min: 1, max: 720, unit: 'h', label: 'Délai proposé quand un admin refuse', help: 'Modifiable à chaque refus.' },
     { key: 'faction-chat-prefix', kind: 'text', group: 'faction', min: 1, max: 3, label: 'Préfixe du chat de faction', help: 'Un message qui commence par ce préfixe part dans le chat de faction.' },
     { key: 'messages.welcome', kind: 'text', group: 'messages', min: 1, max: 600, rich: true, label: 'Message d\'accueil', help: 'Sous « Bienvenue » dans le chat du candidat.' },
@@ -405,8 +406,8 @@
       form: EXAMPLE,
       example: EXAMPLE,
       settings: {
-        enabled: false, 'waiting-room.blindness': true, 'waiting-room.title': true, 'notify.title': true, 'notify.sound': true,
-        'accepted.title': true, 'accepted.fireworks': true, 'accepted.announce': true, 'auto-refuse-hours': 24, 'default-refuse-hours': 24,
+        enabled: false, 'waiting-room.title': true, 'notify.title': true, 'notify.sound': true,
+        'accepted.title': true, 'accepted.fireworks': true, 'accepted.announce': true, 'rules-delay': 10, 'auto-refuse': false, 'auto-refuse-hours': 24, 'default-refuse-hours': 24,
         'faction-chat-prefix': '!',
         'messages.welcome': 'Ce serveur est en <gold>whitelist sélective</gold> : pour jouer, réponds à quelques questions. Un admin lira ta candidature et te donnera une réponse.',
         'messages.submitted-kick': '<white>Merci pour ta candidature <#ff7aa8><bold>#<number></bold></#ff7aa8> !\n\n<gray>Tu pourras suivre son avancement en te reconnectant.\n<gray>À bientôt !',
@@ -1173,7 +1174,7 @@
     const kick = (msg) => '<div class="mc-kick mc"><div class="kick-head">Déconnecté</div><div class="kick-msg">'
       + mm('<server>\n\n' + msg) + '</div><div class="mc-btn">Retour à la liste des serveurs</div></div>';
     return '<div class="screen-label">À l\'arrivée du candidat</div>'
-      + '<div class="mc-screen mc' + (s['waiting-room.blindness'] ? ' blind' : '') + '">' + title + '</div>'
+      + '<div class="mc-screen mc void">' + title + '</div>'
       + '<div class="screen-label">Après l\'envoi de la candidature</div>'
       + kick(String(s['messages.submitted-kick'] || '').replace(/<number>/g, SAMPLE_NUMBER))
       + '<div class="screen-label">S\'il refuse le règlement</div>'

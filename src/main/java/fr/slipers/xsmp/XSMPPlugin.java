@@ -24,8 +24,6 @@ import fr.slipers.xsmp.feature.Protection;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.VanishManager;
 import fr.slipers.xsmp.feature.VocabQuiz;
-import fr.slipers.xsmp.gui.ChatPrompt;
-import fr.slipers.xsmp.gui.MenuListener;
 import fr.slipers.xsmp.pack.ResourcePackManager;
 import fr.slipers.xsmp.rank.RankManager;
 import fr.slipers.xsmp.restart.RestartManager;
@@ -33,7 +31,6 @@ import fr.slipers.xsmp.update.HotSwap;
 import fr.slipers.xsmp.update.Updater;
 import fr.slipers.xsmp.util.Text;
 import fr.slipers.xsmp.web.WebEditor;
-import fr.slipers.xsmp.gui.Menu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.configuration.Configuration;
@@ -51,7 +48,6 @@ public final class XSMPPlugin extends JavaPlugin {
     private AccessManager access;
     private RestartManager restart;
     private Updater updater;
-    private ChatPrompt prompts;
     private ResourcePackManager pack;
     private DeathTracker deaths;
     private RankManager ranks;
@@ -71,6 +67,11 @@ public final class XSMPPlugin extends JavaPlugin {
     private ApplicationManager applications;
     private AdminPickup pickup;
     private WebEditor webEditor;
+    private fr.slipers.xsmp.feature.PlayerSettings settings;
+    private fr.slipers.xsmp.profile.ProfileManager profiles;
+    private fr.slipers.xsmp.feature.Performance performance;
+    private fr.slipers.xsmp.map.ExploredMap map;
+    private fr.slipers.xsmp.claim.ClaimManager claims;
     private boolean hotSwapping;
 
     @Override
@@ -95,7 +96,6 @@ public final class XSMPPlugin extends JavaPlugin {
         access = new AccessManager(this);
         updater = new Updater(this);
         restart = new RestartManager(this);
-        prompts = new ChatPrompt(this);
         pack = new ResourcePackManager(this);
         deaths = new DeathTracker(this);
         ranks = new RankManager(this);
@@ -117,11 +117,17 @@ public final class XSMPPlugin extends JavaPlugin {
         applications.load();
         pickup = new AdminPickup(this);
         webEditor = new WebEditor(this);
+        settings = new fr.slipers.xsmp.feature.PlayerSettings(this);
+        settings.load();
+        profiles = new fr.slipers.xsmp.profile.ProfileManager(this);
+        performance = new fr.slipers.xsmp.feature.Performance(this);
+        map = new fr.slipers.xsmp.map.ExploredMap(this);
+        claims = new fr.slipers.xsmp.claim.ClaimManager(this);
+        claims.load();
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
-        pm.registerEvents(new MenuListener(), this);
-        pm.registerEvents(prompts, this);
+        pm.registerEvents(new fr.slipers.xsmp.gui.ScreenListener(this), this);
         pm.registerEvents(pack, this);
         pm.registerEvents(deaths, this);
         pm.registerEvents(ranks, this);
@@ -141,6 +147,11 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(vocab, this);
         pm.registerEvents(applications, this);
         pm.registerEvents(pickup, this);
+        pm.registerEvents(settings, this);
+        pm.registerEvents(profiles, this);
+        pm.registerEvents(performance, this);
+        pm.registerEvents(map, this);
+        pm.registerEvents(claims, this);
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
@@ -174,6 +185,9 @@ public final class XSMPPlugin extends JavaPlugin {
         topLuck.start();
         vocab.start();
         applications.start();
+        settings.start();
+        performance.start();
+        map.start();
         restart.startDaily();
         updater.cleanup();
         updater.start();
@@ -216,10 +230,18 @@ public final class XSMPPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
-        for (Player p : getServer().getOnlinePlayers()) {
-            if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu) {
-                p.closeInventory();
-            }
+        fr.slipers.xsmp.gui.Screen.closeAll();
+        if (map != null) {
+            map.stop();
+        }
+        if (performance != null) {
+            performance.shutdown();
+        }
+        if (settings != null) {
+            settings.shutdown();
+        }
+        if (profiles != null) {
+            profiles.shutdown();
         }
         if (vanish != null) {
             vanish.shutdown();
@@ -257,9 +279,6 @@ public final class XSMPPlugin extends JavaPlugin {
         if (applications != null) {
             applications.shutdown();
         }
-        if (prompts != null) {
-            prompts.shutdown();
-        }
         if (data != null) {
             data.save();
         }
@@ -291,6 +310,8 @@ public final class XSMPPlugin extends JavaPlugin {
         mobs.applyAll();
         vocab.load();
         applications.load();
+        map.start();
+        claims.load();
         ranks.refreshAll();
         getServer().getOnlinePlayers().forEach(p -> p.updateCommands());
     }
@@ -336,10 +357,6 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public Updater updater() {
         return updater;
-    }
-
-    public ChatPrompt prompts() {
-        return prompts;
     }
 
     public ResourcePackManager pack() {
@@ -408,6 +425,26 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public AdminPickup pickup() {
         return pickup;
+    }
+
+    public fr.slipers.xsmp.feature.PlayerSettings settings() {
+        return settings;
+    }
+
+    public fr.slipers.xsmp.profile.ProfileManager profiles() {
+        return profiles;
+    }
+
+    public fr.slipers.xsmp.feature.Performance performance() {
+        return performance;
+    }
+
+    public fr.slipers.xsmp.map.ExploredMap map() {
+        return map;
+    }
+
+    public fr.slipers.xsmp.claim.ClaimManager claims() {
+        return claims;
     }
 
     public MobCaps mobs() {

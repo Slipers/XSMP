@@ -398,7 +398,7 @@ input.num { width: 84px; text-align: center; }
 .screen-label:first-child { margin-top: 0; }
 .mc-screen { height: 150px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
   background: linear-gradient(180deg, #0f1a3a, #091024); border: 1px solid var(--border); }
-.mc-screen.blind { background: radial-gradient(circle at 50% 50%, #151515, #000); }
+.mc-screen.void { background: radial-gradient(circle at 50% 40%, #1d1430, #07040d 70%); }
 .mc-title-big { font-size: 34px; line-height: 1; }
 .mc-title-big span { text-shadow: .09em .09em 0 var(--sh, #3f3f3f); }
 .mc-title-sub { font-size: 15px; }

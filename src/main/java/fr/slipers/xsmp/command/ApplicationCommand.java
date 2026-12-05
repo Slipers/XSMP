@@ -6,6 +6,7 @@ import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.ApplicationManager;
 import fr.slipers.xsmp.apply.Faction;
 import fr.slipers.xsmp.gui.ApplicationMenu;
+import fr.slipers.xsmp.gui.ApplyScreen;
 import fr.slipers.xsmp.gui.ApplicationsMenu;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.command.Command;
@@ -20,8 +21,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * /candidature : utilisée par les boutons du chat pendant le formulaire (répondre, choisir, règlement, envoyer...)
- * et pour revoir l'état de sa candidature. Les admins gèrent les candidatures avec /xsmp candidatures.
+ * /candidature : rouvre le formulaire de candidature (menu vanilla) ou l'état de sa candidature ; les anciennes
+ * sous-commandes des boutons du chat y mènent aussi. Les admins gèrent les candidatures avec /xsmp candidatures.
  */
 public final class ApplicationCommand implements TabExecutor {
 
@@ -55,32 +56,28 @@ public final class ApplicationCommand implements TabExecutor {
             }
             return true;
         }
+        // Le formulaire se remplit dans le menu vanilla ; ces sous-commandes restent pour les anciens boutons du chat
+        boolean drafting = apps.draftOf(p) != null;
         switch (sub) {
-            case "repondre" -> apps.openInput(p, arg, false);
-            case "suite" -> apps.openInput(p, arg, true);
-            case "choix" -> {
-                try {
-                    apps.choose(p, arg, Integer.parseInt(args.length > 2 ? args[2] : "-1"));
-                } catch (NumberFormatException ignored) {
-                    // bouton abîmé
+            case "repondre", "suite", "choix", "reglement" -> {
+                if (sub.equals("reglement") && args.length > 2 && drafting) {
+                    apps.rulesAnswer(p, arg, args[2].equalsIgnoreCase("accepter"));
+                } else if (drafting) {
+                    ApplyScreen.question(plugin, p, arg, false);
+                } else {
+                    apps.screen(p, false);
                 }
             }
-            case "modifier" -> apps.edit(p, arg);
+            case "modifier" -> {
+                if (drafting) {
+                    ApplyScreen.question(plugin, p, arg, true);
+                } else {
+                    apps.screen(p, false);
+                }
+            }
             case "recommencer" -> apps.restartForm(p);
             case "envoyer" -> apps.submit(p);
-            case "reglement" -> {
-                if (args.length > 2) {
-                    apps.rulesAnswer(p, arg, args[2].equalsIgnoreCase("accepter"));
-                } else {
-                    apps.openRules(p, arg);
-                }
-            }
-            case "reponses" -> {
-                Application app = apps.application(p.getUniqueId());
-                if (app != null && !app.answers().isEmpty()) {
-                    apps.showAnswers(p, app);
-                }
-            }
+            case "reponses" -> ApplyScreen.answers(plugin, p);
             case "quitter" -> p.kick(Text.mm("<server>\n\n<gray>À bientôt ! Reconnecte-toi pour suivre ta candidature."));
             default -> apps.screen(p, false);
         }

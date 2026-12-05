@@ -307,6 +307,9 @@ public final class Protection implements Listener {
         List<String> lines = lines(Text.escape(player.getName()), survival(player));
         boolean everyone = joinStatsPublic() && !plugin.vanish().isVanished(player);
         for (Player p : everyone ? List.copyOf(Bukkit.getOnlinePlayers()) : List.of(player)) {
+            if (!plugin.settings().get(p, fr.slipers.xsmp.feature.PlayerSettings.Setting.SUMMARY)) {
+                continue;
+            }
             for (String line : lines) {
                 Text.send(p, line);
             }

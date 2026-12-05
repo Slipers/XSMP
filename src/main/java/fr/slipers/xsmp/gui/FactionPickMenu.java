@@ -4,7 +4,6 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.ApplicationManager;
 import fr.slipers.xsmp.apply.Faction;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -12,10 +11,8 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Choix de la faction d'un joueur, à l'acceptation ou ensuite.
- */
-public final class FactionPickMenu extends Menu {
+/** Choix de la faction d'un joueur (menu vanilla), à l'acceptation ou ensuite. */
+public final class FactionPickMenu extends Screen {
 
     public enum Mode {
         /** Accepter la candidature dans la faction choisie. */
@@ -34,56 +31,40 @@ public final class FactionPickMenu extends Menu {
     }
 
     @Override
-    protected int rows() {
-        return 4;
+    protected String title() {
+        return "<" + ApplicationManager.GREEN + "><bold>" + (mode == Mode.ACCEPT ? "Accepter" : "Faction") + "</bold> <dark_gray>• <white>" + Text.escape(app.name());
     }
 
     @Override
-    protected String title() {
-        return "<" + ApplicationManager.GREEN + "><bold>" + (mode == Mode.ACCEPT ? "Accepter" : "Faction") + "</bold></" + ApplicationManager.GREEN + "> <dark_gray>• "
-                + Text.escape(app.name());
+    protected Screen back() {
+        return new ApplicationMenu(plugin, viewer, app);
     }
 
     @Override
     protected void build() {
         ApplicationManager apps = plugin.applications();
-        set(4, Items.head(app.uuid(), app.name(), "<white><bold>Dans quelle faction ?",
-                List.of("<gray>" + (mode == Mode.ACCEPT ? "Choisis la faction de " : "Nouvelle faction de ") + "<white>" + Text.escape(app.name()),
-                        "<gray>(ou sans faction).")));
-
-        List<Faction> factions = apps.factions();
+        text("<white>Dans quelle faction ? <gray>" + (mode == Mode.ACCEPT ? "Choisis la faction de " : "Nouvelle faction de ")
+                + "<white>" + Text.escape(app.name()) + "</white> <gray>(ou sans faction).");
         Faction current = apps.faction(app.faction());
-        int slot = 10;
-        for (Faction f : factions.subList(0, Math.min(14, factions.size()))) {
-            if (slot == 17) {
-                slot = 19;
-            }
-            List<String> lore = new ArrayList<>();
-            lore.add("<gray>Membres : <white>" + apps.members(f).size());
-            lore.add("<gray>Tag : " + (f.tagVisible() ? f.tag() : "<dark_gray>masqué (étiquette admin)"));
-            lore.add("<gray>Apparition : " + (f.spawnLabel() == null ? "<dark_gray>spawn du monde" : "<white>" + f.spawnLabel()));
-            lore.add("");
-            lore.add(f == current ? "<white>▶ Faction actuelle" : "<yellow>▸ Clic pour choisir");
-            var item = Items.item(f.banner(), "<" + f.color() + "><bold>" + Text.escape(f.name()), lore);
-            set(slot++, f == current ? Items.glow(item) : item, click -> pick(f));
+        for (Faction f : apps.factions()) {
+            List<String> tip = new ArrayList<>();
+            tip.add("<gray>Membres : <white>" + apps.members(f).size());
+            tip.add("<gray>Tag : " + (f.tagVisible() ? f.tag() : "<dark_gray>masqué (étiquette admin)"));
+            tip.add("<gray>Apparition : " + (f.spawnLabel() == null ? "<dark_gray>spawn du monde" : "<white>" + f.spawnLabel()));
+            button(Icon.of(f.banner()), "<" + f.color() + ">" + Text.escape(f.name()) + (f == current ? " <white>◀" : ""), tip, () -> pick(f));
         }
-        set(31, Items.item(Material.WHITE_BANNER, "<white><bold>Sans faction", "<gray>Le joueur n'appartient à aucune faction.", "", "<yellow>▸ Clic"),
-                click -> pick(null));
-        set(27, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new ApplicationMenu(plugin, viewer, app)));
+        button(Icon.of(Material.WHITE_BANNER), "<white>Sans faction", List.of("<gray>Le joueur n'appartient à aucune faction."), () -> pick(null));
     }
 
     private void pick(Faction f) {
         ApplicationManager apps = plugin.applications();
         if (mode == Mode.ACCEPT) {
             apps.accept(app, f, viewer.getName());
-            playSuccess();
-            Text.send(viewer, "<prefix><" + ApplicationManager.GREEN + ">✔</" + ApplicationManager.GREEN + "> <white>" + Text.escape(app.name())
-                    + "</white> <gray>est accepté" + (f == null ? "." : " dans la faction " + f.tag() + "<gray>."));
-            navigate(new ApplicationsMenu(plugin, viewer, ApplicationsMenu.Filter.PENDING, 0));
+            new ApplicationsMenu(plugin, viewer, ApplicationsMenu.Filter.PENDING, 0).done("<white>" + Text.escape(app.name()) + "</white> est accepté"
+                    + (f == null ? "." : " dans la faction " + f.tag() + "<green>."));
         } else {
             apps.setFaction(app, f);
-            Text.send(viewer, "<prefix><gray>Faction de <white>" + Text.escape(app.name()) + "</white> : " + (f == null ? "<white>aucune" : f.tag()));
-            navigate(new ApplicationMenu(plugin, viewer, app));
+            new ApplicationMenu(plugin, viewer, app).done("Faction de <white>" + Text.escape(app.name()) + "</white> : " + (f == null ? "<white>aucune" : f.tag()));
         }
     }
 }

@@ -536,7 +536,10 @@ public final class VocabQuiz implements Listener {
         Round r = new Round(chosen, activeListName(), System.currentTimeMillis() + answerSeconds() * 1000L);
         round = r;
         warnedEmpty = false;
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
+            if (!plugin.settings().get(p, PlayerSettings.Setting.VOCAB)) {
+                continue;
+            }
             sendQuestion(p, r);
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.4f);
         }
@@ -544,7 +547,7 @@ public final class VocabQuiz implements Listener {
         if (bossBar()) {
             bar = BossBar.bossBar(barTitle(r, answerSeconds()), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
             for (Player p : Bukkit.getOnlinePlayers()) {
-                if (!candidate(p)) {
+                if (!candidate(p) && plugin.settings().get(p, PlayerSettings.Setting.VOCAB)) {
                     p.showBossBar(bar);
                 }
             }
@@ -644,7 +647,7 @@ public final class VocabQuiz implements Listener {
 
     private void broadcast(String line) {
         Component c = Text.mm(line, Placeholder.parsed("tag", tagText()));
-        Bukkit.getServer().sendMessage(c);
+        plugin.settings().broadcast(c, PlayerSettings.Setting.VOCAB);
     }
 
     private void endRound(Round r) {
@@ -748,7 +751,7 @@ public final class VocabQuiz implements Listener {
                 + score.wins + " victoire" + (score.wins > 1 ? "s" : "") + " · record " + seconds(score.bestMillis));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p != player) {
+            if (p != player && plugin.settings().get(p, PlayerSettings.Setting.VOCAB)) {
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.5f, 1.6f);
             }
         }
@@ -766,7 +769,7 @@ public final class VocabQuiz implements Listener {
 
     // ───────────────────────────── Réponses (chat) ─────────────────────────────
 
-    /** Après ChatPrompt (LOWEST, réponses aux menus) et avant la mise en forme du chat (HIGH). */
+    /** Avant la mise en forme du chat (HIGH). */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         Round r = round;
@@ -850,7 +853,7 @@ public final class VocabQuiz implements Listener {
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             Round r = round;
-            if (r != null && player.isOnline()) {
+            if (r != null && player.isOnline() && plugin.settings().get(player, PlayerSettings.Setting.VOCAB)) {
                 sendQuestion(player, r);
                 if (bar != null && !candidate(player)) {
                     player.showBossBar(bar);

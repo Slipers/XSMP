@@ -283,20 +283,18 @@ vocab:
     tag-text: "<#7fe7ff>✎ Polyglotte</#7fe7ff>"
 
 applications:
-  # Whitelist sélective : un joueur sans candidature acceptée arrive dans une salle d'attente (dans le vide, aveugle,
-  # immobile, invincible, invisible des autres) et répond au formulaire dans le chat. Les admins (op ou xsmp.admin)
+  # Whitelist sélective : un joueur sans candidature acceptée arrive dans une salle d'attente (dans le vide de l'End,
+  # comme la file d'attente de 2b2t : immobile, invincible, invisible des autres) et répond au formulaire dans le chat. Les admins (op ou xsmp.admin)
   # sont exemptés. Les anciens joueurs aussi doivent candidater : leur stuff, XP et position sont mis de côté et rendus
   # à l'acceptation. Questions et factions : plugins/XSMP/candidatures.yml. Tout se règle dans /xsmp -> Candidatures & factions.
   # Désactivé par défaut. Pour l'activer : crée d'abord les questions du formulaire (le formulaire est vide au départ),
   # puis active-les dans Candidatures & factions -> Réglages. Sans question, les candidatures restent coupées.
   enabled: false
   waiting-room:
-    # Effet de cécité pendant l'attente
-    blindness: true
-    # Title « REGARDE LE CHAT » à l'arrivée
+    # Gros titre « CANDIDATURE » à l'arrivée, avant l'ouverture du formulaire
     title: true
-    # Monde vide créé pour la salle d'attente
-    world: "xsmp_candidatures"
+    # Monde vide (dimension de l'End) créé pour la salle d'attente
+    world: "xsmp_file_attente"
   notify:
     # Nouvelle candidature : title pour les admins connectés (en plus du message dans le chat)
     title: true
@@ -306,7 +304,12 @@ applications:
     title: true
     fireworks: true
     announce: true
-  # Réponse éliminatoire (refus automatique) : délai en heures avant de pouvoir recandidater (0 = tout de suite)
+  # Secondes de lecture avant de pouvoir cliquer « J'accepte le règlement » (0 = tout de suite)
+  rules-delay: 10
+  # Réponse éliminatoire : false = juste signalée aux admins (⚠), true = candidature refusée tout de suite
+  # (le candidat ne sait pas quelle réponse a posé problème)
+  auto-refuse: false
+  # Refus automatique : délai en heures avant de pouvoir recandidater (0 = tout de suite)
   auto-refuse-hours: 24
   # Délai proposé par défaut quand un admin refuse une candidature (heures)
   default-refuse-hours: 24
@@ -326,6 +329,79 @@ web-editor:
   url: "https://slipers.github.io/XSMP-web/"
   # Durée de validité d'un lien, en minutes (un lien ne sert qu'une fois)
   expire-minutes: 60
+
+profiles:
+  # /profile : profils d'inventaire des admins (et de ceux qui ont la permission xsmp.profile). Chaque profil garde
+  # l'inventaire, l'armure, la main gauche, le coffre de l'Ender, l'XP, la vie, la faim, les effets, le mode de jeu et
+  # la position. Fichiers : plugins/XSMP/profils/<uuid>.yml
+  max: 10
+  # Téléporter à la position du profil quand on en change (chacun peut le changer dans /profile)
+  teleport: true
+
+performance:
+  # Économies de RAM (/xsmp -> Serveur -> Performances & RAM)
+  afk-view:
+    # Distance de vue réduite pour les joueurs AFK (rendue dès qu'ils bougent)
+    enabled: true
+    distance: 4
+    # Ne jamais descendre sous la distance de simulation (les fermes AFK continuent de tourner)
+    keep-farms: true
+  adaptive-view:
+    # Si la RAM occupée dépasse high-percent pendant 40 s, la distance de vue des mondes baisse de 2 chunks
+    # (jusqu'à min-distance) ; sous low-percent pendant 2 min, elle remonte vers sa valeur d'origine.
+    enabled: true
+    high-percent: 85
+    low-percent: 65
+    min-distance: 6
+  cleanup:
+    # Nettoyage des objets et orbes d'XP au sol, annoncé par un compte à rebours
+    enabled: true
+    # Vérifie toutes les check-minutes ; nettoie si au moins threshold objets + orbes traînent au sol
+    check-minutes: 5
+    threshold: 600
+    warning-seconds: 30
+    # Les objets lâchés il y a moins de spare-seconds (et les objets renommés) sont gardés
+    spare-seconds: 60
+  # Décharge le monde de la salle d'attente des candidatures quand personne n'y est
+  unload-waiting-room: true
+
+# ───── Carte web personnelle (/carte) ─────
+# Chaque joueur ne voit que les chunks qu'il a lui-même chargés en jouant (pas la carte du serveur entier).
+# Sur un panel (Pterodactyl...), ajoute un port en plus au serveur et mets-le ici, puis l'adresse publique dans « url ».
+map:
+  enabled: false
+  port: 8100
+  # Adresse donnée aux joueurs (ex. : http://mon-serveur.fr:8100) ; vide = devinée (souvent http://localhost:port)
+  url: ""
+  # Chunks dessinés par tick au maximum (plus = carte plus vite à jour, mais un peu plus de travail pour le serveur)
+  chunks-per-tick: 6
+
+# ───── Claims de faction (/claim) ─────
+# Par chunk (16×16, toute la hauteur). Un membre demande, un admin valide (/xsmp -> Candidatures & factions -> Claims).
+# Le 1er chunk d'une faction (fondation) coûte un objet rare, les suivants des crédits donnés par les admins.
+# L'objet et les crédits sont mis de côté pendant la demande et rendus si elle est refusée. Wilderness (solo) ne claim pas.
+claims:
+  enabled: true
+  first-item: NETHER_STAR
+  first-item-amount: 1
+  # Crédits par chunk après la fondation
+  chunk-cost: 1
+  # Chunks max par faction (0 = illimité)
+  max-chunks: 64
+  # Demandes en attente max par faction
+  max-pending: 3
+  # Un nouveau chunk doit toucher le territoire de la faction
+  adjacent: true
+  # Mondes où l'on peut claim (vide = tous, sauf la salle d'attente)
+  worlds: []
+  # Ce que les autres joueurs ne peuvent pas faire dans un claim (les admins peuvent tout)
+  protect:
+    build: true
+    interact: true
+    animals: true
+    explosions: true
+    fire: true
+
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

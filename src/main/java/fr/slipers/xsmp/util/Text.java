@@ -19,6 +19,7 @@ public final class Text {
     private static XSMPPlugin plugin;
     private static volatile String prefix = "";
     private static volatile String server = "";
+    private static volatile java.util.function.Predicate<org.bukkit.entity.Player> isolated = p -> false;
 
     private Text() {
     }
@@ -27,6 +28,26 @@ public final class Text {
         plugin = p;
         prefix = p.getConfig().getString("messages.prefix", "<gold>XSMP</gold> <dark_gray>»</dark_gray> ");
         server = p.getConfig().getString("server-name", "<gold><bold>X SMP</bold></gold>");
+    }
+
+    /** Joueurs coupés des annonces du serveur (les candidats en salle d'attente). */
+    public static void isolate(java.util.function.Predicate<org.bukkit.entity.Player> filter) {
+        isolated = filter == null ? p -> false : filter;
+    }
+
+    public static boolean isolated(org.bukkit.entity.Player p) {
+        return isolated.test(p);
+    }
+
+    /** Les joueurs qui reçoivent les annonces du serveur : tout le monde sauf les candidats isolés. */
+    public static java.util.List<org.bukkit.entity.Player> audience() {
+        java.util.List<org.bukkit.entity.Player> list = new java.util.ArrayList<>();
+        for (org.bukkit.entity.Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+            if (!isolated.test(p)) {
+                list.add(p);
+            }
+        }
+        return list;
     }
 
     private static TagResolver base() {

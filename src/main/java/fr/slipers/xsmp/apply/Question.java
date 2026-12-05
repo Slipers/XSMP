@@ -16,10 +16,10 @@ import java.util.TreeSet;
 public final class Question {
 
     public enum Type {
-        TEXT("Réponse libre", "Le joueur écrit sa réponse dans une petite fenêtre de saisie."),
-        YES_NO("Oui / Non", "Deux boutons dans le chat : Oui ou Non."),
-        CHOICE("Choix multiple", "Un bouton par choix dans le chat (A, B, C...)."),
-        RULES("Règlement (livre)", "Un livre à lire en entier : J'accepte / Je refuse à la dernière page.");
+        TEXT("Réponse libre", "Le joueur écrit sa réponse dans un champ de texte du menu."),
+        YES_NO("Oui / Non", "Deux boutons dans le menu : Oui ou Non."),
+        CHOICE("Choix multiple", "Un bouton par choix dans le menu (A, B, C...)."),
+        RULES("Règlement", "Le règlement s'affiche en entier : J'accepte / Je refuse en bas.");
 
         private final String label;
         private final String description;

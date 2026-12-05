@@ -3,7 +3,6 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.data.DataStore;
 import fr.slipers.xsmp.util.Durations;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -15,145 +14,130 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Rappels de fermeture : ajouter / modifier / supprimer, compte à rebours final, aperçu.
- */
-public final class RemindersMenu extends Menu {
-
-    private static final int[] SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
+/** Rappels de fermeture (menu vanilla) : ajouter, modifier, supprimer, compte à rebours final, aperçu. */
+public final class RemindersMenu extends Screen {
 
     public RemindersMenu(XSMPPlugin plugin, Player viewer) {
         super(plugin, viewer);
     }
 
     @Override
-    protected int rows() {
-        return 5;
+    protected String title() {
+        return "<yellow><bold>Rappels de fermeture";
     }
 
     @Override
-    protected String title() {
-        return "<dark_gray>Rappels de fermeture";
+    protected Screen back() {
+        return new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER);
     }
 
     @Override
     protected void build() {
         DataStore data = plugin.data();
-        set(4, Items.item(Material.BOOK, "<yellow><bold>Rappels de fermeture",
-                "<gray>Les joueurs connectés reçoivent un message",
-                "<gray>dans le chat (+ un son) à chacun de ces",
-                "<gray>moments avant la fermeture du serveur."));
-
+        text("<gray>Les joueurs connectés reçoivent un message (et un son)",
+                "<gray>à chacun de ces moments avant la fermeture du serveur.");
         List<Integer> reminders = data.reminders();
-        for (int i = 0; i < reminders.size() && i < SLOTS.length; i++) {
-            int value = reminders.get(i);
-            set(SLOTS[i], Items.item(Material.BELL, "<gold><bold>" + Durations.formatLong(value) + " avant",
-                    "<gray>Message envoyé " + Durations.formatLong(value),
-                    "<gray>avant la fermeture.",
-                    "",
-                    "<yellow>▸ Clic gauche : modifier",
-                    "<red>▸ Clic droit : supprimer"), click -> {
-                if (click.isRightClick()) {
-                    List<Integer> list = new ArrayList<>(data.reminders());
-                    list.remove(Integer.valueOf(value));
-                    data.setReminders(list);
-                    data.save();
-                    Text.send(viewer, "<prefix><gray>Rappel « " + Durations.formatLong(value) + " avant » supprimé.");
-                    refresh();
-                } else {
-                    plugin.prompts().ask(viewer,
-                            "<white>Nouveau délai pour le rappel <gold>" + Durations.formatLong(value) + "</gold> <gray>(ex : 10m, 2h, 45s, 1h30)</gray> :",
-                            input -> {
-                                long seconds = parseReminder(input);
-                                if (seconds > 0) {
-                                    List<Integer> list = new ArrayList<>(data.reminders());
-                                    list.remove(Integer.valueOf(value));
-                                    list.add((int) seconds);
-                                    data.setReminders(list);
-                                    data.save();
-                                    Text.send(viewer, "<prefix><green>Rappel modifié : <white>" + Durations.formatLong(seconds) + " avant</white>.");
-                                }
-                                new RemindersMenu(plugin, viewer).open();
-                            },
-                            () -> new RemindersMenu(plugin, viewer).open());
-                }
-            });
-        }
         if (reminders.isEmpty()) {
-            set(13, Items.item(Material.STRUCTURE_VOID, "<gray>Aucun rappel", "<gray>Ajoute-en un avec le bouton vert."));
+            text("<dark_gray>Aucun rappel pour l'instant.");
         }
-
-        set(36, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.SERVER)));
-
-        int countdown = data.countdown();
-        set(38, Items.amount(Items.item(Material.TARGET, "<red><bold>Compte à rebours final : <white>" + (countdown > 0 ? countdown + " s" : "désactivé"),
-                "<gray>Gros chiffres à l'écran pendant les",
-                "<gray>dernières secondes avant la fermeture.",
-                "",
-                "<yellow>▸ Clic gauche : +1 s",
-                "<yellow>▸ Clic droit : -1 s",
-                "<dark_gray>0 = désactivé, " + DataStore.MAX_COUNTDOWN + " max"), countdown), click -> {
-            data.setCountdown(countdown + (click.isRightClick() ? -1 : 1));
-            data.save();
-            refresh();
-        });
-
+        for (int value : reminders) {
+            button(Icon.of(Material.BELL), "<gold>" + Durations.formatLong(value) + " avant", List.of(
+                    "<gray>Message envoyé " + Durations.formatLong(value), "<gray>avant la fermeture.", "", "<yellow>▸ Clic : modifier ou supprimer"),
+                    () -> new ReminderScreen(value).open());
+        }
         if (reminders.size() < DataStore.MAX_REMINDERS) {
-            set(40, Items.item(Material.LIME_DYE, "<green><bold>+ Ajouter un rappel",
-                            "<gray>Tape le délai dans le chat", "<gray>(ex : 10m, 2h, 45s, 1h30).", "", "<yellow>▸ Clic pour ajouter"),
-                    click -> plugin.prompts().ask(viewer,
-                            "<white>Combien de temps <gold>avant la fermeture</gold> envoyer le rappel ? <gray>(ex : 10m, 2h, 45s, 1h30)</gray>",
-                            input -> {
-                                long seconds = parseReminder(input);
-                                if (seconds > 0) {
-                                    List<Integer> list = new ArrayList<>(data.reminders());
-                                    if (list.contains((int) seconds)) {
-                                        Text.send(viewer, "<prefix><yellow>Ce rappel existe déjà.");
-                                    } else {
-                                        list.add((int) seconds);
-                                        data.setReminders(list);
-                                        data.save();
-                                        Text.send(viewer, "<prefix><green>Rappel ajouté : <white>" + Durations.formatLong(seconds) + " avant</white>.");
-                                    }
-                                }
-                                new RemindersMenu(plugin, viewer).open();
-                            },
-                            () -> new RemindersMenu(plugin, viewer).open()));
-        } else {
-            set(40, Items.item(Material.GRAY_DYE, "<gray>Nombre maximum de rappels atteint"));
+            button(Icon.of(Material.LIME_DYE), "<green>＋ Ajouter un rappel", List.of("<gray>Ex : 10m, 2h, 45s, 1h30."),
+                    () -> askText("Nouveau rappel", List.of("<gray>Combien de temps <gold>avant la fermeture</gold> envoyer le rappel ?",
+                            "<dark_gray>Ex : 10m, 2h, 45s, 1h30"), "", 16, 1, input -> {
+                        long seconds = parse(input);
+                        if (seconds <= 0) {
+                            return "Délai invalide : entre 1s et 24h (ex : 10m, 2h, 45s).";
+                        }
+                        List<Integer> list = new ArrayList<>(data.reminders());
+                        if (list.contains((int) seconds)) {
+                            return "Ce rappel existe déjà.";
+                        }
+                        list.add((int) seconds);
+                        data.setReminders(list);
+                        data.save();
+                        flash("<green>✔ Rappel ajouté : " + Durations.formatLong(seconds) + " avant.");
+                        return null;
+                    }));
         }
-
-        set(42, Items.item(Material.SPYGLASS, "<aqua><bold>Aperçu",
-                "<gray>T'envoie un exemple de rappel et",
-                "<gray>le compte à rebours (rien qu'à toi).", "", "<yellow>▸ Clic pour tester"), click -> {
-            closeLater();
+        int countdown = data.countdown();
+        button(Icon.of(Material.TARGET), "<red>Compte à rebours <gray>" + (countdown > 0 ? countdown + " s" : "coupé"), List.of(
+                "<gray>Gros chiffres à l'écran pendant les", "<gray>dernières secondes avant la fermeture.", "<dark_gray>0 = désactivé"),
+                () -> askNumber("Compte à rebours final", List.of("<gray>Durée des gros chiffres à l'écran (0 = coupé)."),
+                        0, DataStore.MAX_COUNTDOWN, 1, countdown, " s", v -> {
+                            data.setCountdown(v);
+                            data.save();
+                        }));
+        button(Icon.of(Material.SPYGLASS), "<aqua>Aperçu", List.of("<gray>T'envoie un exemple de rappel et", "<gray>le compte à rebours (rien qu'à toi)."), () -> {
+            close();
             preview();
         });
-
-        set(44, Items.item(Material.WATER_BUCKET, "<white><bold>Réinitialiser",
-                "<gray>Remet les rappels par défaut :",
-                "<white>1 h, 30 min, 15 min, 5 min, 1 min, 30 s",
-                "<gray>et un compte à rebours de 5 s.", "", "<red>▸ Shift + clic pour confirmer"), click -> {
-            if (!click.isShiftClick()) {
-                playError();
-                return;
-            }
-            data.setReminders(DataStore.DEFAULT_REMINDERS);
-            data.setCountdown(DataStore.DEFAULT_COUNTDOWN);
-            data.save();
-            Text.send(viewer, "<prefix><green>Rappels réinitialisés.");
-            refresh();
-        });
+        button(Icon.of(Material.WATER_BUCKET), "<white>Réinitialiser", List.of("<gray>Rappels par défaut : 1 h, 30 min,", "<gray>15 min, 5 min, 1 min, 30 s",
+                        "<gray>et un compte à rebours de 5 s."),
+                () -> confirm("Réinitialiser les rappels ?", List.of("<gray>Les rappels actuels seront remplacés par ceux par défaut."), "<gold>Réinitialiser", () -> {
+                    data.setReminders(DataStore.DEFAULT_REMINDERS);
+                    data.setCountdown(DataStore.DEFAULT_COUNTDOWN);
+                    data.save();
+                    new RemindersMenu(plugin, viewer).done("Rappels réinitialisés.");
+                }));
     }
 
-    private long parseReminder(String input) {
-        long seconds = Durations.parse(input);
-        if (seconds <= 0 || seconds > 86400) {
-            playError();
-            Text.send(viewer, "<prefix><red>Délai invalide : <white>" + Text.escape(input) + "</white> <gray>(entre 1s et 24h, ex : 10m, 2h, 45s)");
-            return -1;
+    private static long parse(String input) {
+        long seconds = Durations.parse(input == null ? "" : input.strip());
+        return seconds <= 0 || seconds > 86400 ? -1 : seconds;
+    }
+
+    /** Un rappel : le modifier ou le supprimer. */
+    private final class ReminderScreen extends Screen {
+        private final int value;
+
+        ReminderScreen(int value) {
+            super(RemindersMenu.this.plugin, RemindersMenu.this.viewer);
+            this.value = value;
         }
-        return seconds;
+
+        @Override
+        protected String title() {
+            return "<yellow><bold>Rappel : " + Durations.formatLong(value) + " avant";
+        }
+
+        @Override
+        protected Screen back() {
+            return new RemindersMenu(plugin, viewer);
+        }
+
+        @Override
+        protected void build() {
+            DataStore data = plugin.data();
+            text("<gray>Envoyé " + Durations.formatLong(value) + " avant la fermeture.");
+            button(Icon.of(Material.CLOCK), "<white>Changer le délai", () -> askText("Modifier le rappel",
+                    List.of("<gray>Nouveau délai <dark_gray>(ex : 10m, 2h, 45s, 1h30)"), Durations.formatLong(value), 16, 1, input -> {
+                        long seconds = parse(input);
+                        if (seconds <= 0) {
+                            return "Délai invalide : entre 1s et 24h (ex : 10m, 2h, 45s).";
+                        }
+                        List<Integer> list = new ArrayList<>(data.reminders());
+                        list.remove(Integer.valueOf(value));
+                        if (!list.contains((int) seconds)) {
+                            list.add((int) seconds);
+                        }
+                        data.setReminders(list);
+                        data.save();
+                        new RemindersMenu(plugin, viewer).done("Rappel modifié : " + Durations.formatLong(seconds) + " avant.");
+                        return null;
+                    }));
+            button(Icon.of(Material.LAVA_BUCKET), "<red>Supprimer", () -> {
+                List<Integer> list = new ArrayList<>(data.reminders());
+                list.remove(Integer.valueOf(value));
+                data.setReminders(list);
+                data.save();
+                new RemindersMenu(plugin, viewer).done("Rappel « " + Durations.formatLong(value) + " avant » supprimé.");
+            });
+        }
     }
 
     private void preview() {

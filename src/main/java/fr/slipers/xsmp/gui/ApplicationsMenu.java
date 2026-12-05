@@ -5,7 +5,6 @@ import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.ApplicationManager;
 import fr.slipers.xsmp.apply.Faction;
 import fr.slipers.xsmp.util.Durations;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -16,9 +15,9 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Liste des candidatures (en attente, acceptées, refusées, toutes), une tête de joueur par dossier.
+ * Liste des candidatures (menu vanilla) : en attente, acceptées, refusées, toutes ; une tête de joueur par dossier.
  */
-public final class ApplicationsMenu extends Menu {
+public final class ApplicationsMenu extends Screen {
 
     public enum Filter {
         PENDING("En attente", Material.CLOCK, "#ffd23f"),
@@ -46,8 +45,7 @@ public final class ApplicationsMenu extends Menu {
         }
     }
 
-    private static final int[] TAB_SLOTS = {1, 2, 6, 7};
-    private static final int PER_PAGE = 36;
+    private static final int PER_PAGE = 20;
 
     private final Filter filter;
     private final int page;
@@ -59,18 +57,13 @@ public final class ApplicationsMenu extends Menu {
     }
 
     @Override
-    protected int rows() {
-        return 6;
-    }
-
-    @Override
     protected String title() {
-        return "<" + ApplicationManager.PINK + "><bold>Candidatures</bold></" + ApplicationManager.PINK + "> <dark_gray>• " + filter.label;
+        return "<" + ApplicationManager.PINK + "><bold>Candidatures</bold> <dark_gray>• <" + filter.color + ">" + filter.label;
     }
 
     @Override
-    protected Menu copy() {
-        return new ApplicationsMenu(plugin, viewer, filter, page);
+    protected Screen back() {
+        return new CategoryMenu(plugin, viewer, CategoryMenu.Category.APPLICATIONS);
     }
 
     private List<Application> list(Filter f) {
@@ -91,66 +84,38 @@ public final class ApplicationsMenu extends Menu {
     @Override
     protected void build() {
         ApplicationManager apps = plugin.applications();
-
-        // ── Onglets ──
-        Filter[] filters = Filter.values();
-        for (int i = 0; i < filters.length; i++) {
-            Filter f = filters[i];
-            int count = list(f).size();
-            boolean current = f == filter;
-            var item = Items.amount(Items.item(f.icon, "<" + f.color + "><bold>" + f.label + "</bold></" + f.color + "> <gray>(" + count + ")",
-                    current ? List.of("<white>▶ Onglet affiché") : List.of("<yellow>▸ Clic pour afficher")), Math.max(1, count));
-            set(TAB_SLOTS[i], current ? Items.glow(item) : item, click -> {
-                if (!current) {
-                    navigate(new ApplicationsMenu(plugin, viewer, f, 0));
-                }
-            });
-        }
-
-        // ── En-tête ──
-        boolean enabled = apps.enabled();
-        List<String> head = new ArrayList<>();
-        head.add(enabled ? "<green>● Candidatures activées" : "<red>● Candidatures désactivées");
-        head.add("<gray>En attente : <white>" + apps.pending().size());
-        head.add("");
-        head.add("<gray>Une nouvelle candidature arrive ici en direct,");
-        head.add("<gray>avec un message, un title et un son pour te prévenir.");
-        set(4, Items.glow(Items.item(Material.WRITABLE_BOOK, "<gradient:#ffb347:#ff5e62><bold>✦ Candidatures</bold></gradient>", head)));
-
-        // ── Dossiers ──
         List<Application> list = list(filter);
-        int pages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
+        int pages = pages(list.size(), PER_PAGE);
         int current = Math.min(page, pages - 1);
-        for (int slot = 9; slot < 45; slot++) {
-            clear(slot);
-        }
+        text((apps.enabled() ? "<green>● Candidatures activées" : "<red>● Candidatures désactivées") + " <dark_gray>• <gray>en attente : <white>" + apps.pending().size()
+                        + (pages > 1 ? " <dark_gray>• page " + (current + 1) + "/" + pages : ""),
+                "<dark_gray>Une nouvelle candidature arrive en direct (message, titre et son).");
         if (list.isEmpty()) {
-            set(22, Items.item(Material.FEATHER, "<gray>Aucune candidature ici",
-                    filter == Filter.PENDING ? List.of("<dark_gray>Tu seras prévenu dès qu'un joueur", "<dark_gray>enverra sa candidature.") : List.of()));
+            text("", "<gray>Aucune candidature ici." + (filter == Filter.PENDING ? " <dark_gray>Tu seras prévenu dès qu'un joueur en enverra une." : ""));
         }
         long now = System.currentTimeMillis();
-        for (int i = 0; i < PER_PAGE; i++) {
-            int idx = current * PER_PAGE + i;
-            if (idx >= list.size()) {
-                break;
+        for (Application a : slice(list, current, PER_PAGE)) {
+            String color = switch (a.status()) {
+                case PENDING -> a.stage().color();
+                case ACCEPTED -> ApplicationManager.GREEN;
+                case REFUSED -> "#ff5e62";
+                case DRAFT -> "#aaaaaa";
+            };
+            boolean unseen = a.status() == Application.Status.PENDING && a.seenAt() == 0;
+            button(Icon.head(a.uuid()), "<" + color + ">" + Text.escape(a.name()) + (unseen ? " <" + ApplicationManager.PINK + ">●" : "")
+                    + " <dark_gray>#" + a.number(), tooltip(a, now), () -> new ApplicationMenu(plugin, viewer, a).open());
+        }
+        pager(current, pages, p -> new ApplicationsMenu(plugin, viewer, filter, p).open());
+        for (Filter f : Filter.values()) {
+            if (f != filter) {
+                int count = list(f).size();
+                button(Icon.of(f.icon), "<" + f.color + ">" + f.label + " <gray>(" + count + ")", () -> new ApplicationsMenu(plugin, viewer, f, 0).open());
             }
-            Application a = list.get(idx);
-            set(9 + i, head(a, now), click -> navigate(new ApplicationMenu(plugin, viewer, a)));
         }
-
-        // ── Bas ──
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.APPLICATIONS)));
-        if (current > 0) {
-            set(48, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"), click -> navigate(new ApplicationsMenu(plugin, viewer, filter, current - 1)));
-        }
-        set(49, Items.item(Material.SUNFLOWER, "<yellow>Actualiser", "<gray>Page " + (current + 1) + "/" + pages), click -> refresh());
-        if (current < pages - 1) {
-            set(50, Items.item(Material.SPECTRAL_ARROW, "<yellow>Page suivante ▶"), click -> navigate(new ApplicationsMenu(plugin, viewer, filter, current + 1)));
-        }
-        set(53, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
+        button(Icon.gui("icon/info"), "<yellow>⟳ Actualiser", this::refresh);
     }
 
-    private org.bukkit.inventory.ItemStack head(Application a, long now) {
+    private List<String> tooltip(Application a, long now) {
         ApplicationManager apps = plugin.applications();
         List<String> lore = new ArrayList<>();
         lore.add("<dark_gray>Candidature #" + a.number());
@@ -189,14 +154,7 @@ public final class ApplicationsMenu extends Menu {
         }
         lore.add("");
         lore.add("<yellow>▸ Clic pour ouvrir la candidature");
-        String color = switch (a.status()) {
-            case PENDING -> a.stage().color();
-            case ACCEPTED -> ApplicationManager.GREEN;
-            case REFUSED -> "#ff5e62";
-            case DRAFT -> "#aaaaaa";
-        };
-        var item = Items.head(a.uuid(), a.name(), "<" + color + "><bold>" + Text.escape(a.name()), lore);
-        return a.status() == Application.Status.PENDING && a.seenAt() == 0 ? Items.glow(item) : item;
+        return lore;
     }
 
     static String ago(long at, long now) {
@@ -218,7 +176,7 @@ public final class ApplicationsMenu extends Menu {
         return "<green>possible";
     }
 
-    private static String capital(String s) {
+    static String capital(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 }

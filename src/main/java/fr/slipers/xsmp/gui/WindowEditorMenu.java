@@ -7,23 +7,23 @@ import fr.slipers.xsmp.schedule.OpenWindow;
 import fr.slipers.xsmp.schedule.Schedule;
 import fr.slipers.xsmp.schedule.WeekTime;
 import fr.slipers.xsmp.util.Durations;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
+import io.papermc.paper.dialog.DialogResponseView;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
 
+import java.time.DayOfWeek;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.function.UnaryOperator;
 
 /**
- * Édition d'un créneau : jour / heure / minutes de l'ouverture et de la fermeture.
- * Les changements ne sont appliqués qu'au clic sur « Enregistrer ».
+ * Édition d'un créneau (menu vanilla) : jour, heure et minutes de l'ouverture et de la fermeture,
+ * enregistrés au clic sur « Enregistrer ».
  */
-public final class WindowEditorMenu extends Menu {
+public final class WindowEditorMenu extends Screen {
 
     private final int index;
-    private OpenWindow draft;
+    private final OpenWindow draft;
 
     public WindowEditorMenu(XSMPPlugin plugin, Player viewer, int index, OpenWindow draft) {
         super(plugin, viewer);
@@ -32,119 +32,98 @@ public final class WindowEditorMenu extends Menu {
     }
 
     @Override
-    protected int rows() {
-        return 5;
+    protected String title() {
+        return index < 0 ? "<gold><bold>Nouveau créneau" : "<gold><bold>Créneau n°" + (index + 1);
     }
 
     @Override
-    protected String title() {
-        return index < 0 ? "<dark_gray>Nouveau créneau" : "<dark_gray>Modifier le créneau n°" + (index + 1);
+    protected Screen back() {
+        return new ScheduleMenu(plugin, viewer);
     }
 
     @Override
     protected void build() {
-        buildRow(9, true);
-        buildRow(27, false);
-
-        // Résumé
-        boolean valid = draft.isValid();
-        List<String> summary = valid
-                ? List.of("<gray>Ouvert à tous du",
-                "<green>  " + draft.start().display(),
-                "<gray>au",
-                "<red>  " + draft.end().display(),
-                "",
-                "<gray>Durée : <white>" + Durations.formatLong(draft.durationMinutes() * 60L))
-                : List.of("<red>L'ouverture et la fermeture sont identiques.", "<red>Change l'une des deux pour enregistrer.");
-        set(22, Items.item(valid ? Material.FILLED_MAP : Material.MAP, "<white><bold>Résumé", summary));
-
-        set(36, Items.item(Material.ARROW, "<gray>◀ Annuler", "<gray>Retour sans enregistrer."),
-                click -> navigate(new ScheduleMenu(plugin, viewer)));
-
-        set(40, Items.glow(Items.item(valid ? Material.EMERALD : Material.GRAY_DYE, valid ? "<green><bold>✔ Enregistrer" : "<gray>✔ Enregistrer",
-                "<gray>Applique ce créneau au planning.")), click -> save());
-
+        text("<gray>Le serveur est <green>ouvert à tous</green> de l'ouverture à la fermeture.",
+                "<dark_gray>Actuellement : " + draft.start().display() + " → " + draft.end().display()
+                        + (draft.isValid() ? " (" + Durations.formatLong(draft.durationMinutes() * 60L) + ")" : ""));
+        inputs("start", "<green>Ouverture", draft.start());
+        inputs("end", "<red>Fermeture", draft.end());
+        submit(Icon.gui("icon/checkmark"), "<green>Enregistrer", this::save);
         if (index >= 0) {
-            set(44, Items.item(Material.LAVA_BUCKET, "<red><bold>Supprimer ce créneau", "", "<red>▸ Shift + clic pour confirmer"), click -> {
-                if (click != ClickType.SHIFT_LEFT && click != ClickType.SHIFT_RIGHT) {
-                    Text.send(viewer, "<prefix><gray>Fais <white>Shift + clic</white> pour confirmer la suppression.");
-                    playError();
-                    return;
-                }
-                plugin.data().schedule().remove(index);
-                plugin.data().save();
-                plugin.access().scheduleChanged();
-                Text.send(viewer, "<prefix><gray>Créneau supprimé.");
-                navigate(new ScheduleMenu(plugin, viewer));
-            });
+            button(Icon.of(Material.LAVA_BUCKET), "<red>Supprimer", List.of("<gray>Supprime ce créneau du planning."),
+                    () -> confirm("Supprimer le créneau n°" + (index + 1) + " ?", List.of("<gray>" + draft.start().display() + " → " + draft.end().display()),
+                            "<red>Supprimer", () -> {
+                                plugin.data().schedule().remove(index);
+                                plugin.data().save();
+                                plugin.access().scheduleChanged();
+                                ScheduleMenu menu = new ScheduleMenu(plugin, viewer);
+                                menu.done("Créneau supprimé.");
+                            }));
         }
     }
 
-    private void buildRow(int base, boolean isStart) {
-        WeekTime time = isStart ? draft.start() : draft.end();
-        String color = isStart ? "green" : "red";
-        String label = isStart ? "Ouverture" : "Fermeture";
-
-        set(base + 1, Items.item(isStart ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
-                "<" + color + "><bold>" + label, "<white>" + time.display(),
-                isStart ? "<dark_gray>Le serveur ouvre à ce moment." : "<dark_gray>Le serveur ferme à ce moment."));
-
-        set(base + 3, Items.item(Material.SUNFLOWER, "<yellow>Jour : <white>" + WeekTime.dayName(time.day()),
-                        "<gray>Clic gauche : jour suivant", "<gray>Clic droit : jour précédent"),
-                click -> update(isStart, t -> t.withDay(click.isRightClick() ? t.day().minus(1) : t.day().plus(1))));
-
-        set(base + 4, Items.amount(Items.item(Material.CLOCK, "<yellow>Heure : <white>" + String.format("%02d h", time.hour()),
-                        "<gray>Clic gauche : +1 h", "<gray>Clic droit : -1 h", "<gray>Shift + clic : ±6 h"), time.hour()),
-                click -> {
-                    int step = click.isShiftClick() ? 360 : 60;
-                    update(isStart, t -> t.plusMinutesSameDay(click.isRightClick() ? -step : step));
-                });
-
-        set(base + 5, Items.amount(Items.item(Material.COMPASS, "<yellow>Minutes : <white>" + String.format("%02d", time.minute()),
-                        "<gray>Clic gauche : +5 min", "<gray>Clic droit : -5 min", "<gray>Shift + clic : ±1 min"), time.minute()),
-                click -> {
-                    int step = click.isShiftClick() ? 1 : 5;
-                    update(isStart, t -> t.withTime(t.hour(), Math.floorMod(t.minute() + (click.isRightClick() ? -step : step), 60)));
-                });
-
-        set(base + 7, Items.item(Material.NETHER_STAR, "<aqua>Raccourcis",
-                        "<gray>Clic gauche : <white>00:00 <dark_gray>(minuit)",
-                        "<gray>Clic droit : <white>12:00 <dark_gray>(midi)",
-                        "<gray>Shift + clic : <white>18:00"),
-                click -> update(isStart, t -> click.isShiftClick() ? t.withTime(18, 0) : t.withTime(click.isRightClick() ? 12 : 0, 0)));
+    private void inputs(String key, String label, WeekTime time) {
+        List<String[]> days = new ArrayList<>();
+        for (DayOfWeek d : DayOfWeek.values()) {
+            days.add(new String[]{d.name(), WeekTime.dayName(d)});
+        }
+        choiceInput(key + "_day", label + " <gray>: jour", days, time.day().name());
+        sliderInput(key + "_hour", "<gray>Heure", 0, 23, 1, time.hour(), "%s : %s h");
+        sliderInput(key + "_min", "<gray>Minutes", 0, 59, 1, time.minute(), "%s : %s");
     }
 
-    private void update(boolean isStart, UnaryOperator<WeekTime> change) {
-        draft = isStart ? draft.withStart(change.apply(draft.start())) : draft.withEnd(change.apply(draft.end()));
-        refresh();
+    private static WeekTime read(DialogResponseView view, String key, WeekTime fallback) {
+        if (view == null) {
+            return fallback;
+        }
+        DayOfWeek day = fallback.day();
+        try {
+            String d = view.getText(key + "_day");
+            if (d != null) {
+                day = DayOfWeek.valueOf(d);
+            }
+        } catch (IllegalArgumentException ignored) {
+            // jour inchangé
+        }
+        Float h = view.getFloat(key + "_hour");
+        Float m = view.getFloat(key + "_min");
+        int hour = h == null ? fallback.hour() : Math.max(0, Math.min(23, Math.round(h)));
+        int minute = m == null ? fallback.minute() : Math.max(0, Math.min(59, Math.round(m)));
+        return WeekTime.of(day, hour, minute);
     }
 
-    private void save() {
-        if (!draft.isValid()) {
+    private void save(DialogResponseView view) {
+        OpenWindow window = new OpenWindow(read(view, "start", draft.start()), read(view, "end", draft.end()));
+        if (!window.isValid()) {
             playError();
-            Text.send(viewer, "<prefix><red>L'ouverture et la fermeture ne peuvent pas être identiques.");
+            WindowEditorMenu again = new WindowEditorMenu(plugin, viewer, index, window);
+            again.flash("<red>✖ L'ouverture et la fermeture ne peuvent pas être identiques.");
+            again.open();
             return;
         }
         Schedule schedule = plugin.data().schedule();
         if (index < 0) {
             if (schedule.size() >= Schedule.MAX_WINDOWS) {
-                playError();
-                Text.send(viewer, "<prefix><red>Nombre maximum de créneaux atteint.");
+                new ScheduleMenu(plugin, viewer).fail("Nombre maximum de créneaux atteint.");
                 return;
             }
-            schedule.add(draft);
+            schedule.add(window);
         } else {
-            schedule.set(index, draft);
+            schedule.set(index, window);
         }
         plugin.data().save();
         AccessManager access = plugin.access();
         access.scheduleChanged();
-        playSuccess();
-        Text.send(viewer, "<prefix><green>Créneau enregistré : <white>" + draft.start().display() + "</white> → <white>" + draft.end().display() + "</white>.");
+        Text.send(viewer, "<prefix><green>Créneau enregistré : <white>" + window.start().display() + "</white> → <white>" + window.end().display() + "</white>.");
         if (access.mode() == AccessMode.AUTO && access.isUnplannedClosing()) {
             Text.send(viewer, "<prefix><yellow>⚠ On est hors créneau : les joueurs hors whitelist seront déconnectés dans "
                     + plugin.getConfig().getLong("access.unplanned-close-delay", 15) + " secondes.");
         }
-        navigate(new ScheduleMenu(plugin, viewer));
+        new ScheduleMenu(plugin, viewer).done("Créneau enregistré : " + window.start().display() + " → " + window.end().display() + ".");
+    }
+
+    @Override
+    protected int buttonWidth() {
+        return 150;
     }
 }

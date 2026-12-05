@@ -2,10 +2,11 @@ package fr.slipers.xsmp.apply;
 
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.gui.ApplyScreen;
+import fr.slipers.xsmp.gui.Screen;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
 import io.papermc.paper.event.player.AsyncChatEvent;
-import net.kyori.adventure.inventory.Book;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -36,10 +37,9 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -47,11 +47,10 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.MenuType;
 import org.bukkit.inventory.meta.FireworkMeta;
-import org.bukkit.inventory.view.AnvilView;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -61,8 +60,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -73,7 +70,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Candidatures (whitelist sélective) : un joueur qui n'est pas encore accepté attend dans le vide (aveugle, figé,
+ * Candidatures (whitelist sélective) : un joueur qui n'est pas encore accepté attend dans le vide de l'End (figé,
  * invisible, intouchable) et remplit un formulaire dans le chat. Les admins acceptent (avec une faction) ou refusent
  * (avec un motif). Le stuff et la position des anciens joueurs sont gardés et rendus à l'acceptation.
  */
@@ -89,7 +86,6 @@ public final class ApplicationManager implements Listener {
     private final File formFile;
     private final File dataFile;
     private final NamespacedKey fireworkKey;
-    private final NamespacedKey inputKey;
     private final Random random = new Random();
 
     private List<Question> questions = new ArrayList<>();
@@ -97,20 +93,14 @@ public final class ApplicationManager implements Listener {
     private final Map<UUID, Application> apps = new ConcurrentHashMap<>();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Set<UUID> waiting = ConcurrentHashMap.newKeySet();
-    /** Fenêtre de saisie ouverte : joueur → question (et "suite" si on complète la réponse). */
-    private final Map<UUID, Input> typing = new HashMap<>();
-    /** Joueurs qui modifient une réponse depuis le récapitulatif. */
-    private final Set<UUID> editing = new HashSet<>();
-
-    private record Input(String questionId, boolean append) {
-    }
 
     public ApplicationManager(XSMPPlugin plugin) {
         this.plugin = plugin;
         this.formFile = new File(plugin.getDataFolder(), "candidatures.yml");
         this.dataFile = new File(plugin.getDataFolder(), "candidatures-data.yml");
         this.fireworkKey = new NamespacedKey(plugin, "welcome_firework");
-        this.inputKey = new NamespacedKey(plugin, "answer_input");
+        // Les candidats en salle d'attente ne reçoivent aucune annonce du serveur
+        Text.isolate(this::isWaiting);
     }
 
     // ───────────────────────────── Réglages (config.yml, section applications) ─────────────────────────────
@@ -132,10 +122,6 @@ public final class ApplicationManager implements Listener {
     /** L'interrupteur est allumé dans la config (même si le formulaire est vide). */
     public boolean switchedOn() {
         return cfg().getBoolean("applications.enabled", false);
-    }
-
-    public boolean blindness() {
-        return cfg().getBoolean("applications.waiting-room.blindness", true);
     }
 
     public boolean joinTitle() {
@@ -160,6 +146,16 @@ public final class ApplicationManager implements Listener {
 
     public boolean acceptedTitle() {
         return cfg().getBoolean("applications.accepted.title", true);
+    }
+
+    /** Secondes de lecture avant de pouvoir accepter le règlement (0 = tout de suite). */
+    public int rulesDelay() {
+        return Math.max(0, Math.min(300, cfg().getInt("applications.rules-delay", 10)));
+    }
+
+    /** Refus automatique sur les réponses éliminatoires (désactivé : elles sont seulement signalées aux admins). */
+    public boolean autoRefuse() {
+        return cfg().getBoolean("applications.auto-refuse", false);
     }
 
     public int autoRefuseHours() {
@@ -190,8 +186,10 @@ public final class ApplicationManager implements Listener {
                 "<white>Tu dois accepter le règlement pour jouer sur le serveur.\n\n<gray>Reconnecte-toi pour recommencer ta candidature.").replace("\\n", "\n");
     }
 
+    /** Monde de la salle d'attente (l'ancien « xsmp_candidatures », un monde normal, est remplacé par un monde de l'End). */
     public String worldName() {
-        return cfg().getString("applications.waiting-room.world", "xsmp_candidatures");
+        String name = cfg().getString("applications.waiting-room.world", ROOM_WORLD);
+        return name == null || name.isBlank() || name.equalsIgnoreCase("xsmp_candidatures") ? ROOM_WORLD : name;
     }
 
     private void set(String key, Object value) {
@@ -248,6 +246,15 @@ public final class ApplicationManager implements Listener {
                 }
             }
             factions = map;
+        }
+        if (!factions.containsKey(Faction.WILDERNESS)) {
+            // Faction des joueurs solo, toujours disponible
+            Faction solo = new Faction(Faction.WILDERNESS, "Wilderness", "#a4b0be");
+            solo.chat(false);
+            Map<String, Faction> copy = new LinkedHashMap<>(factions);
+            copy.put(solo.id(), solo);
+            factions = copy;
+            saveForm();
         }
         if (switchedOn() && !ready()) {
             // Activées à la main dans config.yml avec un formulaire vide : on coupe, sinon elles s'allumeraient
@@ -364,6 +371,10 @@ public final class ApplicationManager implements Listener {
     }
 
     public void deleteFaction(Faction f) {
+        if (f.isWilderness()) {
+            return;
+        }
+        plugin.claims().factionDeleted(f.id());
         Map<String, Faction> copy = new LinkedHashMap<>(factions);
         copy.remove(f.id());
         factions = copy;
@@ -474,24 +485,34 @@ public final class ApplicationManager implements Listener {
 
     // ───────────────────────────── Salle d'attente ─────────────────────────────
 
-    /** Monde vide : rien n'est généré. */
+    /** Nom par défaut du monde de la salle d'attente (dimension de l'End, vide). */
+    public static final String ROOM_WORLD = "xsmp_file_attente";
+    /** Loin du centre de l'End : aucun combat contre le dragon ne se déclenche. */
+    private static final double ROOM_X = 4096.5;
+    private static final double ROOM_Y = 100;
+    private static final double ROOM_Z = 4096.5;
+
+    /** Monde vide : rien n'est généré (ni îles, ni piliers, ni portail). */
     private static final class VoidGenerator extends ChunkGenerator {
         @Override
         public Location getFixedSpawnLocation(World world, Random random) {
-            return new Location(world, 0.5, 65, 0.5);
+            return new Location(world, ROOM_X, ROOM_Y, ROOM_Z);
         }
     }
 
+    /**
+     * La salle d'attente, façon file d'attente de 2b2t : le vide de l'End, sans aucun bloc. Le monde n'est
+     * chargé que quand quelqu'un attend (voir {@link #unloadRoomLater()}).
+     */
     private World waitingWorld() {
         World w = Bukkit.getWorld(worldName());
         if (w == null) {
-            w = new WorldCreator(worldName()).generator(new VoidGenerator()).environment(World.Environment.NORMAL)
+            w = new WorldCreator(worldName()).generator(new VoidGenerator()).environment(World.Environment.THE_END)
                     .generateStructures(false).createWorld();
-        }
-        if (w != null) {
-            Block floor = w.getBlockAt(0, 64, 0);
-            if (floor.getType() != Material.BARRIER) {
-                floor.setType(Material.BARRIER, false);
+            if (w != null) {
+                w.setDifficulty(org.bukkit.Difficulty.PEACEFUL);
+                w.setSpawnLocation(new Location(w, ROOM_X, ROOM_Y, ROOM_Z));
+                w.setAutoSave(false);
             }
         }
         return w;
@@ -499,13 +520,49 @@ public final class ApplicationManager implements Listener {
 
     private Location waitingSpot() {
         World w = waitingWorld();
-        return w == null ? Bukkit.getWorlds().getFirst().getSpawnLocation() : new Location(w, 0.5, 65, 0.5, 0, 0);
+        return w == null ? Bukkit.getWorlds().getFirst().getSpawnLocation() : new Location(w, ROOM_X, ROOM_Y, ROOM_Z, 0, -10);
     }
 
-    public void start() {
-        if (enabled()) {
-            waitingWorld();
+    /** Fige le candidat dans le vide : il vole sur place sans pouvoir bouger, il peut seulement regarder autour. */
+    private static void freeze(Player p) {
+        p.setAllowFlight(true);
+        p.setFlying(true);
+        p.setFlySpeed(0f);
+        p.setVelocity(new org.bukkit.util.Vector());
+        p.setFallDistance(0);
+    }
+
+    private static void unfreeze(Player p) {
+        p.setFlySpeed(0.1f);
+        p.setWalkSpeed(0.2f);
+        p.setFlying(false);
+        p.setAllowFlight(false);
+    }
+
+    /** Décharge la salle d'attente (RAM) quand plus personne n'y est, 30 s après le départ du dernier candidat. */
+    private void unloadRoomLater() {
+        if (!plugin.isEnabled()) {
+            return;
         }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!plugin.performance().unloadWaitingRoom()) {
+                return;
+            }
+            World w = Bukkit.getWorld(worldName());
+            if (w == null || !w.getPlayers().isEmpty()) {
+                return;
+            }
+            for (UUID id : waiting) {
+                if (Bukkit.getPlayer(id) != null) {
+                    return;
+                }
+            }
+            if (Bukkit.unloadWorld(w, false)) {
+                plugin.getLogger().info("Salle d'attente vide : monde " + worldName() + " déchargé.");
+            }
+        }, 600L);
+    }
+    public void start() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (mustApply(p)) {
                 enterWaiting(p);
@@ -514,13 +571,6 @@ public final class ApplicationManager implements Listener {
     }
 
     public void shutdown() {
-        for (UUID id : new ArrayList<>(typing.keySet())) {
-            Player p = Bukkit.getPlayer(id);
-            if (p != null) {
-                p.closeInventory();
-            }
-        }
-        typing.clear();
         // Les joueurs en attente y restent (la prochaine version du plugin les reprend) ; on rend juste la vue
         for (UUID id : waiting) {
             Player p = Bukkit.getPlayer(id);
@@ -561,12 +611,17 @@ public final class ApplicationManager implements Listener {
         for (PotionEffect e : p.getActivePotionEffects()) {
             p.removePotionEffect(e.getType());
         }
-        p.setGameMode(GameMode.ADVENTURE);
-        p.setAllowFlight(false);
+        // Spectateur figé : on ne voit pas son propre corps, rien autour, seulement le vide
+        p.setGameMode(GameMode.SPECTATOR);
         p.teleport(waitingSpot());
-        if (blindness()) {
-            p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, PotionEffect.INFINITE_DURATION, 0, false, false, false));
-        }
+        freeze(p);
+        clearChat(p);
+        // Le téléport peut remettre les capacités à zéro : on refige au tick suivant
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.isOnline() && isWaiting(p)) {
+                freeze(p);
+            }
+        });
         for (Player o : Bukkit.getOnlinePlayers()) {
             if (o != p) {
                 o.hidePlayer(plugin, p);
@@ -574,28 +629,33 @@ public final class ApplicationManager implements Listener {
             }
         }
         if (joinTitle()) {
-            p.showTitle(Title.title(Text.mm("<gradient:#ffb347:#ff5e62><bold>REGARDE LE CHAT</bold></gradient>"),
-                    Text.mm("<gray>Candidature pour rejoindre <server>"),
-                    Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(1))));
+            p.showTitle(Title.title(Text.mm("<gradient:#ffb347:#ff5e62><bold>CANDIDATURE</bold></gradient>"),
+                    Text.mm("<gray>pour rejoindre <server>"),
+                    Title.Times.times(Duration.ofMillis(400), Duration.ofMillis(1600), Duration.ofMillis(500))));
         }
         p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline() && isWaiting(p)) {
                 screen(p, true);
             }
-        }, 30L);
+        }, 50L);
+    }
+
+    /** Vide le chat du candidat : il arrive dans le vide, sans les messages d'avant. */
+    private static void clearChat(Player p) {
+        for (int i = 0; i < 100; i++) {
+            p.sendMessage(Component.empty());
+        }
     }
 
     /** Sort de la salle d'attente : rend le stuff et la position, montre le joueur à tout le monde. */
     public void release(Player p, boolean welcome) {
         UUID id = p.getUniqueId();
         waiting.remove(id);
-        editing.remove(id);
-        if (typing.remove(id) != null) {
-            p.closeInventory();
-        }
+        Screen.closeFor(p);
         Snapshot snap = snapshots.remove(id);
         p.removePotionEffect(PotionEffectType.BLINDNESS);
+        unfreeze(p);
         p.getInventory().clear();
         World room = Bukkit.getWorld(worldName());
         Faction faction = factionOf(id);
@@ -631,6 +691,7 @@ public final class ApplicationManager implements Listener {
         if (welcome) {
             welcome(p, faction);
         }
+        unloadRoomLater();
     }
 
     private void welcome(Player p, Faction faction) {
@@ -687,13 +748,13 @@ public final class ApplicationManager implements Listener {
         }
     }
 
-    // ───────────────────────────── Écrans du candidat (chat) ─────────────────────────────
+    // ───────────────────────────── Écrans du candidat (menu vanilla) ─────────────────────────────
 
     private static String button(String label, String command, String hover) {
         return "<click:run_command:'" + command + "'><hover:show_text:'" + hover.replace("'", "’") + "'>" + label + "</hover></click>";
     }
 
-    /** Ce que voit le candidat : le formulaire, ou l'état de sa candidature. */
+    /** Ce que voit le candidat : le formulaire (menu vanilla), ou l'état de sa candidature. */
     public void screen(Player p, boolean greet) {
         Application app = apps.get(p.getUniqueId());
         if (app == null) {
@@ -703,99 +764,27 @@ public final class ApplicationManager implements Listener {
             statusPanel(p, app);
             return;
         }
+        String notice = null;
         if (app.status() == Application.Status.REFUSED) {
             // Refus avec recandidature possible : on repart d'un formulaire vide
-            Text.send(p, "<prefix><gray>Ta candidature <white>#" + app.number() + "</white> a été refusée"
-                    + (app.reason() == null ? "." : " : <white>" + Text.escape(app.reason())) + "<gray>. Tu peux en refaire une.");
+            notice = "<gold>Ta candidature <white>#" + app.number() + "</white> a été refusée"
+                    + (app.reason() == null ? "." : " : <white>" + Text.escape(app.reason()) + "</white>.") + " <gray>Tu peux en refaire une.";
             app.restart();
             saveData();
         }
         if (greet) {
-            Text.send(p, LINE);
-            Text.send(p, "  <gradient:#ffb347:#ff5e62><bold>✦ Bienvenue " + Text.escape(p.getName()) + " !</bold></gradient> <dark_gray>·</dark_gray> <server>");
-            Text.send(p, "  <gray>" + welcomeText());
-            int n = questions.size();
-            Text.send(p, "  <gray>" + (n == 0 ? "Aucune question pour l'instant." : n + " question" + (n > 1 ? "s" : "") + " · tes réponses ne sont vues que par les admins."));
-            Text.send(p, LINE);
+            Text.send(p, "<prefix><gray>Remplis le formulaire affiché à l'écran. <dark_gray>Fermé par erreur ?</dark_gray> "
+                    + button("<" + GREEN + "><bold>[Rouvrir]</bold></" + GREEN + ">", COMMAND, "<gray>Rouvrir le formulaire"));
         }
-        next(p, app);
+        ApplyScreen.open(plugin, p, greet, notice);
     }
 
-    private void next(Player p, Application app) {
-        for (Question q : questions) {
-            if (!app.draft().containsKey(q.id())) {
-                showQuestion(p, q);
-                return;
-            }
-        }
-        recap(p, app);
+    private void next(Player p) {
+        ApplyScreen.open(plugin, p, false, null);
     }
 
-    private void showQuestion(Player p, Question q) {
-        Application app = apps.get(p.getUniqueId());
-        int index = questions.indexOf(q) + 1;
-        String current = app == null ? null : app.draft().get(q.id());
-        Text.send(p, "");
-        Text.send(p, " <dark_gray>▍</dark_gray> <" + PINK + "><bold>Question " + index + "/" + questions.size() + "</bold></" + PINK + "> <dark_gray>· " + q.type().label());
-        Text.send(p, "   <white>" + Text.escape(q.text()));
-        StringBuilder buttons = new StringBuilder("   ");
-        switch (q.type()) {
-            case TEXT -> {
-                buttons.append(button("<" + GREEN + "><bold>[✎ Réponse]</bold></" + GREEN + ">", COMMAND + " repondre " + q.id(),
-                        "<gray>Ouvre une fenêtre pour écrire ta réponse"));
-                buttons.append(" <dark_gray>(").append(q.minLength() > 1 ? q.minLength() + " à " : "jusqu'à ").append(q.maxLength()).append(" caractères)");
-            }
-            case YES_NO -> {
-                buttons.append(button("<green><bold>[✔ Oui]</bold></green>", COMMAND + " choix " + q.id() + " 0", "<gray>Répondre <green>Oui"));
-                buttons.append("   ");
-                buttons.append(button("<red><bold>[✖ Non]</bold></red>", COMMAND + " choix " + q.id() + " 1", "<gray>Répondre <red>Non"));
-            }
-            case CHOICE -> {
-                List<String> options = q.options();
-                for (int i = 0; i < options.size(); i++) {
-                    if (i > 0) {
-                        buttons.append("  ");
-                    }
-                    buttons.append(button("<" + BLUE + ">[" + Question.letter(i) + " · " + Text.escape(options.get(i)) + "]</" + BLUE + ">",
-                            COMMAND + " choix " + q.id() + " " + i, "<gray>Répondre : <white>" + Text.escape(options.get(i))));
-                }
-            }
-            case RULES -> buttons.append(button("<gold><bold>[☰ Lire le règlement]</bold></gold>", COMMAND + " reglement " + q.id(),
-                    "<gray>Ouvre le livre du règlement.<newline><gray>J'accepte / Je refuse à la dernière page."));
-        }
-        Text.send(p, buttons.toString());
-        if (current != null) {
-            Text.send(p, "   <dark_gray>Réponse actuelle : <gray>" + Text.escape(current));
-        }
-        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.4f);
-    }
-
-    private void recap(Player p, Application app) {
-        Text.send(p, "");
-        Text.send(p, LINE);
-        Text.send(p, "  <" + PINK + "><bold>☰ Récapitulatif de ta candidature</bold></" + PINK + ">");
-        boolean refused = false;
-        for (int i = 0; i < questions.size(); i++) {
-            Question q = questions.get(i);
-            String a = app.draft().get(q.id());
-            boolean bad = q.refuses(a);
-            refused |= bad;
-            Text.send(p, "  <dark_gray>" + (i + 1) + ".</dark_gray> <gray>" + Text.escape(q.text()));
-            Text.send(p, "     <dark_gray>»</dark_gray> " + (bad ? "<red>" : "<white>") + Text.escape(a == null ? "—" : a) + "  "
-                    + button("<" + BLUE + ">[Modifier]</" + BLUE + ">", COMMAND + " modifier " + q.id(), "<gray>Changer cette réponse"));
-        }
-        if (refused) {
-            Text.send(p, "  <red>⚠ Une de tes réponses (en rouge) entraîne un refus automatique.");
-        }
-        Text.send(p, "");
-        Text.send(p, "  " + button("<" + GREEN + "><bold>[✔ Envoyer ma candidature]</bold></" + GREEN + ">", COMMAND + " envoyer",
-                "<gray>Les admins seront prévenus.<newline><gray>Tu seras déconnecté en attendant leur réponse.")
-                + "   " + button("<red>[↺ Tout recommencer]</red>", COMMAND + " recommencer", "<gray>Efface toutes tes réponses"));
-        Text.send(p, LINE);
-        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.2f);
-    }
-
-    private int adminsOnline() {
+    /** Nombre d'admins connectés et visibles (montré au candidat qui attend). */
+    public int adminsOnline() {
         int n = 0;
         for (Player o : Bukkit.getOnlinePlayers()) {
             if (o.hasPermission(Perms.ADMIN) && !plugin.vanish().isVanished(o)) {
@@ -805,133 +794,28 @@ public final class ApplicationManager implements Listener {
         return n;
     }
 
-    private static String ago(long at) {
-        long s = Math.max(0, (System.currentTimeMillis() - at) / 1000);
-        return s < 60 ? "à l'instant" : "il y a " + Durations.formatLong(s / 60 * 60);
-    }
-
+    /** L'état de la candidature envoyée (menu vanilla). */
     public void statusPanel(Player p, Application app) {
-        List<Application> queue = pending();
-        int before = Math.max(0, queue.indexOf(app));
-        int admins = adminsOnline();
-        Application.Stage st = app.stage();
-        Text.send(p, LINE);
-        Text.send(p, "  <server> <dark_gray>·</dark_gray> <white>Candidature <" + PINK + "><bold>#" + app.number() + "</bold></" + PINK + ">");
-        Text.send(p, "  <gray>État : <" + st.color() + ">● " + st.label());
-        if (app.seenAt() > 0) {
-            Text.send(p, "  <gray>Consultée par un admin <white>" + ago(app.seenAt()));
-        } else {
-            Text.send(p, "  <gray>Pas encore consultée par un admin.");
-        }
-        Text.send(p, "  <gray>Envoyée <white>" + ago(app.submittedAt()) + "</white>"
-                + (before == 0 ? " <dark_gray>· <gray>la prochaine à être traitée" : " <dark_gray>· <white>" + before + "</white> <gray>avant la tienne"));
-        Text.send(p, "  <gray>Admins connectés : " + (admins == 0 ? "<red>aucun pour l'instant" : "<green>" + admins));
-        if (app.publicNote() != null) {
-            Text.send(p, "  <gray>Message de l'équipe : <white>« " + Text.escape(app.publicNote()) + " »");
-        }
-        Text.send(p, "");
-        Text.send(p, "  " + button("<" + BLUE + ">[⟳ Actualiser]</" + BLUE + ">", COMMAND, "<gray>Revoir l'état de ta candidature")
-                + "  " + button("<gray>[☰ Mes réponses]</gray>", COMMAND + " reponses", "<gray>Revoir ce que tu as répondu")
-                + "  " + button("<red>[✖ Quitter]</red>", COMMAND + " quitter", "<gray>Te déconnecter en attendant"));
-        Text.send(p, LINE);
+        ApplyScreen.status(plugin, p, null);
     }
 
-    public void showAnswers(Player p, Application app) {
-        Text.send(p, "<" + PINK + "><bold>☰ Tes réponses</bold></" + PINK + "> <dark_gray>#" + app.number());
-        for (Application.Answer a : app.answers()) {
-            Text.send(p, " <dark_gray>•</dark_gray> <gray>" + Text.escape(a.question()) + " <dark_gray>»</dark_gray> <white>" + Text.escape(a.answer()));
-        }
-    }
+    // ───────────────────────────── Réponses du candidat ─────────────────────────────
 
-    // ───────────────────────────── Réponses du candidat (/candidature ...) ─────────────────────────────
-
-    private Application draftOf(Player p) {
+    /** La candidature en cours de remplissage du joueur (null s'il n'est pas en train de candidater). */
+    public Application draftOf(Player p) {
         Application app = apps.get(p.getUniqueId());
         return app != null && app.status() == Application.Status.DRAFT && isWaiting(p) ? app : null;
     }
 
-    private void afterAnswer(Player p, Application app) {
-        saveData();
-        if (editing.remove(p.getUniqueId())) {
-            recap(p, app);
-        } else {
-            next(p, app);
-        }
-    }
-
-    public void choose(Player p, String questionId, int index) {
-        Application app = draftOf(p);
-        Question q = question(questionId);
-        if (app == null || q == null || (q.type() != Question.Type.YES_NO && q.type() != Question.Type.CHOICE)) {
-            return;
-        }
-        List<String> options = q.options();
-        if (index < 0 || index >= options.size()) {
-            return;
-        }
-        app.draft().put(q.id(), options.get(index));
-        Text.send(p, "   <" + GREEN + ">✔</" + GREEN + "> <gray>Réponse : <white>" + Text.escape(options.get(index)));
-        if (!q.acceptable(index)) {
-            Text.send(p, "   <red>⚠ Avec cette réponse, ta candidature sera refusée automatiquement.</red> "
-                    + button("<" + BLUE + ">[Changer]</" + BLUE + ">", COMMAND + " modifier " + q.id(), "<gray>Choisir une autre réponse"));
-        }
-        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
-        afterAnswer(p, app);
-    }
-
-    public void edit(Player p, String questionId) {
-        Application app = draftOf(p);
-        Question q = question(questionId);
-        if (app == null || q == null) {
-            return;
-        }
-        editing.add(p.getUniqueId());
-        showQuestion(p, q);
-    }
-
+    /** Efface les réponses et recommence le formulaire. */
     public void restartForm(Player p) {
         Application app = draftOf(p);
         if (app == null) {
             return;
         }
         app.draft().clear();
-        editing.remove(p.getUniqueId());
         saveData();
-        Text.send(p, "<prefix><gray>Réponses effacées, on recommence.");
-        next(p, app);
-    }
-
-    /** Ouvre la fenêtre de saisie (une enclume, sans le dire) pour une réponse libre. */
-    public void openInput(Player p, String questionId, boolean append) {
-        Application app = draftOf(p);
-        Question q = question(questionId);
-        if (app == null || q == null || q.type() != Question.Type.TEXT) {
-            return;
-        }
-        String current = app.draft().get(q.id());
-        AnvilView view = MenuType.ANVIL.builder()
-                .title(Text.mm("Question " + (questions.indexOf(q) + 1) + "/" + questions.size() + (append ? " · suite" : "")))
-                .location(p.getLocation())
-                .checkReachable(false)
-                .build(p);
-        typing.put(p.getUniqueId(), new Input(q.id(), append));
-        p.openInventory(view);
-        ItemStack paper = ItemStack.of(Material.PAPER);
-        String initial = !append && current != null && current.length() <= Question.INPUT_LIMIT ? current : " ";
-        paper.editMeta(meta -> {
-            meta.customName(Component.text(initial));
-            List<Component> lore = new ArrayList<>();
-            for (String line : wrap(q.text(), 36)) {
-                lore.add(Text.noItalic(Text.mm("<white>" + Text.escape(line))));
-            }
-            lore.add(Component.empty());
-            lore.add(Text.noItalic(Text.mm("<gray>Écris ta réponse en haut,")));
-            lore.add(Text.noItalic(Text.mm("<gray>puis clique sur le papier à droite.")));
-            meta.lore(lore);
-            meta.getPersistentDataContainer().set(inputKey, PersistentDataType.BYTE, (byte) 1);
-        });
-        view.getTopInventory().setFirstItem(paper);
-        view.setRepairCost(0);
+        ApplyScreen.open(plugin, p, false, "<gray>Réponses effacées, on recommence.");
     }
 
     public static List<String> wrap(String text, int width) {
@@ -953,150 +837,27 @@ public final class ApplicationManager implements Listener {
         return lines;
     }
 
-    @EventHandler
-    public void onPrepareAnvil(PrepareAnvilEvent event) {
-        if (!(event.getView().getPlayer() instanceof Player p) || !typing.containsKey(p.getUniqueId())) {
-            return;
-        }
-        String text = event.getView().getRenameText();
-        ItemStack result = ItemStack.of(Material.PAPER);
-        result.editMeta(meta -> {
-            meta.customName(Text.noItalic(Text.mm("<" + GREEN + "><bold>✔ Valider")));
-            meta.lore(List.of(Text.noItalic(Text.mm("<gray>« <white>" + Text.escape(text == null ? "" : text.trim()) + "</white> »")),
-                    Text.noItalic(Text.mm("<yellow>▸ Clic pour envoyer cette réponse"))));
-        });
-        event.setResult(result);
-        event.getView().setRepairCost(0);
-    }
-
+    /** Pendant la candidature, l'inventaire est figé. */
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onInputClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player p)) {
-            return;
-        }
-        if (isWaiting(p)) {
-            event.setCancelled(true);
-        }
-        Input input = typing.get(p.getUniqueId());
-        if (input == null || !(event.getView() instanceof AnvilView view)) {
-            return;
-        }
-        event.setCancelled(true);
-        if (event.getRawSlot() != 2) {
-            return;
-        }
-        String text = view.getRenameText() == null ? "" : view.getRenameText().trim();
-        typing.remove(p.getUniqueId());
-        view.getTopInventory().clear();
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            p.closeInventory();
-            submitText(p, input, text);
-        });
-    }
-
-    @EventHandler
-    public void onInputDrag(InventoryDragEvent event) {
-        if (event.getWhoClicked() instanceof Player p && (typing.containsKey(p.getUniqueId()) || isWaiting(p))) {
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player p && isWaiting(p)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler
-    public void onInputClose(InventoryCloseEvent event) {
-        if (!(event.getPlayer() instanceof Player p)) {
-            return;
-        }
-        if (event.getView() instanceof AnvilView view && view.getTopInventory().getFirstItem() != null) {
-            ItemStack first = view.getTopInventory().getFirstItem();
-            if (first != null && first.getPersistentDataContainer().has(inputKey)) {
-                view.getTopInventory().clear();
-            }
-        }
-        Input input = typing.remove(p.getUniqueId());
-        if (input != null) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                cleanInputs(p);
-                Question q = question(input.questionId());
-                if (q != null && isWaiting(p)) {
-                    Text.send(p, "   <dark_gray>Fenêtre fermée sans répondre.</dark_gray> "
-                            + button("<" + GREEN + ">[✎ Réponse]</" + GREEN + ">", COMMAND + " repondre " + q.id(), "<gray>Rouvrir la fenêtre de saisie"));
-                }
-            });
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player p && isWaiting(p)) {
+            event.setCancelled(true);
         }
     }
 
-    private void cleanInputs(Player p) {
-        for (ItemStack item : p.getInventory().getContents()) {
-            if (item != null && item.getPersistentDataContainer().has(inputKey)) {
-                p.getInventory().remove(item);
-            }
-        }
-    }
-
-    private void submitText(Player p, Input input, String text) {
-        cleanInputs(p);
-        Application app = draftOf(p);
-        Question q = question(input.questionId());
-        if (app == null || q == null) {
-            return;
-        }
-        String previous = app.draft().get(q.id());
-        String value = input.append() && previous != null ? (previous + " " + text).trim() : text;
-        if (value.length() > q.maxLength()) {
-            value = value.substring(0, q.maxLength());
-        }
-        if (value.length() < Math.max(1, q.minLength())) {
-            Text.send(p, "   <red>✖ Réponse trop courte</red> <gray>(au moins " + Math.max(1, q.minLength()) + " caractères).");
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.8f);
-            showQuestion(p, q);
-            return;
-        }
-        app.draft().put(q.id(), value);
-        Text.send(p, "   <" + GREEN + ">✔</" + GREEN + "> <gray>Réponse : <white>« " + Text.escape(value) + " »");
-        if (value.length() + 2 < q.maxLength() && q.maxLength() > Question.INPUT_LIMIT) {
-            Text.send(p, "   " + button("<" + BLUE + ">[+ Continuer ma réponse]</" + BLUE + ">", COMMAND + " suite " + q.id(),
-                    "<gray>Ajouter une suite (jusqu'à " + q.maxLength() + " caractères au total)"));
-        }
-        p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.4f);
-        afterAnswer(p, app);
-    }
-
-    /** Ouvre le livre du règlement : J'accepte / Je refuse à la dernière page. */
-    public void openRules(Player p, String questionId) {
-        Application app = draftOf(p);
-        Question q = question(questionId);
-        if (app == null || q == null || q.type() != Question.Type.RULES) {
-            return;
-        }
-        p.openBook(rulesBook(q));
-    }
-
-    /** Livre du règlement d'une question RULES (page finale J'accepte / Je refuse comprise). */
-    public Book rulesBook(Question q) {
-        List<Component> pages = new ArrayList<>();
-        for (String page : q.pages()) {
-            pages.add(Text.mm(page.replace("\\n", "\n")));
-        }
-        pages.add(Text.mm("<bold>Fin du règlement</bold>\n\n<dark_gray>As-tu bien tout lu ?</dark_gray>\n\n\n"
-                + "<click:run_command:'" + COMMAND + " reglement " + q.id() + " accepter'><dark_green><bold>  [✔ J'accepte]</bold></dark_green></click>\n\n"
-                + "<click:run_command:'" + COMMAND + " reglement " + q.id() + " refuser'><dark_red><bold>  [✖ Je refuse]</bold></dark_red></click>"));
-        return Book.book(Text.mm("Règlement"), Text.mm("<server>"), pages);
-    }
-
-    /** Aperçu du formulaire pour un admin : les questions telles que les candidats les voient. */
+    /** Aperçu du formulaire pour un admin : les écrans tels que les candidats les voient (rien n'est enregistré). */
     public void preview(Player admin) {
-        Text.send(admin, LINE);
-        Text.send(admin, "  <gradient:#ffb347:#ff5e62><bold>✦ Aperçu du formulaire</bold></gradient> <dark_gray>· ce que voient les candidats");
-        Text.send(admin, "  <gray>" + welcomeText());
-        Text.send(admin, LINE);
-        for (Question q : questions) {
-            showQuestion(admin, q);
-        }
-        if (questions.isEmpty()) {
-            Text.send(admin, "  <red>Aucune question : les candidats pourront envoyer leur candidature directement.");
-        }
+        ApplyScreen.preview(plugin, admin, null);
     }
 
+    /** Règlement accepté (on passe à la suite) ou refusé (déconnecté, réponses effacées). */
     public void rulesAnswer(Player p, String questionId, boolean accept) {
         Application app = draftOf(p);
         Question q = question(questionId);
@@ -1105,13 +866,12 @@ public final class ApplicationManager implements Listener {
         }
         if (accept) {
             app.draft().put(q.id(), "Accepté");
-            Text.send(p, "   <" + GREEN + ">✔</" + GREEN + "> <gray>Règlement accepté.");
+            saveData();
             p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.4f);
-            afterAnswer(p, app);
+            next(p);
             return;
         }
         app.restart();
-        editing.remove(p.getUniqueId());
         saveData();
         p.kick(Text.mm("<server>\n\n" + rulesKick()));
     }
@@ -1124,7 +884,7 @@ public final class ApplicationManager implements Listener {
         }
         for (Question q : questions) {
             if (!app.draft().containsKey(q.id())) {
-                next(p, app);
+                next(p);
                 return;
             }
         }
@@ -1147,10 +907,11 @@ public final class ApplicationManager implements Listener {
         app.stage(Application.Stage.RECEIVED);
         app.attempts(app.attempts() + 1);
         app.draft().clear();
-        editing.remove(p.getUniqueId());
-        if (refusal != null) {
+        if (refusal != null && autoRefuse()) {
+            // Le candidat ne voit pas quelle réponse a posé problème (sinon il suffirait de la changer)
             app.status(Application.Status.REFUSED);
-            app.reason("Refus automatique : " + refusal);
+            app.reason("Ta candidature ne remplit pas les conditions du serveur.");
+            app.adminNote("Refus automatique : " + refusal);
             app.decided("Formulaire", now);
             int hours = autoRefuseHours();
             app.reapplyAt(hours == 0 ? 0 : now + hours * 3_600_000L);
@@ -1166,6 +927,9 @@ public final class ApplicationManager implements Listener {
             return;
         }
         app.status(Application.Status.PENDING);
+        if (refusal != null) {
+            app.adminNote("⚠ Réponse éliminatoire : " + refusal);
+        }
         saveData();
         plugin.getLogger().info("Nouvelle candidature #" + app.number() + " de " + p.getName() + ".");
         notifyAdmins(app);
@@ -1245,7 +1009,7 @@ public final class ApplicationManager implements Listener {
         if (p != null && isWaiting(p)) {
             Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> <white>" + Text.escape(message));
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.6f);
-            statusPanel(p, app);
+            ApplyScreen.status(plugin, p, "<" + BLUE + ">✦ <white>" + Text.escape(message));
         }
     }
 
@@ -1267,6 +1031,29 @@ public final class ApplicationManager implements Listener {
             saveData();
             plugin.ranks().refresh(p);
         }
+    }
+
+    /**
+     * Met directement un joueur dans une faction, sans formulaire (ex. : joueurs déjà là avant les candidatures).
+     * Il est compté comme accepté, sans écran de bienvenue ni retour en salle d'attente.
+     */
+    public Application assign(UUID uuid, String name, Faction faction, String by) {
+        Application app = apps.computeIfAbsent(uuid, k -> new Application(uuid, name));
+        if (app.status() != Application.Status.ACCEPTED) {
+            app.status(Application.Status.ACCEPTED);
+            app.decided(by, System.currentTimeMillis());
+            app.reason(null);
+            app.welcomed(true);
+            if (app.number() == null) {
+                app.number(uniqueNumber());
+            }
+        }
+        setFaction(app, faction);
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null && isWaiting(p)) {
+            release(p, false);
+        }
+        return app;
     }
 
     /** Change la faction d'un joueur accepté. */
@@ -1399,12 +1186,62 @@ public final class ApplicationManager implements Listener {
         }
     }
 
+    // ───────────────────────────── Isolement des candidats ─────────────────────────────
+
+    /** Message de progrès envoyé à tous sauf aux candidats, et à la console (connexions et morts : voir PlayerSettings). */
+    private void relay(Component message) {
+        for (Player o : Text.audience()) {
+            o.sendMessage(message);
+        }
+        Bukkit.getConsoleSender().sendMessage(message);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRelayAdvancement(PlayerAdvancementDoneEvent event) {
+        Component msg = event.message();
+        if (msg != null && !waiting.isEmpty()) {
+            event.message(null);
+            relay(msg);
+        }
+    }
+
+    /** En spectateur, le menu « se téléporter à un joueur » ne doit pas sortir le candidat de la salle d'attente. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onSpectate(PlayerTeleportEvent event) {
+        if (event.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE && isWaiting(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Les joueurs ne peuvent pas écrire en privé à un candidat (les admins si, pour la modération). */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPrivateMessage(PlayerCommandPreprocessEvent event) {
+        Player sender = event.getPlayer();
+        if (waiting.isEmpty() || isWaiting(sender) || sender.hasPermission(Perms.ADMIN)) {
+            return;
+        }
+        String[] parts = event.getMessage().substring(1).split(" ");
+        if (parts.length < 2) {
+            return;
+        }
+        String label = parts[0].toLowerCase(Locale.ROOT);
+        label = label.substring(label.indexOf(':') + 1);
+        if (!Set.of("msg", "tell", "w", "whisper", "m", "t", "pm", "dm").contains(label)) {
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(parts[1]);
+        if (target != null && isWaiting(target)) {
+            event.setCancelled(true);
+            Text.send(sender, "<prefix><red>Aucun joueur trouvé.");
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        waiting.remove(id);
-        typing.remove(id);
-        editing.remove(id);
+        if (waiting.remove(id)) {
+            unloadRoomLater();
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -1472,6 +1309,14 @@ public final class ApplicationManager implements Listener {
             back.setYaw(to.getYaw());
             back.setPitch(to.getPitch());
             event.setTo(back);
+        }
+    }
+
+    /** Le candidat reste en vol sur place : il ne peut pas couper le vol (il tomberait dans le vide). */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent event) {
+        if (isWaiting(event.getPlayer()) && !event.isFlying()) {
+            event.setCancelled(true);
         }
     }
 

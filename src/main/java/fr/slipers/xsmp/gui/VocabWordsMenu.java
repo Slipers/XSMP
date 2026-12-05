@@ -3,7 +3,6 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.feature.Vocab;
 import fr.slipers.xsmp.feature.VocabQuiz;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -11,12 +10,10 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Les mots d'une liste de vocabulaire, page par page : ajouter, retirer, renommer la liste.
- */
-public final class VocabWordsMenu extends Menu {
+/** Les mots d'une liste de vocabulaire (menu vanilla), page par page : ajouter, retirer, renommer la liste. */
+public final class VocabWordsMenu extends Screen {
 
-    private static final int PER_PAGE = 45;
+    private static final int PER_PAGE = 20;
 
     private final String listId;
     private final int page;
@@ -27,108 +24,80 @@ public final class VocabWordsMenu extends Menu {
         this.page = Math.max(0, page);
     }
 
-    @Override
-    protected int rows() {
-        return 6;
-    }
-
     private VocabQuiz.WordList list() {
         return plugin.vocab().list(listId);
-    }
-
-    private int pages(VocabQuiz.WordList list) {
-        return Math.max(1, (list.words().size() + PER_PAGE - 1) / PER_PAGE);
     }
 
     @Override
     protected String title() {
         VocabQuiz.WordList list = list();
-        if (list == null) {
-            return "<dark_gray>Liste supprimée";
-        }
-        return "<dark_gray>" + Text.escape(list.name()) + " (" + (Math.min(page, pages(list) - 1) + 1) + "/" + pages(list) + ")";
+        return "<#7fe7ff><bold>" + (list == null ? "Liste supprimée" : Text.escape(list.name()));
     }
 
-    private void reopen(int toPage) {
-        new VocabWordsMenu(plugin, viewer, listId, toPage).open();
+    @Override
+    protected Screen back() {
+        return new VocabMenu(plugin, viewer);
     }
 
     @Override
     protected void build() {
         VocabQuiz quiz = plugin.vocab();
         VocabQuiz.WordList list = list();
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new VocabMenu(plugin, viewer)));
-        set(53, Items.item(Material.BARRIER, "<red>Fermer"), click -> closeLater());
         if (list == null) {
+            text("<red>Cette liste n'existe plus.");
             return;
         }
-        int pages = pages(list);
+        List<String> words = list.words();
+        int pages = pages(words.size(), PER_PAGE);
         int current = Math.min(page, pages - 1);
         int maxWords = quiz.maxAnswerWords();
-        List<String> words = list.words();
-        for (int i = 0; i < PER_PAGE; i++) {
-            int index = current * PER_PAGE + i;
-            if (index >= words.size()) {
-                break;
-            }
-            String line = words.get(index);
+        boolean active = listId.equals(quiz.activeListId());
+        text("<gray>" + words.size() + " ligne" + (words.size() > 1 ? "s" : "") + " · <white>" + quiz.prompts(listId).size() + "</white> mots à deviner"
+                        + (active ? " <dark_gray>• <green>liste utilisée" : "") + (pages > 1 ? " <dark_gray>• page " + (current + 1) + "/" + pages : ""),
+                "<dark_gray>Clique sur un mot pour le retirer.");
+        if (words.isEmpty()) {
+            text("<dark_gray>Liste vide : ajoute des mots avec « ＋ Ajouter des mots ».");
+        }
+        for (String line : slice(words, current, PER_PAGE)) {
             Vocab.Entry entry = Vocab.parse(line);
-            List<String> lore = new ArrayList<>();
-            Material icon;
-            String name;
+            List<String> tip = new ArrayList<>();
+            Icon icon;
+            String label;
             if (entry == null) {
-                icon = Material.BARRIER;
-                name = "<red>Ligne invalide";
-                lore.add("<gray>" + Text.escape(line));
-                lore.add("<dark_gray>Format attendu : anglais = français");
+                icon = Icon.item("barrier");
+                label = "<red>Ligne invalide";
+                tip.add("<gray>" + Text.escape(line));
+                tip.add("<dark_gray>Format attendu : anglais = français");
             } else {
                 boolean tooLong = maxWords > 0 && Vocab.words(entry.english()) > maxWords;
-                icon = tooLong ? Material.GRAY_DYE : Material.PAPER;
-                name = "<#ffe08a>" + Text.escape(entry.french());
-                lore.add("<dark_gray>→ <white>" + Text.escape(entry.english()));
+                icon = Icon.of(tooLong ? Material.GRAY_DYE : Material.PAPER);
+                label = "<#ffe08a>" + Text.escape(entry.french());
+                tip.add("<dark_gray>→ <white>" + Text.escape(entry.english()));
                 if (tooLong) {
-                    lore.add("<dark_gray>Plus de " + maxWords + " mots : jamais demandé");
+                    tip.add("<dark_gray>Plus de " + maxWords + " mots : jamais demandé");
                 }
             }
-            lore.add("");
-            lore.add("<red>▸ Maj + clic droit : retirer");
-            set(i, Items.item(icon, name, lore), click -> {
-                if (!click.isShiftClick() || !click.isRightClick()) {
-                    return;
-                }
+            tip.add("");
+            tip.add("<red>▸ Clic : retirer");
+            button(icon, label, tip, () -> confirm("Retirer ce mot ?", List.of("<white>" + Text.escape(line)), "<red>Retirer", () -> {
                 // On retrouve la ligne (la liste a pu changer entre-temps)
                 int at = list.words().indexOf(line);
                 if (at >= 0) {
                     quiz.removeLine(listId, at);
-                    Text.send(viewer, "<prefix><gray>Retiré : <white>" + Text.escape(line));
                 }
-                refresh();
-            });
+                new VocabWordsMenu(plugin, viewer, listId, current).done("Retiré : <white>" + Text.escape(line));
+            }));
         }
-        if (words.isEmpty()) {
-            set(22, Items.item(Material.GLASS_BOTTLE, "<gray>Liste vide", "<gray>Ajoute des mots avec le bouton", "<green>+ Ajouter des mots</green> <gray>en bas."));
-        }
+        pager(current, pages, p -> new VocabWordsMenu(plugin, viewer, listId, p).open());
 
-        boolean active = listId.equals(quiz.activeListId());
-        set(46, Items.item(Material.NAME_TAG, "<aqua><bold>Renommer la liste", "<gray>Nom actuel : <white>" + Text.escape(list.name()), "", "<yellow>▸ Clic"),
-                click -> plugin.prompts().ask(viewer, "<white>Nouveau nom de la liste ?", input -> {
-                    String name = input.trim();
-                    if (name.isEmpty() || name.length() > 40) {
-                        Text.send(viewer, "<prefix><red>Nom invalide (1 à 40 caractères).");
-                    } else {
-                        quiz.renameList(listId, name);
-                    }
-                    reopen(current);
-                }, () -> reopen(current)));
-        if (current > 0) {
-            set(48, Items.item(Material.SPECTRAL_ARROW, "<gray>◀ Page " + current), click -> navigate(new VocabWordsMenu(plugin, viewer, listId, current - 1)));
-        }
-        set(49, Items.item(Material.LIME_DYE, "<green><bold>+ Ajouter des mots",
-                "<gray>Écris dans le chat :", "<white>anglais = français", "<dark_gray>ex : a rainbow = un arc-en-ciel", "",
-                "<gray>Plusieurs d'un coup : sépare-les par <white>;", "<gray>Un même mot français sur plusieurs lignes", "<gray>= plusieurs bonnes réponses.", "", "<yellow>▸ Clic"),
-                click -> plugin.prompts().ask(viewer, "<white>Mot(s) à ajouter : <aqua>anglais = français</aqua> <gray>(ex : a rainbow = un arc-en-ciel ; a cloud = un nuage)", input -> {
+        button(Icon.of(Material.LIME_DYE), "<green>＋ Ajouter des mots", List.of(
+                "<gray>Format : <white>anglais = français", "<dark_gray>ex : a rainbow = un arc-en-ciel", "",
+                "<gray>Plusieurs d'un coup : un par ligne", "<gray>ou séparés par <white>;", "<gray>Un même mot français sur plusieurs lignes", "<gray>= plusieurs bonnes réponses."),
+                () -> askText("Ajouter des mots", List.of("<gray>Un mot par ligne (ou séparés par <white>;</white>) :",
+                        "<white>anglais = français", "<dark_gray>ex : a rainbow = un arc-en-ciel ; a cloud = un nuage"), "", 2000, 6, input -> {
                     int added = 0;
-                    for (String part : input.split(";")) {
+                    List<String> errors = new ArrayList<>();
+                    for (String part : input.split("[;\\n]")) {
                         if (part.isBlank()) {
                             continue;
                         }
@@ -136,40 +105,53 @@ public final class VocabWordsMenu extends Menu {
                         if (error == null) {
                             added++;
                         } else {
-                            Text.send(viewer, "<prefix><red>" + Text.escape(part.trim()) + " : " + Text.escape(error));
+                            errors.add(part.strip() + " : " + error);
                         }
                     }
-                    if (added > 0) {
-                        Text.send(viewer, "<prefix><green>" + added + " mot" + (added > 1 ? "s ajoutés" : " ajouté") + " à la liste.");
+                    if (added == 0 && errors.isEmpty()) {
+                        return "Écris au moins un mot (anglais = français).";
+                    }
+                    if (added == 0) {
+                        return errors.getFirst();
+                    }
+                    for (String e : errors) {
+                        Text.send(viewer, "<prefix><red>" + Text.escape(e));
                     }
                     VocabQuiz.WordList now = list();
-                    reopen(now == null ? 0 : pages(now) - 1);
-                }, () -> reopen(current)));
-        if (current < pages - 1) {
-            set(50, Items.item(Material.SPECTRAL_ARROW, "<gray>Page " + (current + 2) + " ▶"), click -> navigate(new VocabWordsMenu(plugin, viewer, listId, current + 1)));
-        }
-        set(51, Items.item(Material.SHEARS, "<red><bold>Retirer un mot",
-                "<gray>Écris le mot anglais ou français", "<gray>dans le chat (toutes ses lignes", "<gray>sont retirées).", "", "<yellow>▸ Clic"),
-                click -> plugin.prompts().ask(viewer, "<white>Mot à retirer ? <gray>(anglais ou français)", input -> {
-                    int removed = quiz.removeWord(listId, input);
-                    Text.send(viewer, removed > 0 ? "<prefix><gray>" + removed + " ligne" + (removed > 1 ? "s retirées" : " retirée") + "."
-                            : "<prefix><red>Aucun mot ne correspond à <white>" + Text.escape(input) + "</white>.");
-                    reopen(current);
-                }, () -> reopen(current)));
+                    new VocabWordsMenu(plugin, viewer, listId, now == null ? 0 : pages(now.words().size(), PER_PAGE) - 1)
+                            .done(added + " mot" + (added > 1 ? "s ajoutés" : " ajouté") + (errors.isEmpty() ? "." : " <gold>(" + errors.size() + " refusé(s), voir le chat)"));
+                    return null;
+                }));
+        button(Icon.of(Material.SHEARS), "<red>Retirer un mot", List.of("<gray>Écris le mot anglais ou français", "<gray>(toutes ses lignes sont retirées)."),
+                () -> askText("Retirer un mot", List.of("<gray>Mot à retirer (anglais ou français) :"), "", 100, 1, input -> {
+                    if (input.isBlank()) {
+                        return "Écris un mot.";
+                    }
+                    int removed = quiz.removeWord(listId, input.strip());
+                    if (removed == 0) {
+                        return "Aucun mot ne correspond à « " + input.strip() + " ».";
+                    }
+                    new VocabWordsMenu(plugin, viewer, listId, current).done(removed + " ligne" + (removed > 1 ? "s retirées" : " retirée") + ".");
+                    return null;
+                }));
+        button(Icon.of(Material.NAME_TAG), "<aqua>Renommer la liste", List.of("<gray>Nom actuel : <white>" + Text.escape(list.name())),
+                () -> askText("Renommer la liste", List.of("<gray>Nouveau nom de la liste :"), list.name(), 40, 1, input -> {
+                    String name = input.strip();
+                    if (name.isEmpty()) {
+                        return "Le nom ne peut pas être vide.";
+                    }
+                    quiz.renameList(listId, name);
+                    return null;
+                }));
         if (!active) {
-            set(52, Items.item(Material.ENCHANTED_BOOK, "<green><bold>Utiliser cette liste", "<gray>Les prochaines questions viendront", "<gray>de cette liste.", "", "<yellow>▸ Clic"),
-                    click -> {
-                        if (quiz.prompts(listId).isEmpty()) {
-                            playError();
-                            Text.send(viewer, "<prefix><red>Cette liste n'a aucun mot à deviner.");
-                            return;
-                        }
-                        quiz.setActiveList(listId);
-                        playSuccess();
-                        refresh();
-                    });
-        } else {
-            set(52, Items.glow(Items.item(Material.ENCHANTED_BOOK, "<green><bold>✔ Liste utilisée")));
+            button(Icon.of(Material.ENCHANTED_BOOK), "<green>Utiliser cette liste", List.of("<gray>Les prochaines questions viendront", "<gray>de cette liste."), () -> {
+                if (quiz.prompts(listId).isEmpty()) {
+                    fail("Cette liste n'a aucun mot à deviner.");
+                    return;
+                }
+                quiz.setActiveList(listId);
+                done("Liste utilisée pour les prochaines questions.");
+            });
         }
     }
 }

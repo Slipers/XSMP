@@ -1,0 +1,156 @@
+package fr.slipers.xsmp.gui;
+
+import fr.slipers.xsmp.Perms;
+import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.feature.PlayerSettings;
+import fr.slipers.xsmp.feature.PlayerSettings.Setting;
+import fr.slipers.xsmp.util.Text;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * /parametres (menu vanilla façon Donut SMP) : chaque joueur règle ce qu'il voit et entend.
+ */
+public final class PlayerSettingsMenu extends Screen {
+
+    /** Une catégorie de paramètres et ses interrupteurs. */
+    private enum Group {
+        CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, connexions, morts, AFK."),
+        NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture, résumé."),
+        DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées et heure à l'écran."),
+        PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu.");
+
+        final String label;
+        final Material icon;
+        final String color;
+        final String hint;
+
+        Group(String label, Material icon, String color, String hint) {
+            this.label = label;
+            this.icon = icon;
+            this.color = color;
+            this.hint = hint;
+        }
+    }
+
+    private record Option(Setting setting, Group group, Material icon, String name, List<String> description) {
+    }
+
+    private static final List<Option> OPTIONS = List.of(
+            new Option(Setting.MENTION_SOUND, Group.CHAT, Material.NOTE_BLOCK, "Son des mentions",
+                    List.of("<gray>Un son quand quelqu'un écrit", "<gray>@ton pseudo dans le chat.")),
+            new Option(Setting.JOIN_QUIT, Group.CHAT, Material.OAK_DOOR, "Connexions",
+                    List.of("<gray>Les messages quand un joueur", "<gray>arrive ou part.")),
+            new Option(Setting.DEATHS, Group.CHAT, Material.SKELETON_SKULL, "Messages de mort",
+                    List.of("<gray>Les messages quand un joueur meurt.")),
+            new Option(Setting.AFK, Group.CHAT, Material.WHITE_BED, "Messages AFK",
+                    List.of("<gray>Les messages quand un joueur passe", "<gray>AFK ou revient.")),
+            new Option(Setting.VOCAB, Group.NOTIFICATIONS, Material.WRITABLE_BOOK, "Quiz de vocabulaire",
+                    List.of("<gray>Les questions du jeu de vocabulaire", "<gray>(chat, son et barre du haut).")),
+            new Option(Setting.CLOSING_SOUNDS, Group.NOTIFICATIONS, Material.BELL, "Sons de fermeture",
+                    List.of("<gray>Les sons des rappels avant la", "<gray>fermeture du serveur (les messages", "<gray>restent affichés).")),
+            new Option(Setting.SUMMARY, Group.NOTIFICATIONS, Material.TOTEM_OF_UNDYING, "Résumé de survie",
+                    List.of("<gray>Le résumé affiché à la connexion", "<gray>(temps de survie, morts...).")),
+            new Option(Setting.COORDS, Group.DISPLAY, Material.COMPASS, "Coordonnées",
+                    List.of("<gray>Tes coordonnées et ta direction", "<gray>en bas de l'écran.")),
+            new Option(Setting.CLOCK, Group.DISPLAY, Material.CLOCK, "Heure du jeu",
+                    List.of("<gray>L'heure dans le jeu et le numéro", "<gray>du jour en bas de l'écran.")),
+            new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
+                    List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
+            new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",
+                    List.of("<gray>Les autres peuvent voir ton temps", "<gray>de jeu et tu apparais dans le", "<gray>classement (/playtime).")));
+
+    private final Screen back;
+
+    /** {@code back} : écran du bouton « Retour » (null = bouton « Fermer »). */
+    public PlayerSettingsMenu(XSMPPlugin plugin, Player viewer, Screen back) {
+        super(plugin, viewer);
+        this.back = back;
+    }
+
+    @Override
+    protected String title() {
+        return "<gradient:#ffb347:#ff5e62><bold>Paramètres</bold></gradient>";
+    }
+
+    @Override
+    protected Screen back() {
+        return back;
+    }
+
+    private PlayerSettings settings() {
+        return plugin.settings();
+    }
+
+    @Override
+    protected void build() {
+        text("<gray>Choisis une catégorie pour régler ton jeu.");
+        for (Group g : Group.values()) {
+            List<String> tip = new ArrayList<>();
+            tip.add("<" + g.color + "><bold>" + g.label);
+            tip.add("<gray>" + g.hint);
+            tip.add("");
+            for (Option o : OPTIONS) {
+                if (o.group == g) {
+                    boolean on = settings().get(viewer, o.setting);
+                    tip.add((on ? "<green>✔ " : "<red>✖ ") + "<gray>" + o.name);
+                }
+            }
+            tip.add("");
+            tip.add("<yellow>▸ Clic pour régler");
+            button(Icon.of(g.icon), "<" + g.color + ">" + g.label, tip, () -> new GroupScreen(g).open());
+        }
+        if (plugin.map().enabled() && viewer.hasPermission("xsmp.map")) {
+            button(Icon.of(Material.FILLED_MAP), "<#7fe7ff>Ma carte", List.of(
+                    "<gray>Ta carte web, avec seulement les zones", "<gray>que tu as explorées toi-même.",
+                    "", "<gray>Chunks explorés : <white>" + plugin.map().exploredChunks(viewer), "", "<yellow>▸ Clic pour avoir le lien"), () -> {
+                close();
+                plugin.map().sendLink(viewer, false);
+            });
+        }
+        if (plugin.profiles().allowed(viewer)) {
+            button(Icon.of(Material.ARMOR_STAND), "<#7bed9f>Profils", List.of(
+                    "<gray>Tes profils d'inventaire et le réglage", "<gray>de téléportation.",
+                    "", "<gray>Profil actif : <white>" + Text.escape(plugin.profiles().activeName(viewer)), "", "<yellow>▸ Clic pour ouvrir"),
+                    () -> new ProfilesMenu(plugin, viewer).open());
+        }
+        if (viewer.hasPermission(Perms.ADMIN)) {
+            boolean on = plugin.pickup().enabled(viewer);
+            toggle(Icon.of(Material.HOPPER), "<#c8d6e5>Ramassage", on, List.of(
+                    "<gray>Réglage admin : quand c'est coupé, tu", "<gray>ne ramasses plus rien au sol."), value -> plugin.pickup().set(viewer, value));
+        }
+    }
+
+    private final class GroupScreen extends Screen {
+        private final Group group;
+
+        GroupScreen(Group group) {
+            super(PlayerSettingsMenu.this.plugin, PlayerSettingsMenu.this.viewer);
+            this.group = group;
+        }
+
+        @Override
+        protected String title() {
+            return "<gradient:#ffb347:#ff5e62><bold>Paramètres</bold></gradient> <dark_gray>• <" + group.color + ">" + group.label;
+        }
+
+        @Override
+        protected Screen back() {
+            return new PlayerSettingsMenu(plugin, viewer, PlayerSettingsMenu.this.back);
+        }
+
+        @Override
+        protected void build() {
+            text("<gray>" + group.hint, "<dark_gray>Clique sur un réglage pour l'activer ou le couper.");
+            for (Option o : OPTIONS) {
+                if (o.group == group) {
+                    toggle(Icon.of(o.icon), "<white>" + o.name, settings().get(viewer, o.setting), o.description,
+                            value -> settings().set(viewer.getUniqueId(), o.setting, value));
+                }
+            }
+        }
+    }
+}

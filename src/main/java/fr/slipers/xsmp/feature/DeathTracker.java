@@ -145,7 +145,7 @@ public final class DeathTracker implements Listener {
         if (isEnabled()) {
             Component message = Text.msg("minorant-reset");
             Bukkit.getConsoleSender().sendMessage(message);
-            Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(message));
+            Text.audience().forEach(p -> p.sendMessage(message));
         }
     }
 
@@ -177,7 +177,7 @@ public final class DeathTracker implements Listener {
                 ? Text.msg("minorant-first", Text.ph("player", nameOf(next)), Text.ph("deaths", deaths))
                 : Text.msg("minorant-new", Text.ph("player", nameOf(next)), Text.ph("deaths", deaths), Text.ph("previous", nameOf(previous)));
         Bukkit.getConsoleSender().sendMessage(message);
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : Text.audience()) {
             p.sendMessage(message);
             p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SKELETON_AMBIENT, 0.8f, 0.7f);
         }

@@ -4,12 +4,10 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.feature.TopLuck;
 import fr.slipers.xsmp.feature.TopLuck.Ore;
 import fr.slipers.xsmp.feature.TopLuck.Stats;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -18,11 +16,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
- * /xsmp topluck : les joueurs classés par "chance" aux minerais rares (anti x-ray).
+ * /xsmp topluck (menu vanilla) : les joueurs classés par « chance » aux minerais rares (anti x-ray).
  */
-public final class TopLuckMenu extends Menu {
+public final class TopLuckMenu extends Screen {
 
     public enum Sort {
         SCORE("Score de chance"),
@@ -42,7 +41,7 @@ public final class TopLuckMenu extends Menu {
         }
     }
 
-    private static final int PER_PAGE = 45;
+    private static final int PER_PAGE = 20;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
     private final int page;
@@ -61,13 +60,13 @@ public final class TopLuckMenu extends Menu {
     }
 
     @Override
-    protected int rows() {
-        return 6;
+    protected String title() {
+        return "<#ff7a59><bold>TopLuck</bold> <dark_gray>• <gray>minerais rares";
     }
 
     @Override
-    protected String title() {
-        return "<dark_gray>TopLuck · minerais rares";
+    protected Screen back() {
+        return new CategoryMenu(plugin, viewer, CategoryMenu.Category.PLAYERS);
     }
 
     @Override
@@ -76,41 +75,42 @@ public final class TopLuckMenu extends Menu {
         List<Stats> everyone = luck.all();
         List<Stats> rows = new ArrayList<>(onlineOnly ? everyone.stream().filter(Stats::online).toList() : everyone);
         rows.sort(comparator(luck));
-
-        int pages = Math.max(1, (rows.size() + PER_PAGE - 1) / PER_PAGE);
+        int pages = pages(rows.size(), PER_PAGE);
         int current = Math.min(page, pages - 1);
-        for (int slot = 0; slot < PER_PAGE; slot++) {
-            clear(slot);
-            int idx = current * PER_PAGE + slot;
-            if (idx >= rows.size()) {
-                continue;
-            }
-            Stats s = rows.get(idx);
-            set(slot, head(luck, s, idx + 1), click -> onClick(s, click));
+        text("<gray>Pour chaque filon rare, XSMP regarde s'il était <white>visible</white> (grotte,",
+                "<gray>eau, lave...) ou <#ff7a59>caché</#ff7a59> (creusé droit dessus sans le voir).",
+                "<gray>Seuls les filons cachés font monter le score. Survole un joueur.",
+                "<dark_gray>Trié par : " + sort.label + " • " + rows.size() + " joueur(s)" + (pages > 1 ? " • page " + (current + 1) + "/" + pages : ""));
+        if (rows.isEmpty()) {
+            text("<dark_gray>Personne pour l'instant.");
         }
-
-        set(45, Items.item(Material.ARROW, "<gray>◀ Retour"), click -> navigate(new CategoryMenu(plugin, viewer, CategoryMenu.Category.PLAYERS)));
-        if (current > 0) {
-            set(47, Items.item(Material.SPECTRAL_ARROW, "<yellow>◀ Page précédente"),
-                    click -> navigate(new TopLuckMenu(plugin, viewer, current - 1, sort, onlineOnly)));
+        int rank = current * PER_PAGE;
+        for (Stats s : slice(rows, current, PER_PAGE)) {
+            rank++;
+            double score = luck.score(s);
+            boolean judged = luck.judged(s);
+            String color = judged ? TopLuck.scoreColor(score) : "#bdbdc6";
+            List<String> tip = new ArrayList<>();
+            tip.add("<gray>#" + rank + " <" + color + "><bold>" + Text.escape(s.name()));
+            tip.addAll(lore(luck, s));
+            tip.add("");
+            tip.add("<yellow>▸ Clic : téléportation, inventaire, détail...");
+            String label = "<gray>#" + rank + " <" + color + ">" + Text.escape(s.name()) + (judged ? " <gray>" + Math.round(score) : "");
+            button(Icon.head(s.uuid()), label, tip, () -> new PlayerScreen(s.uuid(), s.name()).open());
         }
-        List<String> sortLore = new ArrayList<>();
-        for (Sort s : Sort.values()) {
-            sortLore.add((s == sort ? "<gold>▶ " : "<dark_gray>  ") + s.label);
+        pager(current, pages, p -> new TopLuckMenu(plugin, viewer, p, sort, onlineOnly).open());
+        List<String> sortTip = new ArrayList<>();
+        for (Sort o : Sort.values()) {
+            sortTip.add((o == sort ? "<gold>▶ " : "<dark_gray>  ") + o.label);
         }
-        sortLore.add("");
-        sortLore.add("<yellow>▸ Clic pour changer");
-        set(48, Items.item(Material.HOPPER, "<gold><bold>Trier par : <white>" + sort.label, sortLore),
-                click -> navigate(new TopLuckMenu(plugin, viewer, 0, sort.next(), onlineOnly)));
-
+        sortTip.add("");
+        sortTip.add("<yellow>▸ Clic pour changer");
+        button(Icon.of(Material.HOPPER), "<gold>Tri : <white>" + sort.label, sortTip,
+                () -> new TopLuckMenu(plugin, viewer, 0, sort.next(), onlineOnly).open());
+        button(Icon.of(onlineOnly ? Material.LIME_DYE : Material.GRAY_DYE), "<aqua>Joueurs : <white>" + (onlineOnly ? "en ligne" : "tous"),
+                List.of("<gray>Afficher " + (onlineOnly ? "aussi les joueurs hors ligne" : "seulement les joueurs en ligne")),
+                () -> new TopLuckMenu(plugin, viewer, 0, sort, !onlineOnly).open());
         List<String> info = new ArrayList<>();
-        info.add("<gray>Pour chaque filon de minerai rare, XSMP");
-        info.add("<gray>regarde s'il était <white>visible</white> (grotte, eau,");
-        info.add("<gray>lave...) ou <#ff7a59>caché</#ff7a59> : le joueur a creusé");
-        info.add("<gray>lui-même jusqu'à lui sans pouvoir le voir.");
-        info.add("<gray>Miner dans les grottes ne fait <white>pas</white> monter");
-        info.add("<gray>le score : seuls les filons cachés comptent.");
-        info.add("");
         info.add("<white>Suspect à partir de <dark_gray>(filons cachés / 1000 blocs)");
         for (Ore ore : Ore.values()) {
             if (ore.rare()) {
@@ -121,27 +121,10 @@ public final class TopLuckMenu extends Menu {
         info.add("");
         info.add("<gray>Les statistiques Minecraft (d'avant le");
         info.add("<gray>suivi) donnent au plus <#ffd23f>À surveiller</#ffd23f>.");
-        info.add("");
-        info.add("<gray>Page <white>" + (current + 1) + "/" + pages + "</white> · <white>" + rows.size() + "</white> joueur(s)");
-        set(49, Items.item(Material.SPYGLASS, "<#ff7a59><bold>TopLuck", info));
-
-        set(50, Items.item(onlineOnly ? Material.LIME_DYE : Material.GRAY_DYE,
-                        "<aqua><bold>Joueurs : <white>" + (onlineOnly ? "en ligne" : "tous"),
-                        "<gray>Afficher " + (onlineOnly ? "aussi les joueurs hors ligne" : "seulement les joueurs en ligne"), "",
-                        "<yellow>▸ Clic pour changer"),
-                click -> navigate(new TopLuckMenu(plugin, viewer, 0, sort, !onlineOnly)));
-        if (current < pages - 1) {
-            set(51, Items.item(Material.SPECTRAL_ARROW, "<yellow>Page suivante ▶"),
-                    click -> navigate(new TopLuckMenu(plugin, viewer, current + 1, sort, onlineOnly)));
-        }
-        boolean alerts = luck.alertsEnabled();
-        set(53, Items.item(alerts ? Material.BELL : Material.GRAY_DYE, (alerts ? "<green>" : "<red>") + "<bold>Alertes : " + (alerts ? "activées" : "désactivées"),
-                "<gray>Préviens les admins (et Discord) quand", "<gray>un joueur creuse droit vers trop de", "<gray>minerais cachés.", "",
-                "<yellow>▸ Clic pour " + (alerts ? "désactiver" : "activer")), click -> {
-            plugin.getConfig().set("topluck.alerts", !alerts);
-            plugin.saveConfig();
-            refresh();
-        });
+        button(Icon.of(Material.SPYGLASS), "<gray>Comment ça marche", info, this::refresh);
+        toggle(Icon.of(Material.BELL), "<white>Alertes", luck.alertsEnabled(), List.of(
+                "<gray>Préviens les admins (et Discord) quand", "<gray>un joueur creuse droit vers trop de", "<gray>minerais cachés."),
+                value -> saveConfig("topluck.alerts", value));
     }
 
     private Comparator<Stats> comparator(TopLuck luck) {
@@ -157,7 +140,8 @@ public final class TopLuckMenu extends Menu {
         };
     }
 
-    private org.bukkit.inventory.ItemStack head(TopLuck luck, Stats s, int rank) {
+    /** Le détail d'un joueur (survol et bouton « détail »). */
+    private List<String> lore(TopLuck luck, Stats s) {
         double score = luck.score(s);
         boolean judged = luck.judged(s);
         List<String> lore = new ArrayList<>();
@@ -168,7 +152,6 @@ public final class TopLuckMenu extends Menu {
         if (reason != null) {
             lore.add("<dark_gray>» <gray>" + Text.escape(reason));
         }
-
         lore.add("");
         TopLuck.Tracking t = luck.tracking(s.uuid());
         if (t == null) {
@@ -182,7 +165,6 @@ public final class TopLuckMenu extends Menu {
                 }
             }
         }
-
         lore.add("");
         lore.add("<white>Statistiques Minecraft <dark_gray>(tout l'historique)");
         lore.add("<dark_gray>  Monde normal : <white>" + s.overworld() + "</white> blocs · <white>" + s.overworldOres() + "</white> minerais");
@@ -202,15 +184,7 @@ public final class TopLuckMenu extends Menu {
                         + " <gray>" + f.x() + " " + f.y() + " " + f.z() + " <dark_gray>(" + TopLuck.ago(f.time()) + ")");
             }
         }
-        lore.add("");
-        if (s.online()) {
-            lore.add("<yellow>▸ Clic gauche : se téléporter à lui");
-            lore.add("<yellow>▸ Clic droit : voir son inventaire");
-            lore.add("<yellow>▸ Maj + clic : voir son coffre de l'Ender");
-        }
-        lore.add("<yellow>▸ Touche Q : détail dans le chat");
-        String color = judged ? TopLuck.scoreColor(score) : "#bdbdc6";
-        return Items.head(s.uuid(), s.name(), "<gray>#" + rank + " <" + color + "><bold>" + s.name(), lore);
+        return lore;
     }
 
     /** "  Diamants : 3 cachés · 12 visibles" (⚠ si suspect). */
@@ -234,20 +208,60 @@ public final class TopLuckMenu extends Menu {
                 + (hot ? "</bold> ⚠</#ffd23f>" : "</white>") + detail;
     }
 
-    private void onClick(Stats s, ClickType click) {
-        Player target = Bukkit.getPlayer(s.uuid());
-        if (click == ClickType.DROP || click == ClickType.CONTROL_DROP || target == null) {
-            closeLater();
-            Bukkit.getScheduler().runTask(plugin, () -> Bukkit.dispatchCommand(viewer, "xsmp topluck " + s.name()));
-            return;
+    // ───────────────────────────── Un joueur ─────────────────────────────
+
+    private final class PlayerScreen extends Screen {
+        private final UUID uuid;
+        private final String name;
+
+        PlayerScreen(UUID uuid, String name) {
+            super(TopLuckMenu.this.plugin, TopLuckMenu.this.viewer);
+            this.uuid = uuid;
+            this.name = name;
         }
-        if (click.isShiftClick()) {
-            Bukkit.getScheduler().runTask(plugin, () -> viewer.openInventory(target.getEnderChest()));
-        } else if (click.isRightClick()) {
-            Bukkit.getScheduler().runTask(plugin, () -> viewer.openInventory(target.getInventory()));
-        } else {
-            closeLater();
-            Bukkit.getScheduler().runTask(plugin, () -> viewer.teleport(target));
+
+        @Override
+        protected String title() {
+            return "<#ff7a59><bold>TopLuck</bold> <dark_gray>• <white>" + Text.escape(name);
+        }
+
+        @Override
+        protected Screen back() {
+            return new TopLuckMenu(plugin, viewer, page, sort, onlineOnly);
+        }
+
+        @Override
+        protected void build() {
+            TopLuck luck = plugin.topLuck();
+            Stats s = luck.all().stream().filter(x -> x.uuid().equals(uuid)).findFirst().orElse(null);
+            if (s == null) {
+                text("<red>Plus de données pour ce joueur.");
+                return;
+            }
+            double score = luck.score(s);
+            text("<gray>Score de chance : " + (luck.judged(s) ? "<" + TopLuck.scoreColor(score) + "><bold>" + Math.round(score) + "/100</bold> " : "")
+                    + luck.verdict(s));
+            Player target = Bukkit.getPlayer(uuid);
+            if (target == null) {
+                text("<dark_gray>Hors ligne : téléportation et inventaire indisponibles.");
+            } else {
+                button(Icon.of(Material.ENDER_PEARL), "<white>Se téléporter", () -> {
+                    close();
+                    viewer.teleport(target);
+                });
+                button(Icon.of(Material.CHEST), "<white>Son inventaire", () -> {
+                    detach();
+                    viewer.openInventory(target.getInventory());
+                });
+                button(Icon.of(Material.ENDER_CHEST), "<white>Son coffre de l'Ender", () -> {
+                    detach();
+                    viewer.openInventory(target.getEnderChest());
+                });
+            }
+            button(Icon.of(Material.WRITABLE_BOOK), "<white>Détail dans le chat", lore(luck, s), () -> {
+                close();
+                Bukkit.dispatchCommand(viewer, "xsmp topluck " + name);
+            });
         }
     }
 }

@@ -11,14 +11,12 @@ import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.apply.ApplicationManager;
 import fr.slipers.xsmp.apply.Question;
-import fr.slipers.xsmp.util.Items;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -85,13 +83,14 @@ public final class WebEditor {
 
     static final List<Setting> SETTINGS = List.of(
             Setting.bool("enabled", "Candidatures activées"),
-            Setting.bool("waiting-room.blindness", "Cécité en salle d'attente"),
-            Setting.bool("waiting-room.title", "Title « REGARDE LE CHAT »"),
+            Setting.bool("waiting-room.title", "Title « CANDIDATURE »"),
             Setting.bool("notify.title", "Title pour les admins"),
             Setting.bool("notify.sound", "Son pour les admins"),
             Setting.bool("accepted.title", "Title BIENVENUE"),
             Setting.bool("accepted.fireworks", "Feux d'artifice"),
             Setting.bool("accepted.announce", "Annonce au serveur"),
+            new Setting("rules-delay", Kind.INT, 0, 300, "Temps de lecture du règlement (s)"),
+            Setting.bool("auto-refuse", "Refus automatique"),
             new Setting("auto-refuse-hours", Kind.INT, 0, 720, "Délai après un refus automatique (h)"),
             new Setting("default-refuse-hours", Kind.INT, 1, 720, "Délai de refus par défaut (h)"),
             new Setting("faction-chat-prefix", Kind.TEXT, 1, 3, "Préfixe du chat de faction"),
@@ -120,12 +119,11 @@ public final class WebEditor {
         this.plugin = plugin;
     }
 
-    /** Bouton « Éditeur web » des menus du formulaire et des candidatures. */
-    public static ItemStack button() {
-        return Items.item(Material.MAP, "<" + ApplicationManager.BLUE + "><bold>✎ Éditeur web",
-                "<gray>Écris le formulaire et règle les", "<gray>candidatures depuis ton navigateur,", "<gray>avec un aperçu en direct.", "",
+    /** Info-bulle du bouton « Éditeur web » des menus du formulaire et des candidatures. */
+    public static List<String> tooltip() {
+        return List.of("<gray>Écris le formulaire et règle les", "<gray>candidatures depuis ton navigateur,", "<gray>avec un aperçu en direct.", "",
                 "<dark_gray>Lien à usage unique, puis récap des", "<dark_gray>changements à valider dans le chat.", "",
-                "<yellow>▸ Clic : recevoir le lien");
+                "<yellow>▸ Clic : recevoir le lien <dark_gray>(ou /xsmp web)");
     }
 
     // ───────────────────────────── Réglages (config.yml, section web-editor) ─────────────────────────────
@@ -350,13 +348,14 @@ public final class WebEditor {
         ApplicationManager apps = plugin.applications();
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("enabled", apps.enabled());
-        map.put("waiting-room.blindness", apps.blindness());
         map.put("waiting-room.title", apps.joinTitle());
         map.put("notify.title", apps.notifyTitle());
         map.put("notify.sound", apps.notifySound());
         map.put("accepted.title", apps.acceptedTitle());
         map.put("accepted.fireworks", apps.fireworks());
         map.put("accepted.announce", apps.announceAccepted());
+        map.put("rules-delay", apps.rulesDelay());
+        map.put("auto-refuse", apps.autoRefuse());
         map.put("auto-refuse-hours", apps.autoRefuseHours());
         map.put("default-refuse-hours", apps.defaultRefuseHours());
         map.put("faction-chat-prefix", apps.factionChatPrefix());

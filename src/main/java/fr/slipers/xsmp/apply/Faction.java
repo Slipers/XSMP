@@ -24,6 +24,9 @@ public final class Faction {
             Material.GREEN_BANNER, Material.LIGHT_BLUE_BANNER, Material.BLUE_BANNER, Material.PURPLE_BANNER, Material.MAGENTA_BANNER,
             Material.PINK_BANNER, Material.WHITE_BANNER, Material.LIGHT_GRAY_BANNER);
 
+    /** Faction spéciale des joueurs solo : pas de chat de faction, pas de claims. */
+    public static final String WILDERNESS = "wilderness";
+
     private final String id;
     private String name;
     private String color;
@@ -42,6 +45,10 @@ public final class Faction {
         this.color = COLORS.contains(color) ? color : COLORS.getFirst();
     }
 
+    public boolean isWilderness() {
+        return WILDERNESS.equals(id);
+    }
+
     public String id() {
         return id;
     }
@@ -56,6 +63,12 @@ public final class Faction {
 
     public String color() {
         return color;
+    }
+
+    public void color(String value) {
+        if (COLORS.contains(value)) {
+            color = value;
+        }
     }
 
     public void nextColor(boolean backwards) {
