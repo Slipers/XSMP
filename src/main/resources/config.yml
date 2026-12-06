@@ -451,7 +451,7 @@ claims:
     # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, Le Géomètre Déchu),
     # selon le nombre de membres présents. Si tous tombent ou s'éloignent, l'offrande est perdue.
     battle: true
-    # Taille des vagues en % (25 à 400). À 100 % avec 2 joueurs : 20 mobs en vague 1, 23 en vague 2, puis 7 serviteurs
+    # Taille des vagues en % (25 à 400). À 100 % avec 2 joueurs : 24 mobs en vague 1, 27 en vague 2, puis 8 serviteurs
     # appelés deux fois par le boss. Les mobs des vagues sont en surbrillance (visibles à travers les murs).
     battle-size: 100
     # Passage du Compas : heures entre deux transmissions du compas dans un même territoire (0 = aucun délai)

@@ -291,29 +291,29 @@ final class RitualBattle implements Listener {
             World w = center.getWorld();
             switch (n) {
                 case 1 -> {
-                    // 2 joueurs : 12 zombies + 8 squelettes (taille des vagues 100 %)
-                    for (int i = 0; i < scaled(6, 3); i++) {
+                    // 2 joueurs : 15 zombies + 9 squelettes (taille des vagues 100 %)
+                    for (int i = 0; i < scaled(7, 4); i++) {
                         guardian(Zombie.class, ringPoint(7, 12), z -> {
                         });
                     }
-                    for (int i = 0; i < scaled(4, 2); i++) {
+                    for (int i = 0; i < scaled(5, 2); i++) {
                         guardian(Skeleton.class, ringPoint(8, 13), s -> hand(s, Material.BOW));
                     }
                     w.playSound(center, Sound.BLOCK_TRIAL_SPAWNER_OMINOUS_ACTIVATE, 2f, 0.9f);
                     title("<#ffd27f>Vague 1 / " + WAVES, "<gray>Les morts gardent l'autel", 2000);
                 }
                 case 2 -> {
-                    // 2 joueurs : 8 zombies armurés, 5 squelettes armurés, 4 vindicateurs, 5 pillards, 1 ravageur
-                    for (int i = 0; i < scaled(4, 2); i++) {
+                    // 2 joueurs : 9 zombies armurés, 7 squelettes armurés, 5 vindicateurs, 5 pillards, 1 ravageur
+                    for (int i = 0; i < scaled(5, 2); i++) {
                         armoredZombie(ringPoint(7, 12));
                     }
-                    for (int i = 0; i < scaled(3, 1); i++) {
+                    for (int i = 0; i < scaled(3, 2); i++) {
                         guardian(Skeleton.class, ringPoint(8, 13), s -> {
                             iron(s, false);
                             hand(s, Material.BOW);
                         });
                     }
-                    for (int i = 0; i < scaled(2, 1); i++) {
+                    for (int i = 0; i < scaled(3, 1); i++) {
                         guardian(Vindicator.class, ringPoint(7, 12), v -> {
                             raider(v);
                             hand(v, Material.IRON_AXE);
@@ -376,7 +376,7 @@ final class RitualBattle implements Listener {
 
         @SuppressWarnings("deprecation") // setRemoveWhenFarAway : sinon les gardiens loin des joueurs peuvent disparaître
         private <T extends Mob> void guardian(Class<T> type, Location at, Consumer<T> setup) {
-            double mult = 1 + 0.1 * (players - 1);
+            double mult = 1.2 + 0.1 * (players - 1); // +20 % de vie, +10 % par défenseur en plus
             World w = at.getWorld();
             T mob = w.spawn(at, type, false, m -> {
                 tag(m);

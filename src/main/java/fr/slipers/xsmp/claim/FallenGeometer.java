@@ -47,8 +47,8 @@ final class FallenGeometer {
 
     static final String NAME = "Le Géomètre Déchu";
     /** Vie pour un défenseur (le Warden en a 500), puis + par défenseur en plus. */
-    static final double BASE_HEALTH = 600;
-    static final double HEALTH_PER_PLAYER = 200;
+    static final double BASE_HEALTH = 750;
+    static final double HEALTH_PER_PLAYER = 250;
 
     enum Anim { NONE, LEG_L, LEG_R, ARM_L, ARM_R, HEAD, CORE, NEEDLE, RING_A, RING_B }
 
@@ -154,11 +154,11 @@ final class FallenGeometer {
             g.setCustomNameVisible(false);
             fight.tag(g);
             set(g, Attribute.MAX_HEALTH, health);
-            set(g, Attribute.ATTACK_DAMAGE, 16);
+            set(g, Attribute.ATTACK_DAMAGE, 18);
             set(g, Attribute.MOVEMENT_SPEED, 0.3);
             set(g, Attribute.KNOCKBACK_RESISTANCE, 1);
             set(g, Attribute.EXPLOSION_KNOCKBACK_RESISTANCE, 1);
-            set(g, Attribute.ARMOR, 8);
+            set(g, Attribute.ARMOR, 10);
             set(g, Attribute.FOLLOW_RANGE, 48);
             set(g, Attribute.SCALE, 1.5);
             set(g, Attribute.STEP_HEIGHT, 1.5);
@@ -326,7 +326,7 @@ final class FallenGeometer {
         if (!rage && hp <= 0.5f) {
             rage = true;
             set(body, Attribute.MOVEMENT_SPEED, 0.36);
-            set(body, Attribute.ATTACK_DAMAGE, 20);
+            set(body, Attribute.ATTACK_DAMAGE, 22);
             displays.get(indexOf(Anim.CORE)).setBlock(Material.CRYING_OBSIDIAN.createBlockData());
             for (int i = 0; i < parts.size(); i++) {
                 if (parts.get(i).block().contains("froglight")) {
@@ -355,7 +355,7 @@ final class FallenGeometer {
     private void summon(List<Player> here) {
         Location l = body.getLocation();
         l.getWorld().playSound(l, Sound.ENTITY_EVOKER_PREPARE_SUMMON, 2f, 0.6f);
-        int count = fight.scaled(3, 2); // 2 joueurs : 7 serviteurs à mi-vie, 7 au quart
+        int count = fight.scaled(4, 2); // 2 joueurs : 8 serviteurs à mi-vie, 8 au quart
         fight.summonMinions(l, count);
         for (Player p : fight.viewers()) {
             p.sendActionBar(Text.mm("<#c792ff>✦ Le Géomètre appelle les arpenteurs perdus !"));
@@ -438,7 +438,7 @@ final class FallenGeometer {
         power = Power.NONE;
         target = null;
         locked = null;
-        cooldown = rage ? 60 : 100;
+        cooldown = rage ? 50 : 90;
     }
 
     private Location eye() {
