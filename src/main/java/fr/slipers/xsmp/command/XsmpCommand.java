@@ -1,5 +1,6 @@
 package fr.slipers.xsmp.command;
 
+import fr.slipers.xsmp.claim.Altar;
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.access.AccessManager;
@@ -517,6 +518,15 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     /** /xsmp rituel [placer [confirmer] | retirer | tp | compas <joueur> | livre [joueur]] : l'autel du rituel des claims. */
+    /** Un autel par son numéro (« 3 » ou « #3 »), ou null. */
+    private static Altar altarArg(fr.slipers.xsmp.claim.Ritual ritual, String arg) {
+        try {
+            return ritual.altar(Integer.parseInt(arg.startsWith("#") ? arg.substring(1) : arg));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private void ritual(CommandSender sender, String label, String[] args) {
         var ritual = plugin.ritual();
         String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
@@ -543,7 +553,7 @@ public final class XsmpCommand implements TabExecutor {
                     return;
                 }
                 if (ritual.placed() && !confirmed) {
-                    Text.send(sender, "<prefix><gray>Un autel existe déjà en <white>" + Text.escape(ritual.altarLabel()) + "</white> : il ne sera plus protégé. "
+                    Text.send(sender, "<prefix><gray>L'autel intact est en <white>" + Text.escape(ritual.altarLabel()) + "</white> : il se brisera (il restera en ruine). "
                             + "<click:run_command:'/" + label + " " + String.join(" ", args) + " confirmer'><#ffd27f><bold>[Bâtir quand même]</bold></click>"
                             + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
                     return;
@@ -565,20 +575,74 @@ public final class XsmpCommand implements TabExecutor {
                 Text.send(sender, error == null ? "<prefix><#ffd27f>✦ L'autel du rituel est bâti.</#ffd27f> <gray>Les boussoles pointent vers lui."
                         : "<prefix><red>" + Text.escape(error));
             }
-            case "retirer", "remove" -> {
-                if (!ritual.placed()) {
-                    Text.send(sender, "<prefix><gray>Il n'y a pas d'autel.");
+            case "retirer", "remove", "supprimer", "delete" -> {
+                // supprimer [numéro] confirmer : sans numéro, l'autel intact
+                Altar a = args.length > 2 && !args[2].equalsIgnoreCase("confirmer") ? altarArg(ritual, args[2]) : ritual.intact();
+                if (a == null) {
+                    Text.send(sender, "<prefix><gray>" + (args.length > 2 ? "Autel introuvable : " + Text.escape(args[2]) : "Il n'y a pas d'autel intact.")
+                            + " <dark_gray>(/" + label + " rituel autels)");
                     return;
                 }
-                ritual.remove();
-                Text.send(sender, "<prefix><gray>Autel retiré : plus protégé (les blocs restent), plus de rituel.");
+                if (!args[args.length - 1].equalsIgnoreCase("confirmer")) {
+                    Text.send(sender, "<prefix><gray>Supprimer l'autel <white>#" + a.id() + "</white> (" + Text.escape(a.label()) + ") ? "
+                            + (a.removable() ? "Le terrain d'origine reviendra. " : "Ses blocs resteront, plus protégés. ")
+                            + "<click:run_command:'/" + label + " rituel supprimer " + a.id() + " confirmer'><red><bold>[Supprimer]</bold></click>"
+                            + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
+                    return;
+                }
+                String error = ritual.delete(a, sender.getName(), msg -> Text.send(sender, "<prefix><gray>" + Text.escape(msg)));
+                if (error != null) {
+                    Text.send(sender, "<prefix><red>" + Text.escape(error));
+                }
+            }
+            case "restaurer", "restore" -> {
+                Altar a = args.length > 2 ? altarArg(ritual, args[2]) : null;
+                if (a == null) {
+                    Text.send(sender, "<prefix><gray>/" + label + " rituel restaurer <numéro> <dark_gray>(un autel brisé ; liste : /" + label + " rituel autels)");
+                    return;
+                }
+                Altar intact = ritual.intact();
+                if (intact != null && !args[args.length - 1].equalsIgnoreCase("confirmer")) {
+                    Text.send(sender, "<prefix><gray>L'autel <white>#" + a.id() + "</white> redeviendra intact et l'autel intact <white>#" + intact.id()
+                            + "</white> sera supprimé. <click:run_command:'/" + label + " rituel restaurer " + a.id() + " confirmer'><#ffd27f><bold>[Restaurer]</bold></click>"
+                            + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
+                    return;
+                }
+                String error = ritual.restore(a, sender.getName(), msg -> Text.send(sender, "<prefix><#ffd27f>✦ " + Text.escape(msg)));
+                if (error != null) {
+                    Text.send(sender, "<prefix><red>" + Text.escape(error));
+                }
+            }
+            case "nouveau", "meteorite", "météorite", "deplacer", "déplacer" -> {
+                if (ritual.placed() && !args[args.length - 1].equalsIgnoreCase("confirmer")) {
+                    Text.send(sender, "<prefix><gray>L'autel intact se brisera et une météorite en fera tomber un autre à " + ritual.siteMin() + "–"
+                            + ritual.siteMax() + " blocs. <click:run_command:'/" + label + " rituel nouveau confirmer'><#ffd27f><bold>[☄ Faire tomber]</bold></click>"
+                            + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
+                    return;
+                }
+                String error = ritual.relocate(sender.getName());
+                Text.send(sender, error == null ? "<prefix><#ffd27f>☄ La météorite arrive…</#ffd27f> <gray>(quelques secondes pour trouver l'endroit)"
+                        : "<prefix><red>" + Text.escape(error));
+            }
+            case "autels", "liste", "list" -> {
+                List<Altar> all = ritual.altars();
+                String state = ritual.pendingState();
+                Text.send(sender, "<prefix><#ffd27f>✦ Autels du rituel</#ffd27f> <gray>(" + all.size() + ")" + (state != null ? " <dark_gray>• nouvel autel : "
+                        + Text.escape(state) : ""));
+                for (Altar a : all) {
+                    Text.send(sender, "<dark_gray> • " + (a.broken() ? "<gray>#" + a.id() + " brisé" : "<#ffd27f>#" + a.id() + " intact") + " <dark_gray>: <white>"
+                            + Text.escape(a.label()) + " <click:run_command:'/" + label + " rituel tp " + a.id() + "'><#ffd27f>[Y aller]</click>"
+                            + (a.broken() ? " <click:run_command:'/" + label + " rituel restaurer " + a.id() + "'><gray>[Restaurer]</click>" : ""));
+                }
             }
             case "tp", "aller" -> {
-                if (p == null || !ritual.placed()) {
-                    Text.send(sender, "<prefix><gray>" + (ritual.placed() ? "Commande en jeu." : "Il n'y a pas d'autel."));
+                Altar a = args.length > 2 ? altarArg(ritual, args[2]) : ritual.intact();
+                if (p == null || a == null) {
+                    Text.send(sender, "<prefix><gray>" + (p == null ? "Commande en jeu." : args.length > 2 ? "Autel introuvable." : "Il n'y a pas d'autel intact.")
+                            + " <dark_gray>(/" + label + " rituel autels)");
                     return;
                 }
-                p.teleportAsync(ritual.altarLocation().clone().add(0, -1, 3).setDirection(new org.bukkit.util.Vector(0, -0.3, -1)));
+                p.teleportAsync(a.viewpoint());
             }
             case "compas", "compass" -> {
                 Player target = args.length > 2 ? Bukkit.getPlayerExact(args[2]) : null;
@@ -605,8 +669,8 @@ public final class XsmpCommand implements TabExecutor {
                 if (p != null) {
                     new fr.slipers.xsmp.gui.ClaimsAdminMenu.AltarScreen(plugin, p).open();
                 } else {
-                    Text.send(sender, "<prefix><gray>Autel : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : "aucun")
-                            + " <dark_gray>— /" + label + " rituel placer|retirer|tp|compas <joueur>|livre [joueur]");
+                    Text.send(sender, "<prefix><gray>Autel intact : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : "aucun")
+                            + " <dark_gray>— /" + label + " rituel placer|autels|tp [n°]|nouveau|restaurer <n°>|supprimer [n°]|compas <joueur>|livre [joueur]");
                 }
             }
         }
@@ -967,7 +1031,7 @@ public final class XsmpCommand implements TabExecutor {
             return filter(ids, args[2]);
         }
         if (sub.equals("rituel") && args.length == 2) {
-            return filter(List.of("placer", "retirer", "tp", "compas", "livre"), args[1]);
+            return filter(List.of("placer", "autels", "tp", "nouveau", "restaurer", "supprimer", "compas", "livre"), args[1]);
         }
         if (sub.equals("rituel") && args.length == 3 && (args[1].equalsIgnoreCase("compas") || args[1].equalsIgnoreCase("livre"))) {
             return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);

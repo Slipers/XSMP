@@ -122,7 +122,7 @@ public final class CompassPassage implements Listener {
         if (!claims.enabled()) {
             return "les territoires sont désactivés sur ce serveur.";
         }
-        if (!ritual.placed()) {
+        if (!ritual.hasAltars()) {
             return "l'autel n'a pas encore été bâti.";
         }
         if (ceremony != null) {
@@ -260,6 +260,7 @@ public final class CompassPassage implements Listener {
         final String owner;
         final ItemDisplay item;
         final Location from;
+        final Altar altar;
         BukkitTask task;
         int tick;
         float needle;
@@ -268,7 +269,7 @@ public final class CompassPassage implements Listener {
         float spinBy;
         Location flightFrom;
 
-        Ceremony(Player giver, Player heir, String owner, ItemDisplay item, Location from) {
+        Ceremony(Player giver, Player heir, String owner, ItemDisplay item, Location from, Altar altar) {
             this.giver = giver.getUniqueId();
             this.giverName = giver.getName();
             this.heir = heir.getUniqueId();
@@ -276,6 +277,7 @@ public final class CompassPassage implements Listener {
             this.owner = owner;
             this.item = item;
             this.from = from;
+            this.altar = altar;
         }
     }
 
@@ -295,9 +297,9 @@ public final class CompassPassage implements Listener {
             d.setInterpolationDuration(2);
             d.setTransformation(flat(0, 0.8f));
         });
-        Ceremony c = new Ceremony(giver, heir, owner, display, from);
+        Ceremony c = new Ceremony(giver, heir, owner, display, from, ritual.altarNear(giver.getLocation(), RADIUS * 2));
         ceremony = c;
-        ritual.setBulbs(false);
+        ritual.setBulbs(c.altar, false);
         World w = from.getWorld();
         w.playSound(from, Sound.ENTITY_ALLAY_ITEM_THROWN, 1.2f, 0.8f);
         w.playSound(from, Sound.ITEM_LODESTONE_COMPASS_LOCK, 1.2f, 0.7f);
@@ -338,7 +340,7 @@ public final class CompassPassage implements Listener {
             c.task.cancel();
             return;
         }
-        Location center = ritual.altarLocation();
+        Location center = c.altar == null ? null : c.altar.location();
         Player heir = Bukkit.getPlayer(c.heir);
         if (center == null) {
             abort(c, "l'autel a disparu");
@@ -384,9 +386,9 @@ public final class CompassPassage implements Listener {
         for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
             int awake = LIFT + i * 8;
             if (t == awake) {
-                ritual.awaken(w, i);
+                ritual.awaken(c.altar, i);
             } else if (t > awake && t < FLIGHT && t % 4 == 0) {
-                Ritual.beam(w, ritual.pillarTop(w, i), at);
+                Ritual.beam(w, ritual.pillarTop(c.altar, i), at);
             }
         }
         // La rose des vents au sol
@@ -542,7 +544,7 @@ public final class CompassPassage implements Listener {
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (ceremony == null && !ritual.performing()) {
-                ritual.setBulbs(false);
+                ritual.setBulbs(c.altar, false);
             }
         }, 100L);
     }
@@ -559,7 +561,7 @@ public final class CompassPassage implements Listener {
             l.getWorld().playSound(l, Sound.BLOCK_BEACON_DEACTIVATE, 1f, 1.2f);
             c.item.remove();
         }
-        ritual.setBulbs(false);
+        ritual.setBulbs(c.altar, false);
         Player giver = Bukkit.getPlayer(c.giver);
         if (giver != null) {
             Ritual.give(giver, compass.create(giver));

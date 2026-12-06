@@ -103,8 +103,8 @@ public final class ClaimMenu extends Screen {
         }
         boolean surveyor = claims.isSurveyor(id, owner);
         if (!surveyor && size == 0) {
-            text("", "<gray>Pour obtenir un territoire, accomplis le " + GOLD + "rituel de l'Étoile</#ffd27f> <gray>à l'autel"
-                    + (ritual.placed() ? " <dark_gray>(" + Text.escape(ritual.altarLabel()) + ")" : " <dark_gray>(pas encore bâti)") + "<gray>.");
+            text("", "<gray>Pour obtenir un territoire, accomplis le " + GOLD + "rituel de l'Étoile</#ffd27f> <gray>à l'autel intact"
+                    + (ritual.placed() ? " <dark_gray>(ta boussole pointe vers lui)" : " <dark_gray>(pas encore là)") + "<gray>.");
         }
 
         if (surveyor) {
@@ -382,17 +382,20 @@ public final class ClaimMenu extends Screen {
             Ritual ritual = plugin.ritual();
             ClaimManager claims = plugin.claims();
             Location altar = ritual.altarLocation();
+            RitualTiers.Offering next = ritual.offering(claims.ownerOf(viewer));
             if (altar == null) {
-                text("<gray>L'autel n'a pas encore été bâti par les admins.");
+                text(ritual.pendingState() != null ? "<gray>Un nouvel autel tombe du ciel… Ta boussole pointera vers lui."
+                        : "<gray>Il n'y a pas d'autel intact pour l'instant.");
             } else {
                 String distance = altar.getWorld() == viewer.getWorld()
-                        ? " <dark_gray>(à " + Math.round(altar.distance(viewer.getLocation())) + " blocs)" : "";
-                text("<gray>Autel : <white>" + Text.escape(ritual.altarLabel()) + "</white>" + distance, "<gray>Ta boussole pointe vers lui.");
+                        ? "à <white>" + Math.round(altar.distance(viewer.getLocation())) + "</white> blocs, vers le <white>" + Ritual.cardinal(viewer.getLocation(), altar)
+                        + "</white>" : "dans un autre monde";
+                text("<gray>Autel intact : " + distance + ".", "<gray>Ta boussole pointe vers lui.");
             }
-            RitualTiers.Offering next = ritual.offering(claims.ownerOf(viewer));
+            text("<dark_gray>Chaque rituel de l'Étoile brise l'autel ; une météorite en fait", "<dark_gray>tomber un autre. Les ruines acceptent encore les paliers.");
             List<String> steps = new ArrayList<>();
             steps.add("");
-            steps.add(GOLD + "1.</#ffd27f> <gray>Va à l'autel" + (ritual.nightOnly() ? ", <white>de nuit</white>." : "."));
+            steps.add(GOLD + "1.</#ffd27f> <gray>Va à " + (next.star() ? "l'autel intact" : "un autel, intact ou brisé,") + (ritual.nightOnly() ? " <white>de nuit</white>." : "."));
             int step = 2;
             if (ritual.minMembers() > 1) {
                 steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> autre(s) membre(s) de ta faction (seul si tu joues solo).");

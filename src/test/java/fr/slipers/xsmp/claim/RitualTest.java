@@ -97,7 +97,7 @@ class RitualTest {
 
     @Test
     void bookPagesFitInABookPage() {
-        RitualBook.Settings s = new RitualBook.Settings("Étoile du Nether", 32, 1, 3, true, "1234, 70, -5678 (world)");
+        RitualBook.Settings s = new RitualBook.Settings("Étoile du Nether", 32, 1, 3, true);
         List<String> pages = RitualBook.pages(s);
         assertTrue(pages.size() >= 6);
         for (String page : pages) {
@@ -109,10 +109,66 @@ class RitualTest {
         assertTrue(all.contains("32 crédits"));
         assertTrue(all.contains("2 autres membres"));
         assertTrue(all.contains("de nuit"));
+        // Plus de coordonnées : la boussole mène à l'autel intact ; les ruines acceptent les paliers
+        assertFalse(all.contains("Autel :"));
+        assertFalse(all.matches("(?s).*-?\\d+, -?\\d+, -?\\d+.*"));
+        assertTrue(all.contains("autel intact"));
+        assertTrue(all.contains("météorite"));
+        assertTrue(all.contains("n'importe quel autel"));
         assertTrue(RitualBook.TITLE.length() <= 32);
         assertEquals("une Étoile du Nether", RitualBook.article("Étoile du Nether"));
         assertEquals("un Lingot de netherite", RitualBook.article("Lingot de netherite"));
         assertEquals("des Élytres", RitualBook.article("Élytres"));
+    }
+
+    @Test
+    void ruinsStayInTheDiscKeepTheDaisAndNeverOverlap() {
+        List<AltarStructure.RuinPiece> ruins = AltarStructure.ruins();
+        Set<String> seen = new HashSet<>();
+        boolean lodestone = false;
+        for (AltarStructure.RuinPiece p : ruins) {
+            assertTrue(AltarStructure.inDisc(p.dx(), p.dz()), "hors du disque : " + p);
+            assertTrue(seen.add(p.dx() + "," + p.dy() + "," + p.dz()), "deux blocs au même endroit : " + p);
+            if (p.dy() == 1 && Math.abs(p.dx()) <= 1 && Math.abs(p.dz()) <= 1) {
+                // Le socle reste libre (sauf la magnétite) : les offrandes des paliers doivent pouvoir s'y poser
+                assertEquals(0, p.dx(), "bloc sur le socle : " + p);
+                assertEquals(0, p.dz(), "bloc sur le socle : " + p);
+                assertEquals(Material.LODESTONE, p.material());
+                lodestone = true;
+            }
+        }
+        assertTrue(lodestone);
+        // Chaque pilier a perdu son ampoule, qui gît au sol, oxydée
+        long bulbs = ruins.stream().filter(p -> p.material() == Material.WAXED_OXIDIZED_COPPER_BULB).count();
+        assertEquals(AltarStructure.PILLARS.length, bulbs);
+        for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
+            assertEquals(AltarStructure.BULB_HEIGHT - AltarStructure.RUIN_HEIGHTS[i], AltarStructure.fallenPieces(i).size());
+        }
+        assertEquals(Material.WAXED_OXIDIZED_COPPER, AltarStructure.ruinFloor(0, -3));
+        assertEquals(Material.AMETHYST_BLOCK, AltarStructure.ruinFloor(1, 1));
+    }
+
+    @Test
+    void terrainPositionsSurviveTheRoundTrip() {
+        int[][] points = {{0, 0, 0}, {-30_000_000 + 5, -64, 29_999_990}, {1234, 319, -5678}, {-1, -1, -1}, {16, 2031, -2048 + 1}};
+        for (int[] p : points) {
+            long packed = AltarSnapshot.pack(p[0], p[1], p[2]);
+            assertEquals(p[0], AltarSnapshot.unpackX(packed));
+            assertEquals(p[1], AltarSnapshot.unpackY(packed));
+            assertEquals(p[2], AltarSnapshot.unpackZ(packed));
+        }
+        long chunk = AltarSnapshot.chunkKey(-3, 7);
+        assertEquals(-3, AltarSnapshot.chunkX(chunk));
+        assertEquals(7, AltarSnapshot.chunkZ(chunk));
+    }
+
+    @Test
+    void sanctuaryBiomeIsInThePlugin() throws Exception {
+        String biome = Files.readString(Path.of("src/main/resources/sanctuaire/biome.json"));
+        assertTrue(biome.contains("\"minecraft:visual/sky_color\""));
+        assertTrue(biome.contains("\"grass_color\""));
+        assertTrue(biome.contains("\"minecraft:firefly\""));
+        assertEquals("xsmp:sanctuaire", Sanctuary.KEY.toString());
     }
 
     @Test

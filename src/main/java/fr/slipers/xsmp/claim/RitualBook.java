@@ -9,7 +9,7 @@ import org.bukkit.inventory.meta.BookMeta;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Le « Traité de l'Arpenteur » : livre donné aux joueurs, qui raconte la légende de l'autel et explique le rituel des claims. */
+/** Le « Traité de l'Arpenteur » : livre donné aux joueurs, qui raconte la légende des autels et explique le rituel des claims (sans coordonnées). */
 public final class RitualBook {
 
     public static final String TITLE = "Traité de l'Arpenteur";
@@ -19,13 +19,13 @@ public final class RitualBook {
     private static final String GOLD = "<#8a5a00>";
     private static final String SOFT = "<dark_gray>";
 
-    /** Ce que le livre doit dire (réglages actuels du serveur). */
-    public record Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar,
+    /** Ce que le livre doit dire (réglages actuels du serveur). Pas de coordonnées : la boussole mène à l'autel. */
+    public record Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly,
                            List<String> tiers, int creditsPerTier, boolean battle, int passageHours) {
 
         /** Réglages par défaut pour les paliers, les gardiens et le passage. */
-        public Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar) {
-            this(item, creditsPerItem, chunkCost, members, nightOnly, altar,
+        public Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly) {
+            this(item, creditsPerItem, chunkCost, members, nightOnly,
                     List.of("32 × Lingot de fer", "32 × Lingot d'or", "16 × Diamant", "32 × Diamant", "4 × Lingot de netherite",
                             "8 × Lingot de netherite", "16 × Lingot de netherite"), 1, true, 24);
         }
@@ -42,11 +42,14 @@ public final class RitualBook {
         pages.add(H + "La légende</bold></dark_purple>\n\nIl y a longtemps, un géomètre arpenta ce monde avec un compas tombé du ciel.\n\n"
                 + "Là où il planta sa pointe, il bâtit un observatoire de quartz et de cuivre.");
         pages.add("Depuis, nul ne borne la terre sans l'accord des étoiles.\n\nL'autel attend ceux qui lui offrent "
-                + GOLD + Text.escape(article(s.item())) + "</#8a5a00>.\n\n" + SOFT + "Ta boussole pointe vers lui : suis-la.\n"
-                + (s.altar() == null ? "" : SOFT + "Autel : " + Text.escape(s.altar())));
+                + GOLD + Text.escape(article(s.item())) + "</#8a5a00>.\n\n" + SOFT + "Ta boussole pointe vers lui : suis-la.");
+        pages.add(H + "L'autel brisé</bold></dark_purple>\n\nChaque étoile offerte brise l'autel, que le pacte soit scellé ou non.\n\n"
+                + "Une " + GOLD + "météorite</#8a5a00> traverse alors le ciel et en bâtit un nouveau, loin de là, au cœur d'un sanctuaire doré.");
+        pages.add("Les boussoles ne pointent que vers l'" + GOLD + "autel intact</#8a5a00> : lui seul accepte une étoile.\n\n"
+                + "Les ruines, elles, entendent encore les paliers et le passage du compas.");
         StringBuilder rite = new StringBuilder(H + "Le rituel</bold></dark_purple>\n\n");
         int step = 1;
-        rite.append(step++).append(". Va à l'autel").append(s.nightOnly() ? ", de nuit." : ".").append('\n');
+        rite.append(step++).append(". Va à l'autel intact").append(s.nightOnly() ? ", de nuit." : ".").append('\n');
         if (s.members() > 1) {
             rite.append(step++).append(". Viens avec ").append(s.members() == 2 ? "un autre membre" : (s.members() - 1) + " autres membres")
                     .append(" de ta faction (seul si tu joues solo).\n");
@@ -76,15 +79,16 @@ public final class RitualBook {
             }
             tiers.append(GOLD).append('+').append(s.creditsPerTier()).append(" crédit").append(s.creditsPerTier() > 1 ? "s" : "").append(" chacun.</#8a5a00>");
             pages.add(tiers.toString());
-            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nÀ plusieurs, vos offrandes s'additionnent sur l'autel"
-                    + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n" + SOFT + "Tes paliers : /claim.");
+            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nLes paliers s'offrent à " + GOLD + "n'importe quel autel</#8a5a00>, "
+                    + "intact ou brisé. À plusieurs, vos offrandes s'additionnent" + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n"
+                    + SOFT + "Tes paliers : /claim.");
         }
         pages.add(H + "Le bornage</bold></dark_purple>\n\nCompas en main :\n" + SOFT + "•</dark_gray> clic droit : ajoute ou retire le chunk où tu es ;\n"
                 + SOFT + "•</dark_gray> accroupi + clic droit : ta sélection et l'envoi.\n\nUn chunk coûte " + GOLD + s.chunkCost()
                 + " crédit" + (s.chunkCost() > 1 ? "s" : "") + "</#8a5a00>.");
         pages.add("Ton territoire doit rester d'un seul tenant.\n\nSeul celui qui a fait le rituel peut envoyer la demande.\n\n"
-                + SOFT + "Compas perdu ? Clic droit sur la magnétite de l'autel.");
-        pages.add(H + "Le passage</bold></dark_purple>\n\nUn arpenteur peut confier son compas à un autre membre : à l'autel, compas en main, "
+                + SOFT + "Compas perdu ? Clic droit sur la magnétite d'un autel.");
+        pages.add(H + "Le passage</bold></dark_purple>\n\nUn arpenteur peut confier son compas à un autre membre : à un autel, compas en main, "
                 + "clic droit sur la magnétite.\n\nL'héritier doit accepter." + (s.passageHours() > 0 ? "\n\n" + SOFT + "Un passage par faction toutes les "
                 + s.passageHours() + " h." : ""));
         pages.add(H + "Le jugement</bold></dark_purple>\n\nLes admins examinent ta demande.\n\n<dark_green>Acceptée</dark_green> : la terre est à vous, protégée.\n\n"

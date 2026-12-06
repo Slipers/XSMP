@@ -456,6 +456,19 @@ claims:
     battle-size: 100
     # Passage du Compas : heures entre deux transmissions du compas dans un même territoire (0 = aucun délai)
     passage-cooldown-hours: 24
+    # Autels : chaque rituel de l'Étoile (réussi ou raté) brise l'autel intact. Il reste en ruine (protégé, les paliers
+    # et le Passage du Compas s'y font encore) et une météorite, visible dans le ciel de tous les joueurs, fait tomber
+    # un nouvel autel intact. Les boussoles ne pointent que vers l'autel intact. Gestion : /xsmp rituel (ou le menu).
+    altars:
+      # Distance (blocs) entre l'autel brisé et le nouvel autel
+      min-distance: 1000
+      max-distance: 1500
+      # Biomes préférés pour le nouvel autel (terrain plat, hors territoires) ; à défaut, toute terre ferme
+      biomes: [plains, sunflower_plains, meadow, cherry_grove, flower_forest]
+      # Biome « Sanctuaire du Géomètre » (herbe ambrée, ciel pêche, lucioles) peint sur 40 blocs autour du nouvel autel.
+      # Il vient d'un datapack écrit dans le monde principal (datapacks/xsmp_sanctuaire) : actif après un redémarrage.
+      # Ne supprime pas ce datapack une fois des sanctuaires posés.
+      sanctuary: true
   # Crédits par chunk
   chunk-cost: 1
   # Chunks max par territoire (0 = illimité)

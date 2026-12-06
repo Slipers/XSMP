@@ -3,9 +3,11 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.Faction;
+import fr.slipers.xsmp.claim.Altar;
 import fr.slipers.xsmp.claim.ClaimManager;
 import fr.slipers.xsmp.claim.Ritual;
 import fr.slipers.xsmp.claim.RitualTiers;
+import fr.slipers.xsmp.claim.Sanctuary;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -51,10 +53,10 @@ public final class ClaimsAdminMenu extends Screen {
         int pending = c.requests().size();
         text((c.enabled() ? "<green>● Activés" : "<red>● Désactivés") + " <dark_gray>• <white>" + c.totalChunks() + "</white> <gray>chunk(s)"
                 + (pending > 0 ? " <dark_gray>• " + GREEN + "✉ " + pending + " demande(s)" : ""),
-                "<gray>Autel : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : GOLD + "pas encore bâti (/xsmp rituel placer)"));
+                "<gray>Autel intact : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : GOLD + (ritual.pendingState() != null ? "en route (météorite)" : "aucun (/xsmp rituel)")));
         button(Icon.of(Material.WRITABLE_BOOK), (pending > 0 ? GREEN : "<white>") + "Demandes <gray>(" + pending + ")",
                 List.of("<gray>Demandes de territoire à valider.", "", "<yellow>▸ Clic pour ouvrir"), () -> new RequestsScreen().open());
-        button(Icon.of(Material.LODESTONE), GOLD + "Autel du rituel", List.of("<gray>Le bâtir ici, y aller, le retirer,", "<gray>donner un compas.", "",
+        button(Icon.of(Material.LODESTONE), GOLD + "Autels du rituel", List.of("<gray>L'autel intact, les ruines, y aller,", "<gray>restaurer, faire tomber un nouvel autel.", "",
                 "<yellow>▸ Clic pour ouvrir"), () -> new AltarScreen(plugin, viewer).open());
         for (Faction f : plugin.applications().factions()) {
             if (f.isWilderness()) {
@@ -447,9 +449,9 @@ public final class ClaimsAdminMenu extends Screen {
         }
     }
 
-    // ───────────────────────────── Autel ─────────────────────────────
+    // ───────────────────────────── Autels ─────────────────────────────
 
-    /** L'autel du rituel : le bâtir, y aller, le retirer, donner un compas. */
+    /** Les autels du rituel : l'autel intact, les ruines, la chute d'un nouvel autel, les réglages. */
     public static final class AltarScreen extends Screen {
 
         public AltarScreen(XSMPPlugin plugin, Player viewer) {
@@ -458,7 +460,7 @@ public final class ClaimsAdminMenu extends Screen {
 
         @Override
         protected String title() {
-            return GOLD + "<bold>✦ Autel du rituel";
+            return GOLD + "<bold>✦ Autels du rituel";
         }
 
         @Override
@@ -469,15 +471,46 @@ public final class ClaimsAdminMenu extends Screen {
         @Override
         protected void build() {
             Ritual ritual = plugin.ritual();
-            boolean placed = ritual.placed();
-            text(placed ? "<gray>Autel : <white>" + Text.escape(ritual.altarLabel()) : "<gray>Pas encore d'autel : place-toi où tu veux le bâtir.",
-                    "<gray>L'Observatoire du Géomètre : 11×11, quartz et cuivre,", "<gray>magnétite au centre. Protégé, et personne ne peut",
-                    "<gray>claim les chunks qu'il touche.");
-            button(Icon.of(Material.QUARTZ_BRICKS), GOLD + (placed ? "Le rebâtir ici" : "Le bâtir ici"), List.of("<gray>Le sol sous tes pieds devient celui", "<gray>de l'autel.", "",
+            Altar intact = ritual.intact();
+            List<Altar> all = ritual.altars();
+            long ruins = all.stream().filter(Altar::broken).count();
+            String pending = ritual.pendingState();
+            text(intact != null ? "<gray>Autel intact : <white>#" + intact.id() + "</white> <dark_gray>• <white>" + Text.escape(intact.label())
+                            : GOLD + "Aucun autel intact" + (pending == null ? " <dark_gray>(bâtis-en un ou fais-en tomber un)" : ""),
+                    "<gray>Autels brisés : <white>" + ruins + (pending != null ? " <dark_gray>• " + GOLD + "Nouvel autel : " + Text.escape(pending) : ""),
+                    "<gray>Sanctuaire doré : " + (Sanctuary.active() ? GREEN + "actif" : GOLD + "redémarre le serveur pour l'activer"),
+                    "<dark_gray>Chaque rituel de l'Étoile brise l'autel intact ; une météorite", "<dark_gray>en fait tomber un nouveau. Les paliers se font partout.");
+            if (intact != null) {
+                button(Icon.of(Material.ENDER_PEARL), "<white>Aller à l'autel intact", () -> {
+                    close();
+                    viewer.teleportAsync(intact.viewpoint());
+                });
+            }
+            button(Icon.of(Material.LODESTONE), GOLD + "Tous les autels <gray>(" + all.size() + ")", List.of("<gray>Y aller, restaurer un autel brisé,", "<gray>supprimer un autel.", "",
+                    "<yellow>▸ Clic pour ouvrir"), () -> new AltarsList(plugin, viewer, 0).open());
+            List<String> fall = intact != null
+                    ? List.of("<gray>L'autel intact se brise (il reste en ruine)", "<gray>et une météorite en fait tomber un autre", "<gray>à "
+                    + ritual.siteMin() + "–" + ritual.siteMax() + " blocs, dans un beau biome.", "", "<yellow>▸ Clic pour confirmer")
+                    : List.of("<gray>Une météorite fait tomber un nouvel autel", "<gray>à " + ritual.siteMin() + "–" + ritual.siteMax()
+                    + " blocs du dernier autel.", "", "<yellow>▸ Clic pour confirmer");
+            button(Icon.of(Material.MAGMA_BLOCK), GOLD + (intact != null ? "Faire tomber un nouvel autel" : "Relancer la chute"), fall,
+                    () -> confirm(intact != null ? "Briser l'autel intact ?" : "Faire tomber un autel ?", fall.subList(0, fall.size() - 2),
+                            GOLD + "<bold>☄ Faire tomber", () -> {
+                                String error = ritual.relocate(viewer.getName());
+                                if (error != null) {
+                                    new AltarScreen(plugin, viewer).fail(error);
+                                } else {
+                                    new AltarScreen(plugin, viewer).done("La météorite arrive… (quelques secondes pour trouver l'endroit)");
+                                }
+                            }));
+            button(Icon.of(Material.QUARTZ_BRICKS), GOLD + "Bâtir l'autel intact ici", List.of("<gray>Le sol sous tes pieds devient celui", "<gray>de l'autel.", "",
                     "<yellow>▸ Clic pour confirmer"), () -> {
                 List<String> warn = new ArrayList<>(List.of("<gray>Les blocs autour de toi (rayon 5,", "<gray>8 de haut) seront remplacés."));
-                if (placed) {
-                    warn.add("<gold>L'ancien autel reste mais n'est plus protégé.");
+                if (intact != null) {
+                    warn.add("<gold>L'autel intact #" + intact.id() + " se brisera (ruine).");
+                }
+                if (pending != null) {
+                    warn.add("<gold>La chute du nouvel autel est annulée.");
                 }
                 confirm("Bâtir l'autel ici ?", warn, GOLD + "<bold>✦ Bâtir", () -> {
                     String error = ritual.place(viewer);
@@ -488,18 +521,12 @@ public final class ClaimsAdminMenu extends Screen {
                     }
                 });
             });
-            if (placed) {
-                button(Icon.of(Material.ENDER_PEARL), "<white>Y aller", () -> {
-                    close();
-                    Location l = ritual.altarLocation();
-                    viewer.teleportAsync(l.clone().add(0, -1, 3).setDirection(l.toVector().subtract(l.clone().add(0, -1, 3).toVector())));
-                });
-                button(Icon.item("barrier"), "<red>Retirer la protection", List.of("<gray>Les blocs restent (tu peux les casser),", "<gray>plus de rituel ni de boussole."),
-                        () -> confirm("Retirer l'autel ?", List.of("<gray>Plus de rituel tant qu'un autre", "<gray>autel n'est pas bâti."), "<red>Retirer", () -> {
-                            ritual.remove();
-                            new AltarScreen(plugin, viewer).done("Autel retiré.");
-                        }));
-            }
+            configNumber(Icon.of(Material.COMPASS), "<white>Distance minimale", List.of("<gray>Entre l'autel brisé et le nouvel autel."),
+                    "claims.ritual.altars.min-distance", 1000, 100, 20_000, 100, " blocs", null);
+            configNumber(Icon.of(Material.RECOVERY_COMPASS), "<white>Distance maximale", List.of("<gray>Entre l'autel brisé et le nouvel autel."),
+                    "claims.ritual.altars.max-distance", 1500, 100, 30_000, 100, " blocs", null);
+            configToggle(Icon.of(Material.SUNFLOWER), "<white>Sanctuaire doré", "claims.ritual.altars.sanctuary", true,
+                    List.of("<gray>Biome doré (herbe ambrée, ciel pêche,", "<gray>lucioles) et fleurs autour des autels", "<gray>tombés du ciel."), null);
             button(ClaimMenu.compassIcon(plugin), "<white>Donner un compas", List.of("<gray>Le joueur peut borner le territoire", "<gray>de sa faction sans refaire le rituel."),
                     () -> askText("Donner un compas", List.of("<gray>Pseudo du joueur (connecté) :"), "", 16, 1, name -> {
                         Player target = Bukkit.getPlayerExact(name.strip());
@@ -514,6 +541,136 @@ public final class ClaimsAdminMenu extends Screen {
                 close();
                 ritual.giveBook(viewer);
             });
+        }
+    }
+
+    /** Tous les autels : l'intact d'abord, puis les ruines, des plus récentes aux plus anciennes. */
+    public static final class AltarsList extends Screen {
+        private static final int PER_PAGE = 12;
+        private final int page;
+
+        public AltarsList(XSMPPlugin plugin, Player viewer, int page) {
+            super(plugin, viewer);
+            this.page = page;
+        }
+
+        @Override
+        protected String title() {
+            return GOLD + "<bold>✦ Tous les autels";
+        }
+
+        @Override
+        protected Screen back() {
+            return new AltarScreen(plugin, viewer);
+        }
+
+        @Override
+        protected void build() {
+            List<Altar> all = new ArrayList<>(plugin.ritual().altars());
+            all.sort(java.util.Comparator.comparing(Altar::broken).thenComparing(Altar::id, java.util.Comparator.reverseOrder()));
+            if (all.isEmpty()) {
+                text("<gray>Aucun autel pour l'instant.");
+                return;
+            }
+            int pages = pages(all.size(), PER_PAGE);
+            int p = Math.max(0, Math.min(page, pages - 1));
+            text("<gray>Clique un autel pour y aller, le restaurer", "<gray>ou le supprimer.");
+            for (Altar a : slice(all, p, PER_PAGE)) {
+                button(Icon.of(a.broken() ? Material.CHISELED_QUARTZ_BLOCK : Material.LODESTONE),
+                        (a.broken() ? "<gray>#" + a.id() + " brisé" : GOLD + "✦ #" + a.id() + " intact") + " <dark_gray>• <white>" + Text.escape(a.label()),
+                        describe(a, viewer), () -> new AltarDetail(plugin, viewer, a.id(), p).open());
+            }
+            pager(p, pages, n -> new AltarsList(plugin, viewer, n).open());
+        }
+    }
+
+    /** Ce qu'on sait d'un autel (infobulle, détail). */
+    static List<String> describe(Altar a, Player viewer) {
+        List<String> lines = new ArrayList<>();
+        lines.add("<gray>" + (a.meteor() ? "Tombé du ciel" : "Bâti par un admin") + (a.created() > 0 ? " " + ClaimMenu.ago(a.created()) : ""));
+        if (a.broken()) {
+            lines.add("<gray>Brisé " + (a.brokenAt() > 0 ? ClaimMenu.ago(a.brokenAt()) : "") + (a.brokenBy() != null ? " <dark_gray>(" + Text.escape(a.brokenBy()) + ")" : ""));
+        }
+        Location l = a.location();
+        if (l != null && l.getWorld() == viewer.getWorld()) {
+            lines.add("<gray>À <white>" + Math.round(l.distance(viewer.getLocation())) + "</white> blocs de toi");
+        }
+        if (!a.removable()) {
+            lines.add("<dark_gray>Bâti avant la 1.7.5 : terrain d'origine inconnu.");
+        }
+        lines.add("");
+        lines.add("<yellow>▸ Clic pour gérer");
+        return lines;
+    }
+
+    /** Un autel : y aller, le restaurer (brisé), le supprimer. */
+    public static final class AltarDetail extends Screen {
+        private final int id;
+        private final int fromPage;
+
+        public AltarDetail(XSMPPlugin plugin, Player viewer, int id, int fromPage) {
+            super(plugin, viewer);
+            this.id = id;
+            this.fromPage = fromPage;
+        }
+
+        @Override
+        protected String title() {
+            return GOLD + "<bold>✦ Autel #" + id;
+        }
+
+        @Override
+        protected Screen back() {
+            return new AltarsList(plugin, viewer, fromPage);
+        }
+
+        @Override
+        protected void build() {
+            Ritual ritual = plugin.ritual();
+            Altar a = ritual.altar(id);
+            if (a == null) {
+                text("<gray>Cet autel n'existe plus.");
+                return;
+            }
+            List<String> info = new ArrayList<>(describe(a, viewer));
+            info.removeLast();
+            info.removeLast();
+            info.addFirst((a.broken() ? "<gray>Brisé" : GOLD + "✦ Intact") + " <dark_gray>• <white>" + Text.escape(a.label()));
+            text(info);
+            button(Icon.of(Material.ENDER_PEARL), "<white>Y aller", () -> {
+                close();
+                viewer.teleportAsync(a.viewpoint());
+            });
+            Altar intact = ritual.intact();
+            if (a.broken()) {
+                List<String> tip = new ArrayList<>(List.of("<gray>Il redevient l'autel intact : piliers", "<gray>relevés, boussoles vers lui."));
+                if (intact != null) {
+                    tip.add(GOLD + "L'autel intact #" + intact.id() + " est supprimé" + (intact.removable() ? "" : " (ses blocs restent)") + ".");
+                }
+                button(Icon.of(Material.WAXED_COPPER_BULB), GOLD + "Restaurer cet autel", tip, () -> confirm("Restaurer l'autel #" + id + " ?", tip,
+                        GOLD + "<bold>✦ Restaurer", () -> {
+                            String error = ritual.restore(a, viewer.getName(), msg -> Text.send(viewer, "<prefix><#ffd27f>✦ " + Text.escape(msg)));
+                            if (error != null) {
+                                new AltarDetail(plugin, viewer, id, fromPage).fail(error);
+                            } else {
+                                new AltarScreen(plugin, viewer).done("Restauration de l'autel #" + id + "…");
+                            }
+                        }));
+            }
+            List<String> warn = new ArrayList<>(a.removable()
+                    ? List.of("<gray>Ses blocs disparaissent : le terrain", "<gray>et le biome d'origine reviennent.")
+                    : List.of("<gray>Bâti avant la 1.7.5 : ses blocs restent,", "<gray>il n'est simplement plus protégé."));
+            if (!a.broken()) {
+                warn.add(GOLD + "Plus d'autel intact ensuite (fais-en tomber un).");
+            }
+            button(Icon.item("barrier"), "<red>Supprimer cet autel", warn, () -> confirm("Supprimer l'autel #" + id + " ?", warn, "<red><bold>Supprimer", () -> {
+                String error = ritual.delete(a, viewer.getName(), msg -> Text.send(viewer, "<prefix><gray>" + Text.escape(msg)));
+                if (error != null) {
+                    new AltarDetail(plugin, viewer, id, fromPage).fail(error);
+                } else {
+                    new AltarsList(plugin, viewer, fromPage).done("Autel #" + id + " supprimé.");
+                }
+            }));
         }
     }
 
