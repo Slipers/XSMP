@@ -377,6 +377,11 @@ performance:
     spare-seconds: 60
   # Décharge le monde de la salle d'attente des candidatures quand personne n'y est
   unload-waiting-room: true
+  # Pas de fermes pour les absents : sans joueur autour, les chunks se déchargent déjà quelques secondes après une
+  # déconnexion. Ceci bloque en plus les « chunk loaders » : un objet, un mob ou un wagonnet ne peut plus passer un
+  # portail si aucun joueur n'est près du départ ou de l'arrivée. Les chunks forcés (/forceload) se libèrent dans
+  # /xsmp -> Serveur -> Performances & RAM.
+  pause-empty-areas: true
 
 # ───── Carte web personnelle (/carte) ─────
 # Chaque joueur ne voit que les chunks qu'il a lui-même chargés en jouant (pas la carte du serveur entier).
@@ -446,6 +451,9 @@ claims:
     # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, Le Géomètre Déchu),
     # selon le nombre de membres présents. Si tous tombent ou s'éloignent, l'offrande est perdue.
     battle: true
+    # Taille des vagues en % (25 à 400). À 100 % avec 2 joueurs : 20 mobs en vague 1, 23 en vague 2, puis 7 serviteurs
+    # appelés deux fois par le boss. Les mobs des vagues sont en surbrillance (visibles à travers les murs).
+    battle-size: 100
     # Passage du Compas : heures entre deux transmissions du compas dans un même territoire (0 = aucun délai)
     passage-cooldown-hours: 24
   # Crédits par chunk

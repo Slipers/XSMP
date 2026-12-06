@@ -3,12 +3,17 @@ package fr.slipers.xsmp.feature;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -44,6 +49,9 @@ public final class Performance implements Listener {
     private int countdown = -1;
     private long lastCleanupAt;
     private int lastCleanupCount = -1;
+    private long blockedLoaders;
+    private long lastBlockedAt;
+    private String lastBlockedWhere;
 
     public Performance(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -338,6 +346,99 @@ public final class Performance implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         reduced.remove(event.getPlayer().getUniqueId());
+    }
+
+    // ───────────────────────────── Pas de fermes pour les absents ─────────────────────────────
+    // Sans joueur autour, le jeu décharge déjà les chunks quelques secondes après une déconnexion. Les fermes
+    // ne tournent alors plus que grâce aux « chunk loaders » (un objet ou un mob qui passe un portail recharge
+    // les chunks à chaque passage) et aux chunks forcés par /forceload : on bloque les premiers, on montre
+    // (et on peut libérer) les seconds.
+
+    public boolean pauseEmptyAreas() {
+        return bool("pause-empty-areas", true);
+    }
+
+    public long blockedLoaders() {
+        return blockedLoaders;
+    }
+
+    public long lastBlockedAt() {
+        return lastBlockedAt;
+    }
+
+    public String lastBlockedWhere() {
+        return lastBlockedWhere;
+    }
+
+    /** Un objet, un mob ou un wagonnet passe un portail : refusé si aucun joueur n'est près du départ ni de l'arrivée. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityPortal(EntityPortalEvent event) {
+        if (!pauseEmptyAreas()) {
+            return;
+        }
+        Entity e = event.getEntity();
+        if (e instanceof Player) {
+            return;
+        }
+        for (Entity passenger : e.getPassengers()) {
+            if (passenger instanceof Player) {
+                return;
+            }
+        }
+        if (playerNear(e.getLocation()) || (event.getTo() != null && playerNear(event.getTo()))) {
+            return;
+        }
+        event.setCancelled(true);
+        blockedLoaders++;
+        lastBlockedAt = System.currentTimeMillis();
+        Location l = e.getLocation();
+        lastBlockedWhere = l.getBlockX() + " " + l.getBlockY() + " " + l.getBlockZ() + " (" + l.getWorld().getName() + ")";
+        if (blockedLoaders == 1 || blockedLoaders % 500 == 0) {
+            plugin.getLogger().info("Fermes des absents : passage de portail refusé (" + e.getType().getKey().getKey() + " en " + lastBlockedWhere
+                    + ", aucun joueur autour). " + blockedLoaders + " refus depuis le démarrage.");
+        }
+    }
+
+    /** Un joueur est-il à distance de simulation de cet endroit (la zone est alors « habitée ») ? */
+    private static boolean playerNear(Location l) {
+        World w = l.getWorld();
+        if (w == null) {
+            return false;
+        }
+        double r = (Math.max(2, w.getSimulationDistance()) + 1) * 16.0;
+        for (Player p : w.getPlayers()) {
+            Location pl = p.getLocation();
+            double dx = pl.getX() - l.getX();
+            double dz = pl.getZ() - l.getZ();
+            if (dx * dx + dz * dz <= r * r) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Chunks gardés chargés en permanence par /forceload (tous mondes). */
+    public int forcedChunks() {
+        int n = 0;
+        for (World w : Bukkit.getWorlds()) {
+            n += w.getForceLoadedChunks().size();
+        }
+        return n;
+    }
+
+    /** Libère tous les chunks forcés : ils se déchargent quand personne n'y est. Rend leur nombre. */
+    public int clearForcedChunks() {
+        int n = 0;
+        for (World w : Bukkit.getWorlds()) {
+            for (Chunk c : java.util.List.copyOf(w.getForceLoadedChunks())) {
+                c.setForceLoaded(false);
+                n++;
+            }
+        }
+        if (n > 0) {
+            plugin.getLogger().info("Fermes des absents : " + n + " chunk(s) forcé(s) par /forceload libéré(s).");
+        }
+        return n;
     }
 
     // ───────────────────────────── Nettoyage du sol ─────────────────────────────

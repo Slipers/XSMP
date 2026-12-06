@@ -291,40 +291,43 @@ final class RitualBattle implements Listener {
             World w = center.getWorld();
             switch (n) {
                 case 1 -> {
-                    for (int i = 0; i < 2 + p; i++) {
-                        guardian(Zombie.class, ringPoint(7, 10), z -> {
+                    // 2 joueurs : 12 zombies + 8 squelettes (taille des vagues 100 %)
+                    for (int i = 0; i < scaled(6, 3); i++) {
+                        guardian(Zombie.class, ringPoint(7, 12), z -> {
                         });
                     }
-                    for (int i = 0; i < 1 + p; i++) {
-                        guardian(Skeleton.class, ringPoint(8, 11), s -> hand(s, Material.BOW));
+                    for (int i = 0; i < scaled(4, 2); i++) {
+                        guardian(Skeleton.class, ringPoint(8, 13), s -> hand(s, Material.BOW));
                     }
                     w.playSound(center, Sound.BLOCK_TRIAL_SPAWNER_OMINOUS_ACTIVATE, 2f, 0.9f);
                     title("<#ffd27f>Vague 1 / " + WAVES, "<gray>Les morts gardent l'autel", 2000);
                 }
                 case 2 -> {
-                    for (int i = 0; i < 1 + p; i++) {
-                        armoredZombie(ringPoint(7, 10));
+                    // 2 joueurs : 8 zombies armurés, 5 squelettes armurés, 4 vindicateurs, 5 pillards, 1 ravageur
+                    for (int i = 0; i < scaled(4, 2); i++) {
+                        armoredZombie(ringPoint(7, 12));
                     }
-                    for (int i = 0; i < 1 + p / 2; i++) {
-                        guardian(Skeleton.class, ringPoint(8, 11), s -> {
+                    for (int i = 0; i < scaled(3, 1); i++) {
+                        guardian(Skeleton.class, ringPoint(8, 13), s -> {
                             iron(s, false);
                             hand(s, Material.BOW);
                         });
                     }
-                    for (int i = 0; i < 1 + p / 2; i++) {
-                        guardian(Vindicator.class, ringPoint(7, 10), v -> {
+                    for (int i = 0; i < scaled(2, 1); i++) {
+                        guardian(Vindicator.class, ringPoint(7, 12), v -> {
                             raider(v);
                             hand(v, Material.IRON_AXE);
                         });
                     }
-                    for (int i = 0; i < 1 + (p + 1) / 2; i++) {
-                        guardian(Pillager.class, ringPoint(8, 11), pl -> {
+                    for (int i = 0; i < scaled(3, 1); i++) {
+                        guardian(Pillager.class, ringPoint(8, 13), pl -> {
                             raider(pl);
                             hand(pl, Material.CROSSBOW);
                         });
                     }
-                    if (p >= 3) {
-                        guardian(Ravager.class, ringPoint(8, 10), this::raider);
+                    int ravagers = p >= 2 ? 1 + (p - 2) / 3 : 0;
+                    for (int i = 0; i < ravagers; i++) {
+                        guardian(Ravager.class, ringPoint(8, 12), this::raider);
                     }
                     w.playSound(center, Sound.EVENT_RAID_HORN, 3f, 1f);
                     title("<#ff9f43>Vague 2 / " + WAVES, "<gray>Les gardiens d'acier s'éveillent", 2000);
@@ -338,6 +341,15 @@ final class RitualBattle implements Listener {
             total = Math.max(1, mobs.size());
             retarget(here);
             bar();
+        }
+
+        /**
+         * Nombre de mobs d'un type : {@code base + perPlayer × joueurs présents}, multiplié par la taille des vagues
+         * réglée par les admins (claims.ritual.battle-size, en %). Toujours au moins 1.
+         */
+        int scaled(int base, int perPlayer) {
+            double size = plugin.ritual() == null ? 1.0 : plugin.ritual().battleSize() / 100.0;
+            return Math.max(1, (int) Math.round((base + perPlayer * players) * size));
         }
 
         /** Les serviteurs que le Géomètre appelle à mi-vie et au quart. */
@@ -371,6 +383,7 @@ final class RitualBattle implements Listener {
                 m.setPersistent(false);
                 m.setRemoveWhenFarAway(false);
                 m.setCanPickupItems(false);
+                m.setGlowing(true); // contour visible à travers les murs : on les retrouve facilement
                 AttributeInstance hp = m.getAttribute(Attribute.MAX_HEALTH);
                 if (hp != null) {
                     hp.setBaseValue(hp.getBaseValue() * mult);

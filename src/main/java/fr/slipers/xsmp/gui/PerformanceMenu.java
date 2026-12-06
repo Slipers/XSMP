@@ -95,6 +95,29 @@ public final class PerformanceMenu extends Screen {
         configToggle(Icon.of(Material.END_STONE), "<white>Salle d'attente", KEY + "unload-waiting-room", true, List.of(
                 "<gray>Décharge le monde de la salle d'attente", "<gray>des candidatures quand personne n'y", "<gray>est (il revient tout seul au besoin)."), null);
 
+        // ── Fermes des absents ──
+        List<String> pauseTip = new ArrayList<>(List.of(
+                "<gray>Sans joueur autour, les chunks se", "<gray>déchargent et leurs fermes s'arrêtent.",
+                "<gray>Les « chunk loaders » sont bloqués : un", "<gray>objet, un mob ou un wagonnet ne passe",
+                "<gray>plus un portail si aucun joueur n'est", "<gray>près du départ ou de l'arrivée.",
+                "", "<gray>Passages refusés : <white>" + perf.blockedLoaders()));
+        if (perf.lastBlockedAt() > 0) {
+            pauseTip.add("<dark_gray>Dernier il y a " + Durations.formatLong(Math.max(1, (System.currentTimeMillis() - perf.lastBlockedAt()) / 1000))
+                    + " en " + perf.lastBlockedWhere());
+        }
+        configToggle(Icon.of(Material.CRYING_OBSIDIAN), "<white>Pas de fermes pour les absents", KEY + "pause-empty-areas", true, pauseTip, null);
+        int forced = perf.forcedChunks();
+        if (forced > 0) {
+            button(Icon.of(Material.STRUCTURE_VOID), "<#ff7a59>Chunks forcés : " + forced, List.of(
+                    "<gray>Gardés chargés en permanence par", "<gray>/forceload : leurs fermes tournent", "<gray>même quand personne n'est là.",
+                    "", "<yellow>▸ Clic pour les libérer"), () -> confirm("Libérer les chunks forcés ?", List.of(
+                    "<gray>Les <white>" + forced + "</white> chunk(s) gardés par /forceload", "<gray>se déchargeront quand personne n'y est."),
+                    "<green>Libérer", () -> {
+                        int n = perf.clearForcedChunks();
+                        new PerformanceMenu(plugin, viewer).done(n + " chunk(s) libéré(s).");
+                    }));
+        }
+
         button(Icon.gui("icon/info"), "<gray>Conseils RAM", List.of(
                 "<white>Pourquoi le panel affiche toujours beaucoup ?",
                 "<gray>Java garde la RAM réservée (-Xmx) même",

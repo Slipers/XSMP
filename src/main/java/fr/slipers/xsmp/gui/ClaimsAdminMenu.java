@@ -734,6 +734,9 @@ public final class ClaimsAdminMenu extends Screen {
                     "claims.ritual.credits-per-tier", 1, 0, 64, 1, " cr.", null);
             configToggle(Icon.of(Material.IRON_SWORD), "<white>Gardiens de l'autel", "claims.ritual.battle", true,
                     List.of("<gray>3 vagues de mobs défendent chaque", "<gray>offrande (perdue si tous tombent).", "<gray>La 3e : Le Géomètre Déchu."), null);
+            configNumber(Icon.of(Material.ZOMBIE_HEAD), "<white>Taille des vagues", List.of("<gray>Nombre de mobs des vagues, en %.",
+                    "<gray>100 % avec 2 joueurs : 20 mobs, puis 23,", "<gray>puis 7 serviteurs 2 fois pendant le boss.", "<dark_gray>Grandit avec les joueurs présents."),
+                    "claims.ritual.battle-size", 100, 25, 400, 25, " %", null);
             configNumber(Icon.of(Material.CLOCK), "<white>Délai du Passage du Compas", List.of("<gray>Heures entre deux passages", "<gray>d'un même territoire (0 = aucun)."),
                     "claims.ritual.passage-cooldown-hours", 24, 0, 720, 1, " h", null);
             configToggle(Icon.of(Material.CLOCK), "<white>Seulement la nuit", "claims.ritual.night-only", true,

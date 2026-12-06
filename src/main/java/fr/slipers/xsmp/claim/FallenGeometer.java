@@ -355,7 +355,7 @@ final class FallenGeometer {
     private void summon(List<Player> here) {
         Location l = body.getLocation();
         l.getWorld().playSound(l, Sound.ENTITY_EVOKER_PREPARE_SUMMON, 2f, 0.6f);
-        int count = 1 + Math.max(1, here.size());
+        int count = fight.scaled(3, 2); // 2 joueurs : 7 serviteurs à mi-vie, 7 au quart
         fight.summonMinions(l, count);
         for (Player p : fight.viewers()) {
             p.sendActionBar(Text.mm("<#c792ff>✦ Le Géomètre appelle les arpenteurs perdus !"));

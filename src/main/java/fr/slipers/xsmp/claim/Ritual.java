@@ -175,6 +175,11 @@ public final class Ritual implements Listener {
         return cfg().getBoolean("claims.ritual.battle", true);
     }
 
+    /** Taille des vagues de gardiens, en % (100 = normal). */
+    public int battleSize() {
+        return Math.max(25, Math.min(400, cfg().getInt("claims.ritual.battle-size", 100)));
+    }
+
     /** Heures entre deux Passages du Compas d'un même territoire (0 = sans attente). */
     public int passageCooldownHours() {
         return Math.max(0, Math.min(720, cfg().getInt("claims.ritual.passage-cooldown-hours", 24)));

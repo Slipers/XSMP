@@ -155,11 +155,11 @@ Un territoire se compte **par chunk** (16×16, toute la hauteur). Il appartient 
 - **Suivi joueur** : `/claim` (menu vanilla) montre le territoire, les crédits, la demande en cours avec son **avancement** et la **discussion avec les admins** (`/claim suivi`, `/claim discussion` ; 3 messages d'affilée max sans réponse), ou la dernière décision, la sélection, et où est l'autel. Les admins connectés sont prévenus des messages ([Lire]), et rappelés à la connexion des demandes en attente et des réponses non lues. `/claim livre` redonne le livre, `/claim bords` montre les bords du chunk 10 s. Compas perdu : clic droit sur la magnétite de l'autel.
 - **Les paliers** : après l'Étoile, chaque nouveau rituel demande une offrande plus chère, qui rapporte **+1 crédit** (`claims.ritual.credits-per-tier`) : 32 lingots de fer → 32 lingots d'or → 16 diamants → 32 diamants → 4, 8, puis 16 lingots de netherite. Ensuite la quantité double à chaque fois (9999 au plus). Les membres présents peuvent **additionner leurs objets** sur l'autel (« 16 / 32 »), et le surplus est rendu. Celui dont l'objet complète l'offrande devient arpenteur et reçoit le compas. Le menu **Paliers du rituel** (`/claim`) montre les paliers franchis (✔), le prochain (➤) et ceux qui suivent.
 - **Les gardiens de l'autel** (`claims.ritual.battle`) : chaque offrande (l'étoile comme les paliers) est défendue par **3 vagues**, de plus en plus dures et réglées sur le nombre de membres présents :
-  - vague 1 : zombies et squelettes ;
-  - vague 2 : zombies et squelettes en fer, vindicateurs, pillards, plus un ravageur à partir de 3 défenseurs ;
-  - vague 3 : le boss **Le Géomètre Déchu**.
+  - vague 1 : zombies et squelettes (20 mobs à 2 défenseurs) ;
+  - vague 2 : zombies et squelettes en fer, vindicateurs, pillards, plus un ravageur à partir de 2 défenseurs (23 mobs à 2 défenseurs) ;
+  - vague 3 : le boss **Le Géomètre Déchu**, qui appelle des serviteurs à mi-vie et au quart (7 à chaque fois à 2 défenseurs).
 
-  Les gardiens ne brûlent pas au soleil, ne se battent pas entre eux et ne lâchent rien. Une barre de boss suit la vague. Si **tous les défenseurs meurent ou s'éloignent** plus de 10 s, ou si le combat dépasse 10 min, **l'offrande est perdue**. Un redémarrage du serveur pendant le combat la rend. Le rituel est refusé si le monde est en Paisible.
+  Le nombre de mobs grandit avec les défenseurs présents et se règle en % (*Réglages* → *Taille des vagues*, `claims.ritual.battle-size`, de 25 à 400 %). Les gardiens sont **en surbrillance** (visibles à travers les murs), ne brûlent pas au soleil, ne se battent pas entre eux et ne lâchent rien. Une barre de boss suit la vague. Si **tous les défenseurs meurent ou s'éloignent** plus de 10 s, ou si le combat dépasse 10 min, **l'offrande est perdue**. Un redémarrage du serveur pendant le combat la rend. Le rituel est refusé si le monde est en Paisible.
 - **Le Géomètre Déchu** : un colosse de quartz et de cuivre de près de 5 blocs (des *block displays* sur un golem invisible), avec une tête de magnétite, des bras-compas et des anneaux armillaires qui tournent. Il a 600 PV, plus 200 par défenseur supplémentaire, et frappe fort. Ses pouvoirs :
   - **Rayon du Méridien** : il vise un joueur, puis un rayon sonique traverse tout ;
   - **Onde de Bornage** : il frappe le sol, une onde s'étend sur 14 blocs, il faut sauter pour l'éviter ;
@@ -207,11 +207,12 @@ Des points de téléportation personnels. **Pour l'instant réservés à la perm
 - **Gestion admin** : `/xsmp` → *Joueurs* → **Homes** (ou le bouton *Homes des joueurs* de `/homes`) : réglages, et les homes de chaque joueur pour y aller, les déplacer, les renommer, les supprimer (un par un ou tous). `/homes <joueur>` ouvre directement ceux d'un joueur. Données dans `plugins/XSMP/homes.yml`.
 
 ### Performances & RAM
-`/xsmp` → *Serveur* → *Performances & RAM* : RAM occupée, TPS, MSPT, chunks, entités, et quatre leviers (section `performance` de `config.yml`) :
+`/xsmp` → *Serveur* → *Performances & RAM* : RAM occupée, TPS, MSPT, chunks, entités, et ses leviers (section `performance` de `config.yml`) :
 - **Vue réduite AFK** : un joueur AFK charge moins de chunks (4 par défaut), sans descendre sous la distance de simulation (les fermes AFK tournent). Sa vue revient dès qu'il bouge.
 - **Vue selon la RAM** : si la RAM sature (85 % par défaut), la distance de vue des mondes baisse de 2 chunks, puis remonte quand ça va mieux (jamais sous 6).
 - **Nettoyage du sol** : au-delà de 600 objets et orbes au sol, compte à rebours annoncé puis nettoyage (sauf les objets lâchés depuis moins d'une minute et les objets renommés). Bouton *Nettoyer maintenant*.
 - **Salle d'attente** : le monde des candidatures est déchargé quand personne n'y est.
+- **Pas de fermes pour les absents** (`performance.pause-empty-areas`, activé) : sans joueur autour, le jeu décharge déjà les chunks quelques secondes après une déconnexion. Les *chunk loaders* sont bloqués en plus : un objet, un mob ou un wagonnet ne passe plus un portail si aucun joueur n'est près du départ ou de l'arrivée (compteur des passages refusés dans le menu). Les chunks gardés par `/forceload` s'affichent et se libèrent d'un clic.
 - Le panel affiche la RAM **réservée** par Java (`-Xmx`), pas celle utilisée : le chiffre baisse peu. Paper 26 n'a plus de « spawn chunks » toujours chargés, rien à régler de ce côté. Conseils dans le menu (Xmx, flags d'Aikar, distances de vue, pré-génération).
 
 ### Commandes pour les joueurs
