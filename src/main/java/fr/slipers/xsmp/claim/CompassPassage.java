@@ -144,6 +144,9 @@ public final class CompassPassage implements Listener {
         if (!ritual.nearAltar(giver, RADIUS)) {
             return "approche-toi de l'autel (" + (int) RADIUS + " blocs).";
         }
+        if (ritual.settling(ritual.altarNear(giver.getLocation(), RADIUS))) {
+            return "l'autel s'effondre, attends quelques secondes.";
+        }
         long left = cooldownLeft(owner);
         if (left > 0) {
             return "le compas de ta faction a déjà changé de main : prochain passage dans " + duration(left) + ".";
@@ -193,6 +196,7 @@ public final class CompassPassage implements Listener {
         offer = new Offer(giver.getUniqueId(), giver.getName(), heir.getUniqueId(), heir.getName(), owner, System.currentTimeMillis() + OFFER_MILLIS);
         Text.send(giver, "<prefix><#ffd27f>✦ Tu proposes ton Compas du Géomètre à <white>" + Text.escape(heir.getName())
                 + "</white>.</#ffd27f> <gray>Il a 60 s pour accepter.");
+        Text.send(giver, "<prefix><dark_gray>" + ritual.wearWarning(ritual.altarNear(giver.getLocation(), RADIUS), "ce passage"));
         Text.send(heir, "<prefix><#ffd27f>✦ " + Text.escape(giver.getName()) + " veut te transmettre son Compas du Géomètre.</#ffd27f> "
                 + "<gray>Réponds dans le menu (ou <white>/claim</white>) dans les 60 s.");
         heir.playSound(heir.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.2f);
@@ -305,6 +309,7 @@ public final class CompassPassage implements Listener {
         w.playSound(from, Sound.ITEM_LODESTONE_COMPASS_LOCK, 1.2f, 0.7f);
         Text.send(heir, "<prefix><#ffd27f>✦ Tu acceptes le compas de " + Text.escape(giver.getName()) + ".</#ffd27f> <gray>Reste près de l'autel…");
         Text.send(giver, "<prefix><#ffd27f>✦ " + Text.escape(heir.getName()) + " accepte ton compas.</#ffd27f> <gray>Le Passage commence…");
+        Text.send(heir, "<prefix><dark_gray>" + ritual.wearWarning(c.altar, "ce passage"));
         c.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> step(c), 1L, 1L);
     }
 
@@ -547,6 +552,8 @@ public final class CompassPassage implements Listener {
                 ritual.setBulbs(c.altar, false);
             }
         }, 100L);
+        // Comme chaque rituel, le passage use l'autel d'un cran (une fois la cérémonie achevée)
+        ritual.wear(c.altar, "Passage du Compas de " + c.giverName, true, 60);
     }
 
     /** La cérémonie s'interrompt : le compas revient à son arpenteur, sans compter le délai. */

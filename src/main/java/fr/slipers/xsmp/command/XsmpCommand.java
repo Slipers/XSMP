@@ -630,10 +630,29 @@ public final class XsmpCommand implements TabExecutor {
                 Text.send(sender, "<prefix><#ffd27f>✦ Autels du rituel</#ffd27f> <gray>(" + all.size() + ")" + (state != null ? " <dark_gray>• nouvel autel : "
                         + Text.escape(state) : ""));
                 for (Altar a : all) {
-                    Text.send(sender, "<dark_gray> • " + (a.broken() ? "<gray>#" + a.id() + " brisé" : "<#ffd27f>#" + a.id() + " intact") + " <dark_gray>: <white>"
+                    Text.send(sender, "<dark_gray> • " + (a.broken() ? "<gray>#" + a.id() + " " + a.stateName() : "<#ffd27f>#" + a.id() + " intact")
+                            + " <dark_gray>(usure " + a.wear() + "/" + Altar.DEAD + ") : <white>"
                             + Text.escape(a.label()) + " <click:run_command:'/" + label + " rituel tp " + a.id() + "'><#ffd27f>[Y aller]</click>"
-                            + (a.broken() ? " <click:run_command:'/" + label + " rituel restaurer " + a.id() + "'><gray>[Restaurer]</click>" : ""));
+                            + (a.broken() ? " <click:run_command:'/" + label + " rituel restaurer " + a.id() + "'><gray>[Restaurer]</click>" : "")
+                            + " <click:suggest_command:'/" + label + " rituel user " + a.id() + " confirmer'><dark_gray>[User]</click>");
                 }
+            }
+            case "user", "usure", "wear" -> {
+                // user [numéro] confirmer : l'autel s'use d'un cran, comme après une cérémonie (sans numéro, l'autel intact)
+                Altar a = args.length > 2 && !args[2].equalsIgnoreCase("confirmer") ? altarArg(ritual, args[2]) : ritual.intact();
+                if (a == null) {
+                    Text.send(sender, "<prefix><gray>" + (args.length > 2 ? "Autel introuvable : " + Text.escape(args[2]) : "Il n'y a pas d'autel intact.")
+                            + " <dark_gray>(/" + label + " rituel autels)");
+                    return;
+                }
+                if (!args[args.length - 1].equalsIgnoreCase("confirmer")) {
+                    Text.send(sender, "<prefix><gray>L'autel <white>#" + a.id() + "</white> (" + a.stateName() + ", usure " + a.wear() + "/" + Altar.DEAD + ") s'usera d'un cran : "
+                            + Text.escape(ritual.wearWarning(a, "cela")) + " <click:run_command:'/" + label + " rituel user " + a.id() + " confirmer'><#ffd27f><bold>[User]</bold></click>"
+                            + (p == null ? " <dark_gray>(ajoute « confirmer »)" : ""));
+                    return;
+                }
+                String error = ritual.wearNow(a, sender.getName());
+                Text.send(sender, error == null ? "<prefix><#ffd27f>✦ L'autel #" + a.id() + " s'use…" : "<prefix><red>" + Text.escape(error));
             }
             case "tp", "aller" -> {
                 Altar a = args.length > 2 ? altarArg(ritual, args[2]) : ritual.intact();
@@ -670,7 +689,7 @@ public final class XsmpCommand implements TabExecutor {
                     new fr.slipers.xsmp.gui.ClaimsAdminMenu.AltarScreen(plugin, p).open();
                 } else {
                     Text.send(sender, "<prefix><gray>Autel intact : " + (ritual.placed() ? "<white>" + Text.escape(ritual.altarLabel()) : "aucun")
-                            + " <dark_gray>— /" + label + " rituel placer|autels|tp [n°]|nouveau|restaurer <n°>|supprimer [n°]|compas <joueur>|livre [joueur]");
+                            + " <dark_gray>— /" + label + " rituel placer|autels|tp [n°]|nouveau|restaurer <n°>|user [n°]|supprimer [n°]|compas <joueur>|livre [joueur]");
                 }
             }
         }
@@ -1031,7 +1050,7 @@ public final class XsmpCommand implements TabExecutor {
             return filter(ids, args[2]);
         }
         if (sub.equals("rituel") && args.length == 2) {
-            return filter(List.of("placer", "autels", "tp", "nouveau", "restaurer", "supprimer", "compas", "livre"), args[1]);
+            return filter(List.of("placer", "autels", "tp", "nouveau", "restaurer", "user", "supprimer", "compas", "livre"), args[1]);
         }
         if (sub.equals("rituel") && args.length == 3 && (args[1].equalsIgnoreCase("compas") || args[1].equalsIgnoreCase("livre"))) {
             return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);

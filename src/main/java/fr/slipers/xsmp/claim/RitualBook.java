@@ -43,10 +43,10 @@ public final class RitualBook {
                 + "Là où il planta sa pointe, il bâtit un observatoire de quartz et de cuivre.");
         pages.add("Depuis, nul ne borne la terre sans l'accord des étoiles.\n\nL'autel attend ceux qui lui offrent "
                 + GOLD + Text.escape(article(s.item())) + "</#8a5a00>.\n\n" + SOFT + "Ta boussole pointe vers lui : suis-la.");
-        pages.add(H + "L'autel brisé</bold></dark_purple>\n\nChaque étoile offerte brise l'autel, que le pacte soit scellé ou non.\n\n"
-                + "Une " + GOLD + "météorite</#8a5a00> traverse alors le ciel et en bâtit un nouveau, loin de là, au cœur d'un sanctuaire doré.");
+        pages.add(H + "L'autel s'use</bold></dark_purple>\n\nChaque offrande, réussie ou non, et chaque passage du compas l'usent un peu plus.\n\n"
+                + "La première le brise : une " + GOLD + "météorite</#8a5a00> traverse le ciel et en bâtit un nouveau, loin de là, au cœur d'un sanctuaire doré.");
         pages.add("Les boussoles ne pointent que vers l'" + GOLD + "autel intact</#8a5a00> : lui seul accepte une étoile.\n\n"
-                + "Les ruines, elles, entendent encore les paliers et le passage du compas.");
+                + "Brisé, il entend encore les paliers. Après la troisième usure, plus que le passage ; à la quatrième, il tombe en ruines pour de bon.");
         StringBuilder rite = new StringBuilder(H + "Le rituel</bold></dark_purple>\n\n");
         int step = 1;
         rite.append(step++).append(". Va à l'autel intact").append(s.nightOnly() ? ", de nuit." : ".").append('\n');
@@ -79,8 +79,8 @@ public final class RitualBook {
             }
             tiers.append(GOLD).append('+').append(s.creditsPerTier()).append(" crédit").append(s.creditsPerTier() > 1 ? "s" : "").append(" chacun.</#8a5a00>");
             pages.add(tiers.toString());
-            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nLes paliers s'offrent à " + GOLD + "n'importe quel autel</#8a5a00>, "
-                    + "intact ou brisé. À plusieurs, vos offrandes s'additionnent" + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n"
+            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nLes paliers s'offrent à " + GOLD + "n'importe quel autel</#8a5a00> "
+                    + "qui les entend encore. À plusieurs, vos offrandes s'additionnent" + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n"
                     + SOFT + "Tes paliers : /claim.");
         }
         pages.add(H + "Le bornage</bold></dark_purple>\n\nCompas en main :\n" + SOFT + "•</dark_gray> clic droit : ajoute ou retire le chunk où tu es ;\n"
@@ -89,7 +89,7 @@ public final class RitualBook {
         pages.add("Ton territoire doit rester d'un seul tenant.\n\nSeul celui qui a fait le rituel peut envoyer la demande.\n\n"
                 + SOFT + "Compas perdu ? Clic droit sur la magnétite d'un autel.");
         pages.add(H + "Le passage</bold></dark_purple>\n\nUn arpenteur peut confier son compas à un autre membre : à un autel, compas en main, "
-                + "clic droit sur la magnétite.\n\nL'héritier doit accepter." + (s.passageHours() > 0 ? "\n\n" + SOFT + "Un passage par faction toutes les "
+                + "clic droit sur la magnétite.\n\nL'héritier doit accepter. Le passage use l'autel, lui aussi." + (s.passageHours() > 0 ? "\n\n" + SOFT + "Un passage par faction toutes les "
                 + s.passageHours() + " h." : ""));
         pages.add(H + "Le jugement</bold></dark_purple>\n\nLes admins examinent ta demande.\n\n<dark_green>Acceptée</dark_green> : la terre est à vous, protégée.\n\n"
                 + "<dark_red>Refusée</dark_red> : l'offrande t'est rendue, le pacte est rompu. Il faudra refaire le rituel.");

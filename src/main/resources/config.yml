@@ -456,9 +456,11 @@ claims:
     battle-size: 100
     # Passage du Compas : heures entre deux transmissions du compas dans un même territoire (0 = aucun délai)
     passage-cooldown-hours: 24
-    # Autels : chaque rituel de l'Étoile (réussi ou raté) brise l'autel intact. Il reste en ruine (protégé, les paliers
-    # et le Passage du Compas s'y font encore) et une météorite, visible dans le ciel de tous les joueurs, fait tomber
-    # un nouvel autel intact. Les boussoles ne pointent que vers l'autel intact. Gestion : /xsmp rituel (ou le menu).
+    # Autels : chaque cérémonie (rituel de l'Étoile ou d'un palier, réussi ou raté, et Passage du Compas) use l'autel
+    # d'un cran, une fois achevée. 1re : il se brise (plus d'étoile) et une météorite, visible dans le ciel de tous les
+    # joueurs, fait tomber un nouvel autel intact. 2e : il s'use (paliers et passage encore possibles). 3e : il s'épuise
+    # (plus que le Passage du Compas). 4e : la magnétite éclate, les ruines ne sont plus qu'un décor sans protection que
+    # les joueurs peuvent démonter. Les boussoles ne pointent que vers l'autel intact. Gestion : /xsmp rituel (ou le menu).
     altars:
       # Distance (blocs) entre l'autel brisé et le nouvel autel
       min-distance: 1000

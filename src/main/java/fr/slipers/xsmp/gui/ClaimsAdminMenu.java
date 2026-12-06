@@ -479,7 +479,8 @@ public final class ClaimsAdminMenu extends Screen {
                             : GOLD + "Aucun autel intact" + (pending == null ? " <dark_gray>(bâtis-en un ou fais-en tomber un)" : ""),
                     "<gray>Autels brisés : <white>" + ruins + (pending != null ? " <dark_gray>• " + GOLD + "Nouvel autel : " + Text.escape(pending) : ""),
                     "<gray>Sanctuaire doré : " + (Sanctuary.active() ? GREEN + "actif" : GOLD + "redémarre le serveur pour l'activer"),
-                    "<dark_gray>Chaque rituel de l'Étoile brise l'autel intact ; une météorite", "<dark_gray>en fait tomber un nouveau. Les paliers se font partout.");
+                    "<dark_gray>Chaque rituel ou passage use l'autel : 1er brisé (plus", "<dark_gray>d'étoile, une météorite en fait tomber un autre), 3e épuisé",
+                    "<dark_gray>(plus de paliers), 4e en ruines (simple décor, démontable).");
             if (intact != null) {
                 button(Icon.of(Material.ENDER_PEARL), "<white>Aller à l'autel intact", () -> {
                     close();
@@ -576,8 +577,9 @@ public final class ClaimsAdminMenu extends Screen {
             int p = Math.max(0, Math.min(page, pages - 1));
             text("<gray>Clique un autel pour y aller, le restaurer", "<gray>ou le supprimer.");
             for (Altar a : slice(all, p, PER_PAGE)) {
-                button(Icon.of(a.broken() ? Material.CHISELED_QUARTZ_BLOCK : Material.LODESTONE),
-                        (a.broken() ? "<gray>#" + a.id() + " brisé" : GOLD + "✦ #" + a.id() + " intact") + " <dark_gray>• <white>" + Text.escape(a.label()),
+                button(Icon.of(a.broken() ? (a.acceptsTiers() ? Material.CHISELED_QUARTZ_BLOCK : Material.MOSSY_COBBLESTONE) : Material.LODESTONE),
+                        (a.broken() ? "<gray>#" + a.id() + " " + a.stateName() : GOLD + "✦ #" + a.id() + " intact") + " <dark_gray>(" + a.wear() + "/" + Altar.DEAD
+                                + ") • <white>" + Text.escape(a.label()),
                         describe(a, viewer), () -> new AltarDetail(plugin, viewer, a.id(), p).open());
             }
             pager(p, pages, n -> new AltarsList(plugin, viewer, n).open());
@@ -591,6 +593,11 @@ public final class ClaimsAdminMenu extends Screen {
         if (a.broken()) {
             lines.add("<gray>Brisé " + (a.brokenAt() > 0 ? ClaimMenu.ago(a.brokenAt()) : "") + (a.brokenBy() != null ? " <dark_gray>(" + Text.escape(a.brokenBy()) + ")" : ""));
         }
+        if (a.wear() > 1) {
+            lines.add("<gray>" + Character.toUpperCase(a.stateName().charAt(0)) + a.stateName().substring(1) + " " + (a.wornAt() > 0 ? ClaimMenu.ago(a.wornAt()) : "")
+                    + (a.wornBy() != null ? " <dark_gray>(" + Text.escape(a.wornBy()) + ")" : ""));
+        }
+        lines.add("<gray>Usure <white>" + a.wear() + "/" + Altar.DEAD + "</white> : accepte " + a.accepts());
         Location l = a.location();
         if (l != null && l.getWorld() == viewer.getWorld()) {
             lines.add("<gray>À <white>" + Math.round(l.distance(viewer.getLocation())) + "</white> blocs de toi");
@@ -635,7 +642,8 @@ public final class ClaimsAdminMenu extends Screen {
             List<String> info = new ArrayList<>(describe(a, viewer));
             info.removeLast();
             info.removeLast();
-            info.addFirst((a.broken() ? "<gray>Brisé" : GOLD + "✦ Intact") + " <dark_gray>• <white>" + Text.escape(a.label()));
+            info.addFirst((a.broken() ? "<gray>" + Character.toUpperCase(a.stateName().charAt(0)) + a.stateName().substring(1) : GOLD + "✦ Intact")
+                    + " <dark_gray>• <white>" + Text.escape(a.label()));
             text(info);
             button(Icon.of(Material.ENDER_PEARL), "<white>Y aller", () -> {
                 close();
@@ -657,6 +665,21 @@ public final class ClaimsAdminMenu extends Screen {
                             }
                         }));
             }
+            List<String> wearTip = switch (a.wear()) {
+                case 0 -> List.of("<gray>Comme après une cérémonie : il se brise", "<gray>(plus d'étoile) et une météorite fait", "<gray>tomber un nouvel autel intact.");
+                case 1 -> List.of("<gray>Comme après une cérémonie : il devient", "<gray>usé, il entend encore les paliers.");
+                case 2 -> List.of("<gray>Comme après une cérémonie : il devient", "<gray>épuisé, plus de paliers (seulement", "<gray>le Passage du Compas).");
+                default -> List.of("<gray>Comme après une cérémonie : la magnétite", "<gray>éclate, les ruines deviennent un simple", "<gray>décor, sans protection (autel oublié).");
+            };
+            button(Icon.of(Material.MOSSY_STONE_BRICKS), GOLD + "User d'un cran <dark_gray>(" + a.wear() + " → " + (a.wear() + 1) + "/" + Altar.DEAD + ")", wearTip,
+                    () -> confirm("User l'autel #" + id + " ?", wearTip, GOLD + "<bold>✦ User", () -> {
+                        String error = ritual.wearNow(a, viewer.getName());
+                        if (error != null) {
+                            new AltarDetail(plugin, viewer, id, fromPage).fail(error);
+                        } else {
+                            new AltarsList(plugin, viewer, fromPage).done("L'autel #" + id + " s'use…");
+                        }
+                    }));
             List<String> warn = new ArrayList<>(a.removable()
                     ? List.of("<gray>Ses blocs disparaissent : le terrain", "<gray>et le biome d'origine reviennent.")
                     : List.of("<gray>Bâti avant la 1.7.5 : ses blocs restent,", "<gray>il n'est simplement plus protégé."));

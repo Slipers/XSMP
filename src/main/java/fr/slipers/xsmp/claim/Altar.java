@@ -8,12 +8,22 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /**
  * Un Observatoire du Géomètre. Un seul est intact à la fois : lui seul accepte l'Étoile et les boussoles pointent vers lui.
- * Un autel brisé reste debout, en ruine : il accepte encore les paliers et le Passage du Compas.
+ * Chaque rituel (étoile ou palier, réussi ou raté) et chaque Passage du Compas l'use d'un cran, à la fin de la cérémonie :
+ * <ol>
+ *   <li>brisé : il n'accepte plus d'étoile (une météorite fait tomber un nouvel autel intact) ;</li>
+ *   <li>usé : il accepte encore les paliers et le Passage du Compas ;</li>
+ *   <li>épuisé : il n'accepte plus que le Passage du Compas ;</li>
+ *   <li>mort : la magnétite se brise, les ruines ne sont plus qu'un décor sans protection (l'autel est oublié).</li>
+ * </ol>
  */
 public final class Altar {
 
     /** Demi-largeur de la zone protégée autour du centre. */
     static final int ZONE = AltarStructure.RADIUS + 1;
+    /** À partir de cette usure, il n'accepte plus les paliers (seulement le Passage du Compas). */
+    public static final int SPENT = 3;
+    /** Usure finale : l'autel meurt et n'est plus qu'un décor. */
+    public static final int DEAD = 4;
 
     private final int id;
     private final String world;
@@ -24,9 +34,13 @@ public final class Altar {
     private final String origin;
     /** Le terrain d'origine a été noté avant la construction (l'autel peut être supprimé proprement). */
     final boolean terrain;
-    boolean broken;
+    /** 0 = intact, 1 = brisé, 2 = usé, 3 = épuisé (à 4, il meurt et n'est plus gardé). */
+    int wear;
     long brokenAt;
     String brokenBy;
+    /** Dernière usure après la brisure : quand et pourquoi. */
+    long wornAt;
+    String wornBy;
 
     Altar(int id, String world, int x, int y, int z, long created, String origin, boolean terrain) {
         this.id = id;
@@ -42,9 +56,12 @@ public final class Altar {
     static Altar read(int id, ConfigurationSection s) {
         Altar a = new Altar(id, s.getString("monde"), s.getInt("x"), s.getInt("y"), s.getInt("z"), s.getLong("cree"),
                 s.getString("origine", "admin"), s.getBoolean("terrain"));
-        a.broken = s.getBoolean("brise");
+        // Avant l'usure par crans, un autel était intact ou brisé : un autel déjà brisé reprend au premier cran
+        a.wear = Math.max(0, Math.min(DEAD, s.isSet("usure") ? s.getInt("usure") : s.getBoolean("brise") ? 1 : 0));
         a.brokenAt = s.getLong("brise-le");
         a.brokenBy = s.getString("brise-par");
+        a.wornAt = s.getLong("use-le");
+        a.wornBy = s.getString("use-par");
         return a;
     }
 
@@ -56,10 +73,15 @@ public final class Altar {
         s.set("cree", created);
         s.set("origine", origin);
         s.set("terrain", terrain);
-        s.set("brise", broken);
-        if (broken) {
+        s.set("usure", wear);
+        s.set("brise", wear > 0);
+        if (wear > 0) {
             s.set("brise-le", brokenAt);
             s.set("brise-par", brokenBy);
+        }
+        if (wear > 1) {
+            s.set("use-le", wornAt);
+            s.set("use-par", wornBy);
         }
     }
 
@@ -97,8 +119,52 @@ public final class Altar {
         return "météorite".equals(origin);
     }
 
+    /** Brisé ou plus usé encore : il n'accepte plus d'étoile. */
     public boolean broken() {
-        return broken;
+        return wear > 0;
+    }
+
+    /** 0 = intact, 1 = brisé, 2 = usé, 3 = épuisé. */
+    public int wear() {
+        return wear;
+    }
+
+    /** Accepte-t-il encore les paliers ? */
+    public boolean acceptsTiers() {
+        return wear < SPENT;
+    }
+
+    /** « intact », « brisé », « usé », « épuisé ». */
+    public String stateName() {
+        return stateName(wear);
+    }
+
+    public static String stateName(int wear) {
+        return switch (wear) {
+            case 0 -> "intact";
+            case 1 -> "brisé";
+            case 2 -> "usé";
+            case 3 -> "épuisé";
+            default -> "en ruines";
+        };
+    }
+
+    /** Ce qu'il accepte encore (menus). */
+    public String accepts() {
+        return switch (wear) {
+            case 0 -> "l'Étoile, les paliers et le Passage du Compas";
+            case 1, 2 -> "les paliers et le Passage du Compas";
+            default -> "le Passage du Compas seulement";
+        };
+    }
+
+    public long wornAt() {
+        return wornAt;
+    }
+
+    /** Pourquoi il s'est usé la dernière fois (après la brisure), ou null. */
+    public String wornBy() {
+        return wornBy;
     }
 
     public long brokenAt() {

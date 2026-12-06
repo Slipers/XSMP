@@ -82,9 +82,11 @@ import java.util.function.Consumer;
 /**
  * Le rituel de l'Étoile. Un seul Observatoire du Géomètre est intact à la fois : de nuit, un joueur y jette une Étoile du
  * Nether (avec un autre membre de sa faction) ; les gardiens la défendent, puis le territoire reçoit des crédits et le
- * joueur le Compas du Géomètre. Réussi ou raté, le rituel de l'Étoile brise l'autel : il reste en ruine (les paliers s'y
- * font encore) et une météorite fait tomber un nouvel autel intact, à 1000–1500 blocs, dans un sanctuaire doré. Les
- * boussoles pointent vers l'autel intact ; les autels sont protégés et le « Traité de l'Arpenteur » est donné aux joueurs.
+ * joueur le Compas du Géomètre. Chaque cérémonie (étoile ou palier, réussi ou raté, et Passage du Compas) use l'autel
+ * d'un cran, une fois achevée : la 1re le brise (plus d'étoile ; une météorite fait tomber un nouvel autel intact, à
+ * 1000–1500 blocs, dans un sanctuaire doré), la 3e l'épuise (plus de paliers), la 4e le tue (la magnétite éclate, les
+ * ruines ne sont plus qu'un décor que les joueurs peuvent démonter). Les boussoles pointent vers l'autel intact ; les
+ * autels vivants sont protégés et le « Traité de l'Arpenteur » est donné aux joueurs.
  */
 public final class Ritual implements Listener {
 
@@ -117,7 +119,8 @@ public final class Ritual implements Listener {
     private int searchGen;
     private AltarSite search;
     private AltarSite.Site site;
-    private Altar collapsing;
+    /** Les autels qui s'effondrent ou s'usent en ce moment (animation en cours). */
+    private final Set<Altar> collapsing = new LinkedHashSet<>();
     private Meteor meteor;
     private final List<Chunk> held = new ArrayList<>();
     private boolean stopping;
@@ -273,8 +276,12 @@ public final class Ritual implements Listener {
                 if (s == null || s.getString("monde") == null) {
                     continue;
                 }
-                altars.add(Altar.read(id, s));
                 nextId = Math.max(nextId, id + 1);
+                Altar a = Altar.read(id, s);
+                if (a.wear >= Altar.DEAD) {
+                    continue; // mort : ses ruines ne sont plus qu'un décor
+                }
+                altars.add(a);
             }
             altars.sort(Comparator.comparingInt(Altar::id));
         } else if (yml.isSet("altar.world")) {
@@ -398,11 +405,15 @@ public final class Ritual implements Listener {
                 abort(current, "redémarrage du serveur");
             }
         }
-        if (collapsing != null) {
-            Altar a = collapsing;
-            collapsing = null;
-            AltarCollapse.apply(a, recorder(a));
-            saveSnapshot(a);
+        for (Altar a : List.copyOf(collapsing)) {
+            // L'animation n'ira pas au bout : le cran est posé d'un coup
+            collapsing.remove(a);
+            AltarCollapse.apply(a, a.wear, recorder(a));
+            if (a.wear >= Altar.DEAD) {
+                forget(a);
+            } else {
+                saveSnapshot(a);
+            }
         }
         if (meteor != null) {
             Meteor m = meteor;
@@ -449,7 +460,7 @@ public final class Ritual implements Listener {
     /** L'autel intact (le seul qui accepte l'Étoile, celui des boussoles), ou null. */
     public Altar intact() {
         for (Altar a : altars) {
-            if (!a.broken && a.world() != null) {
+            if (a.wear == 0 && a.world() != null) {
                 return a;
             }
         }
@@ -495,6 +506,11 @@ public final class Ritual implements Listener {
             }
         }
         return best;
+    }
+
+    /** Cet autel est-il en train de s'effondrer ou de s'user (animation en cours) ? */
+    public boolean settling(Altar a) {
+        return a != null && collapsing.contains(a);
     }
 
     /** Ce joueur est-il près d'un autel (intact ou brisé) ? */
@@ -549,7 +565,7 @@ public final class Ritual implements Listener {
         if (!pending) {
             return null;
         }
-        if (collapsing != null) {
+        if (!collapsing.isEmpty()) {
             return "l'autel s'effondre…";
         }
         if (meteor != null) {
@@ -638,7 +654,7 @@ public final class Ritual implements Listener {
         if (passage != null && passage.busy()) {
             return "Un Passage du Compas est en cours : attends qu'il se termine.";
         }
-        if (collapsing != null) {
+        if (!collapsing.isEmpty()) {
             return "Un autel s'effondre : attends quelques secondes.";
         }
         return null;
@@ -686,10 +702,10 @@ public final class Ritual implements Listener {
      * (après {@code delay} ticks) ; {@code spawnNext} : une météorite fera tomber un nouvel autel intact.
      */
     private void ruin(Altar a, String cause, boolean animate, boolean spawnNext, long delay) {
-        if (a.broken) {
+        if (a.wear > 0) {
             return;
         }
-        a.broken = true;
+        a.wear = 1;
         a.brokenAt = System.currentTimeMillis();
         a.brokenBy = cause;
         if (spawnNext) {
@@ -703,34 +719,128 @@ public final class Ritual implements Listener {
         Consumer<Block> record = recorder(a);
         World w = a.world();
         if (animate && !stopping && w != null && a.chunkLoaded()) {
-            collapsing = a;
+            collapsing.add(a);
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (collapsing != a) {
+                if (!collapsing.contains(a)) {
                     return;
                 }
-                Location c = a.location();
-                for (Player p : w.getPlayers()) {
-                    if (c != null && p.getLocation().distanceSquared(c) < 64 * 64) {
-                        Text.send(p, "<prefix><#ffd27f>✦ L'Observatoire se brise…</#ffd27f> <gray>Ses ruines n'accepteront plus d'étoile, "
-                                + "mais elles entendent encore les paliers.");
-                    }
-                }
+                tellNear(a, "<prefix><#ffd27f>✦ L'Observatoire se brise… (usure 1/" + Altar.DEAD + ")</#ffd27f> <gray>Ses ruines n'accepteront plus "
+                        + "d'étoile, mais elles entendent encore les paliers.");
                 AltarCollapse.play(plugin, a, record, () -> {
-                    if (collapsing == a) {
-                        collapsing = null;
+                    if (collapsing.remove(a)) {
+                        saveSnapshot(a);
                     }
-                    saveSnapshot(a);
                     landIfReady();
                 });
             }, Math.max(1L, delay));
         } else if (w != null) {
-            AltarCollapse.apply(a, record);
+            AltarCollapse.apply(a, 1, record);
             saveSnapshot(a);
         }
         if (spawnNext && !stopping) {
             startSearch();
         }
         refreshCompasses();
+    }
+
+    /** Un message aux joueurs à moins de 64 blocs de l'autel. */
+    private static void tellNear(Altar a, String message) {
+        Location c = a.location();
+        if (c == null) {
+            return;
+        }
+        for (Player p : c.getWorld().getPlayers()) {
+            if (p.getLocation().distanceSquared(c) < 64 * 64) {
+                Text.send(p, message);
+            }
+        }
+    }
+
+    /**
+     * Une cérémonie s'est achevée sur cet autel (rituel réussi ou raté, Passage du Compas) : il s'use d'un cran.
+     * Intact, il se brise (une météorite fait tomber un nouvel autel) ; au 3e cran il n'entend plus les paliers ; au 4e il
+     * meurt : la magnétite éclate et les ruines ne sont plus qu'un décor, sans protection. {@code animate} : l'usure se
+     * voit (après {@code delay} ticks) ; sinon (arrêt du serveur) elle est posée d'un coup.
+     */
+    void wear(Altar a, String cause, boolean animate, long delay) {
+        if (a == null || !altars.contains(a) || collapsing.contains(a)) {
+            return;
+        }
+        if (a.wear == 0) {
+            ruin(a, cause, animate, true, delay);
+            return;
+        }
+        a.wear = Math.min(Altar.DEAD, a.wear + 1);
+        a.wornAt = System.currentTimeMillis();
+        a.wornBy = cause;
+        int stage = a.wear;
+        save();
+        plugin.getLogger().info("L'autel #" + a.id() + " (" + a.label() + ") s'use : " + Altar.stateName(stage) + " (" + stage + "/" + Altar.DEAD
+                + ", " + cause + ")." + (stage >= Altar.DEAD ? " Ses ruines ne sont plus protégées." : ""));
+        Consumer<Block> record = recorder(a);
+        World w = a.world();
+        Runnable settle = () -> {
+            if (stage >= Altar.DEAD) {
+                forget(a);
+                tellNear(a, "<prefix><gray>Les ruines ne sont plus qu'un décor : <white>chacun peut en récupérer les pierres</white>.");
+            } else {
+                saveSnapshot(a);
+            }
+        };
+        if (animate && !stopping && w != null && a.chunkLoaded()) {
+            collapsing.add(a);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!collapsing.contains(a)) {
+                    return;
+                }
+                tellNear(a, wearMessage(stage));
+                AltarCollapse.decay(plugin, a, stage, record, () -> {
+                    if (collapsing.remove(a)) {
+                        settle.run();
+                    }
+                    landIfReady();
+                });
+            }, Math.max(1L, delay));
+        } else {
+            if (w != null) {
+                AltarCollapse.apply(a, stage, record);
+            }
+            settle.run();
+        }
+    }
+
+    private static String wearMessage(int stage) {
+        String n = " (usure " + stage + "/" + Altar.DEAD + ")";
+        return switch (stage) {
+            case 2 -> "<prefix><#ffd27f>✦ L'Observatoire s'use…" + n + "</#ffd27f> <gray>Ses piliers s'effritent et la mousse gagne. "
+                    + "Il entend encore les paliers et le Passage du Compas.";
+            case 3 -> "<prefix><#ffd27f>✦ L'Observatoire s'épuise…" + n + "</#ffd27f> <gray>Il n'entendra plus les paliers : "
+                    + "seul le Passage du Compas s'y fera encore, une dernière fois.";
+            default -> "<prefix><#ffd27f>✦ La magnétite éclate : l'Observatoire s'éteint pour de bon." + n + "</#ffd27f>";
+        };
+    }
+
+    /** Ce que la prochaine cérémonie fera à cet autel ({@code what} : « ce rituel », « ce passage »). */
+    public String wearWarning(Altar a, String what) {
+        String subject = what.isEmpty() ? what : Character.toUpperCase(what.charAt(0)) + what.substring(1);
+        return switch (a == null ? 0 : a.wear) {
+            case 0 -> subject + " brisera l'autel : il n'acceptera plus d'étoile, et une météorite en fera tomber un nouveau, ailleurs.";
+            case 1 -> subject + " usera encore l'autel (usure 2/" + Altar.DEAD + ") ; il entendra encore les paliers.";
+            case 2 -> subject + " épuisera l'autel (usure 3/" + Altar.DEAD + ") : il n'entendra plus les paliers, seulement le Passage du Compas.";
+            default -> subject + " sera le dernier : l'autel tombera en ruines pour de bon (usure " + Altar.DEAD + "/" + Altar.DEAD + ").";
+        };
+    }
+
+    /** L'autel est mort : il n'est plus gardé (ni protégé, ni compté), ses ruines restent comme simple décor. */
+    private void forget(Altar a) {
+        altars.remove(a);
+        snapshots.remove(a.id());
+        File f = terrainFile(a.id());
+        if (f.isFile() && !f.delete()) {
+            plugin.getLogger().warning("Rituel : " + f.getName() + " n'a pas pu être effacé.");
+        }
+        save();
+        plugin.getLogger().info("L'autel #" + a.id() + " (" + a.label() + ") est mort : ses ruines sont un simple décor, que les joueurs peuvent démonter.");
     }
 
     /** Cherche l'emplacement du nouvel autel (à partir de l'autel brisé). */
@@ -772,7 +882,7 @@ public final class Ritual implements Listener {
 
     /** Dès que l'autel s'est effondré et que l'emplacement est connu : la météorite part (chunks du sanctuaire chargés et retenus). */
     private void landIfReady() {
-        if (!pending || site == null || collapsing != null || meteor != null || stopping) {
+        if (!pending || site == null || !collapsing.isEmpty() || meteor != null || stopping) {
             return;
         }
         AltarSite.Site s = site;
@@ -899,12 +1009,25 @@ public final class Ritual implements Listener {
         return null;
     }
 
+    /** Admin : l'autel s'use d'un cran, comme après une cérémonie (intact, il se brise et une météorite tombe). Rend une erreur ou null. */
+    public String wearNow(Altar a, String by) {
+        String why = busy();
+        if (why != null) {
+            return why;
+        }
+        if (!altars.contains(a)) {
+            return "Cet autel n'existe plus.";
+        }
+        wear(a, "usé par " + by, true, 1);
+        return null;
+    }
+
     /**
      * Admin : un autel brisé redevient l'autel intact. L'autel intact actuel (celui tombé du ciel) est supprimé et son
      * terrain d'origine rendu. {@code done} reçoit le message final. Rend une erreur ou null.
      */
     public String restore(Altar ruin, String by, Consumer<String> done) {
-        if (!ruin.broken) {
+        if (!ruin.broken()) {
             return "Cet autel est déjà intact.";
         }
         World w = ruin.world();
@@ -920,9 +1043,11 @@ public final class Ritual implements Listener {
         if (old != null) {
             removeAltar(old, "remplacé par l'autel #" + ruin.id() + " restauré par " + by, null);
         }
-        ruin.broken = false;
+        ruin.wear = 0;
         ruin.brokenAt = 0;
         ruin.brokenBy = null;
+        ruin.wornAt = 0;
+        ruin.wornBy = null;
         save();
         w.getChunkAtAsync(ruin.x() >> 4, ruin.z() >> 4).whenComplete((chunk, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             Consumer<Block> record = recorder(ruin);
@@ -957,7 +1082,7 @@ public final class Ritual implements Listener {
         if (passage != null && passage.busy()) {
             return "Un Passage du Compas est en cours : attends qu'il se termine.";
         }
-        if (collapsing == a) {
+        if (collapsing.contains(a)) {
             return "Cet autel s'effondre : attends quelques secondes.";
         }
         removeAltar(a, "supprimé par " + by, done);
@@ -1013,11 +1138,11 @@ public final class Ritual implements Listener {
         }
     }
 
-    /** Les autels « respirent » la nuit quand quelqu'un est près d'eux ; les ruines, plus faiblement. */
+    /** Les autels « respirent » la nuit quand quelqu'un est près d'eux ; les ruines, plus faiblement, et de moins en moins. */
     private void ambient() {
         for (Altar a : altars) {
             World w = a.world();
-            if (w == null || (current != null && current.altar == a) || collapsing == a || !a.chunkLoaded() || (nightOnly() && !isNight(w))) {
+            if (w == null || (current != null && current.altar == a) || collapsing.contains(a) || !a.chunkLoaded() || (nightOnly() && !isNight(w))) {
                 continue;
             }
             Location c = new Location(w, a.x() + 0.5, a.y() + 2.1, a.z() + 0.5);
@@ -1031,8 +1156,11 @@ public final class Ritual implements Listener {
             if (!someone) {
                 continue;
             }
-            if (a.broken) {
-                w.spawnParticle(Particle.ENCHANT, c, 4, 0.5, 0.4, 0.5, 0.4);
+            if (a.wear >= Altar.SPENT) {
+                w.spawnParticle(Particle.ENCHANT, c, 1, 0.4, 0.3, 0.4, 0.2);
+                w.spawnParticle(Particle.WHITE_ASH, c, 10, 3.0, 1.0, 3.0, 0);
+            } else if (a.wear > 0) {
+                w.spawnParticle(Particle.ENCHANT, c, a.wear == 1 ? 4 : 2, 0.5, 0.4, 0.5, 0.4);
                 w.spawnParticle(Particle.WHITE_ASH, c, 6, 2.5, 1.0, 2.5, 0);
             } else {
                 w.spawnParticle(Particle.ENCHANT, c, 10, 0.5, 0.4, 0.5, 0.6);
@@ -1243,15 +1371,25 @@ public final class Ritual implements Listener {
             return;
         }
         RitualTiers.Offering o = offering(claims.ownerOf(p));
-        if (altar.broken && o.star()) {
+        String usure = " <dark_gray>(usure " + altar.wear + "/" + Altar.DEAD + ")";
+        if (!altar.acceptsTiers()) {
+            Text.send(p, "<prefix><gray>La magnétite est presque éteinte : cet autel épuisé n'entend plus que le Passage du Compas." + usure
+                    + " <gray>Pour " + (o.star() ? "l'étoile, suis ta boussole jusqu'à <white>l'autel intact</white>." : "les paliers, trouve un autre autel."));
+            return;
+        }
+        if (altar.broken() && o.star()) {
             Text.send(p, "<prefix><gray>La magnétite est fendue : cet autel brisé n'accepte plus d'étoile. Suis ta boussole jusqu'à "
-                    + "<white>l'autel intact</white>. <dark_gray>(Traité de l'Arpenteur : /claim livre)");
+                    + "<white>l'autel intact</white>." + usure);
             return;
         }
         String what = o.star() ? RitualBook.article(ClaimManager.itemName(o.item())) : o.label();
-        Text.send(p, "<prefix><gray>" + (altar.broken ? "La magnétite est fendue, mais elle entend encore les paliers. " : "La magnétite est froide. ")
-                + "Jette " + Text.escape(what) + " sur l'autel" + (nightOnly() ? ", de nuit," : "") + " pour sceller un pacte"
-                + (o.star() ? "" : " (" + stageLabel(o) + ")") + ". <dark_gray>(Traité de l'Arpenteur : /claim livre)");
+        String state = switch (altar.wear) {
+            case 0 -> "La magnétite est froide. ";
+            case 1 -> "La magnétite est fendue, mais elle entend encore les paliers. ";
+            default -> "La magnétite se fissure : elle entend encore les paliers, plus pour longtemps. ";
+        };
+        Text.send(p, "<prefix><gray>" + state + "Jette " + Text.escape(what) + " sur l'autel" + (nightOnly() ? ", de nuit," : "") + " pour sceller un pacte"
+                + (o.star() ? "" : " (" + stageLabel(o) + ")") + "." + usure + " <dark_gray>(Traité de l'Arpenteur : /claim livre)");
     }
 
     private boolean cooldown(Player p, long millis) {
@@ -1335,10 +1473,6 @@ public final class Ritual implements Listener {
         }
         String owner = plugin.claims().ownerOf(p);
         RitualTiers.Offering o = offering(owner);
-        if (o.star() && altar.broken) {
-            reject(item, p, altar, "cet autel est brisé, il n'accepte plus d'étoile. Suis ta boussole jusqu'à l'autel intact.");
-            return;
-        }
         if (item.getItemStack().getType() != o.item()) {
             reject(item, p, altar, "il attend " + o.label() + " (" + stageLabel(o) + ").");
             return;
@@ -1440,11 +1574,18 @@ public final class Ritual implements Listener {
         if (passage != null && passage.busy()) {
             return "un Passage du Compas est en cours, attends qu'il s'achève.";
         }
-        if (collapsing == altar) {
+        if (collapsing.contains(altar)) {
             return "il s'effondre.";
         }
         if (plugin.applications().isWaiting(p)) {
             return "ta candidature n'est pas encore acceptée.";
+        }
+        RitualTiers.Offering o = offering(claims.ownerOf(p));
+        if (o.star() && altar.broken()) {
+            return "cet autel est brisé, il n'accepte plus d'étoile. Suis ta boussole jusqu'à l'autel intact.";
+        }
+        if (!altar.acceptsTiers()) {
+            return "cet autel est épuisé, il n'entend plus les paliers (seulement le Passage du Compas). Trouve un autre autel.";
         }
         World w = altar.world();
         if (w == null) {
@@ -1553,10 +1694,9 @@ public final class Ritual implements Listener {
                         + "Si vous tombez tous, l'offrande est perdue.");
             }
         }
-        if (o.star()) {
-            for (Player m : nearMembers(owner, altar)) {
-                Text.send(m, "<prefix><dark_gray>Réussi ou non, ce rituel brisera l'autel : une météorite en fera tomber un nouveau, ailleurs.");
-            }
+        String warning = wearWarning(altar, "réussi ou non, ce rituel");
+        for (Player m : nearMembers(owner, altar)) {
+            Text.send(m, "<prefix><dark_gray>" + warning);
         }
         Performance r = current;
         r.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> step(r), 1L, 1L);
@@ -1776,9 +1916,7 @@ public final class Ritual implements Listener {
                 }
             }
         }
-        if (r.offering.star() && !r.altar.broken) {
-            ruin(r.altar, "échec de " + r.name, true, true, 40);
-        }
+        wear(r.altar, "échec de " + r.name, true, 40);
     }
 
     /** Interrompu sans faute des joueurs (arrêt du serveur, monde introuvable) : l'offrande est rendue, l'autel reste intact. */
@@ -1841,7 +1979,7 @@ public final class Ritual implements Listener {
                     + (personal ? "Tu reçois" : tag + " <gray>reçoit") + " " + gain + ".");
             Text.send(p, "<prefix><gray>Le <#ffd27f>Compas du Géomètre</#ffd27f> est lié à toi : <white>clic droit</white> pour ajouter le chunk où tu es, "
                     + "<white>accroupi + clic droit</white> pour envoyer ta demande aux admins. Suivi : <white>/claim");
-            Text.send(p, "<prefix><dark_gray>Prochaine offrande, sur n'importe quel autel : <gray>" + Text.escape(next.label()) + " <dark_gray>("
+            Text.send(p, "<prefix><dark_gray>Prochaine offrande, sur n'importe quel autel qui entend encore les paliers : <gray>" + Text.escape(next.label()) + " <dark_gray>("
                     + stageLabel(next) + ", +" + next.credits() + " crédit" + (next.credits() > 1 ? "s" : "") + ")");
         }
         if (effects) {
@@ -1875,9 +2013,7 @@ public final class Ritual implements Listener {
         } else {
             setBulbs(r.altar, false);
         }
-        if (o.star() && !r.altar.broken) {
-            ruin(r.altar, "pacte de " + r.name, effects, true, effects ? 70 : 0);
-        }
+        wear(r.altar, (o.star() ? "pacte de " : "palier " + o.stage() + " de ") + r.name, effects, effects ? 70 : 0);
     }
 
     // ───────────────────────────── Protection des autels ─────────────────────────────

@@ -392,10 +392,11 @@ public final class ClaimMenu extends Screen {
                         + "</white>" : "dans un autre monde";
                 text("<gray>Autel intact : " + distance + ".", "<gray>Ta boussole pointe vers lui.");
             }
-            text("<dark_gray>Chaque rituel de l'Étoile brise l'autel ; une météorite en fait", "<dark_gray>tomber un autre. Les ruines acceptent encore les paliers.");
+            text("<dark_gray>Chaque rituel ou passage use l'autel : le 1er le brise (plus", "<dark_gray>d'étoile ; une météorite en fait tomber un autre), le 3e",
+                    "<dark_gray>l'épuise (plus de paliers), le 4e le laisse en ruines.");
             List<String> steps = new ArrayList<>();
             steps.add("");
-            steps.add(GOLD + "1.</#ffd27f> <gray>Va à " + (next.star() ? "l'autel intact" : "un autel, intact ou brisé,") + (ritual.nightOnly() ? " <white>de nuit</white>." : "."));
+            steps.add(GOLD + "1.</#ffd27f> <gray>Va à " + (next.star() ? "l'autel intact" : "un autel qui entend encore les paliers") + (ritual.nightOnly() ? " <white>de nuit</white>." : "."));
             int step = 2;
             if (ritual.minMembers() > 1) {
                 steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> autre(s) membre(s) de ta faction (seul si tu joues solo).");

@@ -115,6 +115,7 @@ class RitualTest {
         assertTrue(all.contains("autel intact"));
         assertTrue(all.contains("météorite"));
         assertTrue(all.contains("n'importe quel autel"));
+        assertTrue(all.contains("tombe en ruines"));
         assertTrue(RitualBook.TITLE.length() <= 32);
         assertEquals("une Étoile du Nether", RitualBook.article("Étoile du Nether"));
         assertEquals("un Lingot de netherite", RitualBook.article("Lingot de netherite"));
@@ -123,29 +124,85 @@ class RitualTest {
 
     @Test
     void ruinsStayInTheDiscKeepTheDaisAndNeverOverlap() {
-        List<AltarStructure.RuinPiece> ruins = AltarStructure.ruins();
-        Set<String> seen = new HashSet<>();
-        boolean lodestone = false;
-        for (AltarStructure.RuinPiece p : ruins) {
-            assertTrue(AltarStructure.inDisc(p.dx(), p.dz()), "hors du disque : " + p);
-            assertTrue(seen.add(p.dx() + "," + p.dy() + "," + p.dz()), "deux blocs au même endroit : " + p);
-            if (p.dy() == 1 && Math.abs(p.dx()) <= 1 && Math.abs(p.dz()) <= 1) {
-                // Le socle reste libre (sauf la magnétite) : les offrandes des paliers doivent pouvoir s'y poser
-                assertEquals(0, p.dx(), "bloc sur le socle : " + p);
-                assertEquals(0, p.dz(), "bloc sur le socle : " + p);
-                assertEquals(Material.LODESTONE, p.material());
-                lodestone = true;
+        for (int wear = 1; wear <= AltarStructure.MAX_WEAR; wear++) {
+            List<AltarStructure.RuinPiece> ruins = AltarStructure.worn(wear);
+            Set<String> seen = new HashSet<>();
+            java.util.Map<String, Material> ground = new java.util.HashMap<>();
+            for (AltarStructure.RuinPiece p : ruins) {
+                if (p.dy() == 0) {
+                    ground.put(p.dx() + "," + p.dz(), p.material());
+                }
+            }
+            boolean lodestone = false;
+            for (AltarStructure.RuinPiece p : ruins) {
+                assertTrue(AltarStructure.inDisc(p.dx(), p.dz()), "hors du disque : " + p);
+                assertTrue(seen.add(p.dx() + "," + p.dy() + "," + p.dz()), "deux blocs au même endroit (usure " + wear + ") : " + p);
+                boolean dais = Math.abs(p.dx()) <= 1 && Math.abs(p.dz()) <= 1;
+                if (p.dy() == 1 && dais && p.material() != Material.AIR && wear < AltarStructure.MAX_WEAR) {
+                    // Tant que l'autel vit, le socle reste libre (sauf la magnétite) : les offrandes doivent pouvoir s'y poser
+                    assertEquals(0, p.dx(), "bloc sur le socle : " + p);
+                    assertEquals(0, p.dz(), "bloc sur le socle : " + p);
+                    assertEquals(Material.LODESTONE, p.material());
+                    lodestone = true;
+                }
+                if (p.dy() == 1 && (p.material() == Material.SHORT_GRASS || p.material() == Material.FERN || p.material() == Material.WILDFLOWERS)) {
+                    Material soil = ground.get(p.dx() + "," + p.dz());
+                    assertTrue(soil == Material.MOSS_BLOCK || soil == Material.GRASS_BLOCK || soil == Material.COARSE_DIRT,
+                            "plante sans terre (usure " + wear + ") : " + p + " sur " + soil);
+                }
+            }
+            // La magnétite tient jusqu'à la mort de l'autel
+            assertEquals(wear < AltarStructure.MAX_WEAR, lodestone, "magnétite à l'usure " + wear);
+            // Chaque pilier a perdu son ampoule, qui gît au sol, oxydée ; les moignons ne repoussent jamais
+            long bulbs = ruins.stream().filter(p -> p.material() == Material.WAXED_OXIDIZED_COPPER_BULB).count();
+            assertEquals(AltarStructure.PILLARS.length, bulbs);
+            for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
+                assertTrue(AltarStructure.stub(i, wear) <= AltarStructure.stub(i, Math.max(1, wear - 1)), "le pilier " + i + " repousse");
+                assertEquals(AltarStructure.RUIN_HEIGHTS[i] - AltarStructure.stub(i, wear), AltarStructure.rubble(i, wear).size());
+            }
+            // Chaque cran se voit : au moins une douzaine de blocs changent par rapport au précédent
+            if (wear > 1) {
+                java.util.Map<String, Material> before = new java.util.HashMap<>();
+                AltarStructure.worn(wear - 1).forEach(p -> before.put(p.dx() + "," + p.dy() + "," + p.dz(), p.material()));
+                long changed = ruins.stream().filter(p -> before.get(p.dx() + "," + p.dy() + "," + p.dz()) != p.material()).count();
+                assertTrue(changed >= 12, "usure " + wear + " trop discrète : " + changed + " blocs changent");
             }
         }
-        assertTrue(lodestone);
-        // Chaque pilier a perdu son ampoule, qui gît au sol, oxydée
-        long bulbs = ruins.stream().filter(p -> p.material() == Material.WAXED_OXIDIZED_COPPER_BULB).count();
-        assertEquals(AltarStructure.PILLARS.length, bulbs);
         for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
             assertEquals(AltarStructure.BULB_HEIGHT - AltarStructure.RUIN_HEIGHTS[i], AltarStructure.fallenPieces(i).size());
         }
+        assertEquals(AltarStructure.worn(1), AltarStructure.ruins());
         assertEquals(Material.WAXED_OXIDIZED_COPPER, AltarStructure.ruinFloor(0, -3));
         assertEquals(Material.AMETHYST_BLOCK, AltarStructure.ruinFloor(1, 1));
+        assertEquals(Material.TUFF, AltarStructure.wornFloor(1, 1, 3));
+        assertEquals(Material.AMETHYST_BLOCK, AltarStructure.wornFloor(0, 1, 4));
+    }
+
+    @Test
+    void altarWearsOneStepAtATime() {
+        assertEquals("intact", Altar.stateName(0));
+        assertEquals("brisé", Altar.stateName(1));
+        assertEquals("usé", Altar.stateName(2));
+        assertEquals("épuisé", Altar.stateName(3));
+        assertEquals(AltarStructure.MAX_WEAR, Altar.DEAD);
+        // Un ancien autel brisé (avant l'usure par crans) reprend au premier cran ; un autel intact reste intact
+        org.bukkit.configuration.file.YamlConfiguration old = new org.bukkit.configuration.file.YamlConfiguration();
+        old.set("monde", "world");
+        old.set("brise", true);
+        Altar broken = Altar.read(3, old);
+        assertEquals(1, broken.wear());
+        assertTrue(broken.broken());
+        assertTrue(broken.acceptsTiers());
+        old.set("brise", false);
+        assertEquals(0, Altar.read(4, old).wear());
+        // L'usure est enregistrée et relue telle quelle
+        org.bukkit.configuration.file.YamlConfiguration saved = new org.bukkit.configuration.file.YamlConfiguration();
+        broken.wear = 3;
+        broken.write(saved);
+        Altar again = Altar.read(3, saved);
+        assertEquals(3, again.wear());
+        assertFalse(again.acceptsTiers());
+        assertTrue(saved.getBoolean("brise"));
     }
 
     @Test
