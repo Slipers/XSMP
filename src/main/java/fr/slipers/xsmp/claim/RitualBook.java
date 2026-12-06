@@ -20,7 +20,15 @@ public final class RitualBook {
     private static final String SOFT = "<dark_gray>";
 
     /** Ce que le livre doit dire (réglages actuels du serveur). */
-    public record Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar) {
+    public record Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar,
+                           List<String> tiers, int creditsPerTier, boolean battle, int passageHours) {
+
+        /** Réglages par défaut pour les paliers, les gardiens et le passage. */
+        public Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly, String altar) {
+            this(item, creditsPerItem, chunkCost, members, nightOnly, altar,
+                    List.of("32 × Lingot de fer", "32 × Lingot d'or", "16 × Diamant", "32 × Diamant", "4 × Lingot de netherite",
+                            "8 × Lingot de netherite", "16 × Lingot de netherite"), 1, true, 24);
+        }
     }
 
     private RitualBook() {
@@ -45,15 +53,42 @@ public final class RitualBook {
         }
         rite.append(step).append(". Jette ton étoile sur la magnétite, au centre.");
         pages.add(rite.toString());
-        pages.add("L'étoile s'élève, les quatre piliers s'éveillent un à un... puis le ciel scelle le pacte.\n\n"
-                + "Ta faction reçoit " + GOLD + s.creditsPerItem() + " crédits</#8a5a00> par étoile, et toi le " + GOLD + "Compas du Géomètre</#8a5a00>.");
+        if (s.battle()) {
+            pages.add("L'étoile s'élève, les quatre piliers s'éveillent un à un...\n\nMais l'autel se défend : ses " + GOLD + "gardiens</#8a5a00> surgissent. "
+                    + "Restez près de lui et défendez l'offrande.");
+            pages.add(H + "Les gardiens</bold></dark_purple>\n\nTrois vagues :\n" + SOFT + "•</dark_gray> les morts ;\n" + SOFT + "•</dark_gray> les gardiens d'acier ;\n"
+                    + SOFT + "•</dark_gray> " + GOLD + "Le Géomètre Déchu</#8a5a00>, colosse de quartz et de cuivre.\n\n"
+                    + "<dark_red>Si tous tombent, l'offrande est perdue.");
+            pages.add("Vainquez-les : le ciel scelle le pacte.\n\nTa faction reçoit " + GOLD + s.creditsPerItem() + " crédits</#8a5a00>, et celui qui a jeté "
+                    + "l'étoile le " + GOLD + "Compas du Géomètre</#8a5a00>.");
+        } else {
+            pages.add("L'étoile s'élève, les quatre piliers s'éveillent un à un... puis le ciel scelle le pacte.\n\n"
+                    + "Ta faction reçoit " + GOLD + s.creditsPerItem() + " crédits</#8a5a00>, et toi le " + GOLD + "Compas du Géomètre</#8a5a00>.");
+        }
+        if (!s.tiers().isEmpty()) {
+            StringBuilder tiers = new StringBuilder(H + "Les paliers</bold></dark_purple>\n\nPuis l'autel demande :\n");
+            int shown = Math.min(7, s.tiers().size());
+            for (int i = 0; i < shown; i++) {
+                tiers.append(SOFT).append(i + 1).append(".</dark_gray> ").append(Text.escape(s.tiers().get(i))).append('\n');
+            }
+            if (s.tiers().size() > shown) {
+                tiers.append(SOFT).append("…\n");
+            }
+            tiers.append(GOLD).append('+').append(s.creditsPerTier()).append(" crédit").append(s.creditsPerTier() > 1 ? "s" : "").append(" chacun.</#8a5a00>");
+            pages.add(tiers.toString());
+            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nÀ plusieurs, vos offrandes s'additionnent sur l'autel"
+                    + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n" + SOFT + "Tes paliers : /claim.");
+        }
         pages.add(H + "Le bornage</bold></dark_purple>\n\nCompas en main :\n" + SOFT + "•</dark_gray> clic droit : ajoute ou retire le chunk où tu es ;\n"
                 + SOFT + "•</dark_gray> accroupi + clic droit : ta sélection et l'envoi.\n\nUn chunk coûte " + GOLD + s.chunkCost()
                 + " crédit" + (s.chunkCost() > 1 ? "s" : "") + "</#8a5a00>.");
         pages.add("Ton territoire doit rester d'un seul tenant.\n\nSeul celui qui a fait le rituel peut envoyer la demande.\n\n"
                 + SOFT + "Compas perdu ? Clic droit sur la magnétite de l'autel.");
+        pages.add(H + "Le passage</bold></dark_purple>\n\nUn arpenteur peut confier son compas à un autre membre : à l'autel, compas en main, "
+                + "clic droit sur la magnétite.\n\nL'héritier doit accepter." + (s.passageHours() > 0 ? "\n\n" + SOFT + "Un passage par faction toutes les "
+                + s.passageHours() + " h." : ""));
         pages.add(H + "Le jugement</bold></dark_purple>\n\nLes admins examinent ta demande.\n\n<dark_green>Acceptée</dark_green> : la terre est à vous, protégée.\n\n"
-                + "<dark_red>Refusée</dark_red> : l'étoile t'est rendue, le pacte est rompu. Il faudra refaire le rituel.");
+                + "<dark_red>Refusée</dark_red> : l'offrande t'est rendue, le pacte est rompu. Il faudra refaire le rituel.");
         pages.add("Les crédits non utilisés restent : reviens agrandir ton territoire avec ton compas.\n\nSuis ta demande avec "
                 + "<dark_purple>/claim</dark_purple>.\n\n\n" + SOFT + "<italic>Que tes frontières soient droites.");
         return pages;

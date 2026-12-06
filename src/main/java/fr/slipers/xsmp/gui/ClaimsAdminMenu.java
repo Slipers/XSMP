@@ -5,6 +5,7 @@ import fr.slipers.xsmp.apply.Application;
 import fr.slipers.xsmp.apply.Faction;
 import fr.slipers.xsmp.claim.ClaimManager;
 import fr.slipers.xsmp.claim.Ritual;
+import fr.slipers.xsmp.claim.RitualTiers;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -554,10 +555,14 @@ public final class ClaimsAdminMenu extends Screen {
             String tag = c.ownerTag(owner);
             text("<white>" + c.size(owner) + "</white> <gray>chunk(s) <dark_gray>• <white>" + c.credits(owner) + "</white> <gray>crédit(s) <dark_gray>• <white>"
                     + c.surveyorCount(owner) + "</white> <gray>arpenteur(s)");
-            int open = c.openPacts(owner).stream().mapToInt(ClaimManager.Pact::amount).sum();
+            int open = c.openPacts(owner).size();
             if (open > 0) {
-                text(GOLD + "✦ " + open + " étoile(s) offertes, demande pas encore envoyée.");
+                text(GOLD + "✦ " + open + " offrande(s) au rituel, demande pas encore envoyée.");
             }
+            RitualTiers.Offering next = plugin.ritual().offering(owner);
+            button(Icon.of(next.item()), GOLD + "Paliers du rituel <gray>(" + Ritual.stageLabel(next) + ")", List.of(
+                    "<gray>Prochaine offrande : <white>" + Text.escape(next.label()), "", "<yellow>▸ Clic : voir, remettre à l'Étoile, ±1 palier"),
+                    () -> new RitualTiersMenu(plugin, viewer, owner, new FactionClaims(plugin, viewer, owner, parent), true).open());
             button(Icon.of(Material.EMERALD), "<white>Crédits <gray>" + c.credits(owner), List.of("<gray>Chaque chunk coûte " + c.chunkCost() + " crédit(s).", "",
                     "<yellow>▸ Clic pour changer"), () -> askNumber("Crédits", List.of("<gray>Crédits de territoire de " + tag + "<gray>."), 0, 10_000, 1, c.credits(owner),
                     " cr.", v -> c.setCredits(owner, v)));
@@ -701,8 +706,36 @@ public final class ClaimsAdminMenu extends Screen {
                 saveConfig("claims.ritual.item", ITEMS.get(Math.floorMod(i + 1, ITEMS.size())).name());
                 refresh();
             });
-            configNumber(Icon.of(Material.EMERALD), "<white>Crédits par offrande", List.of("<gray>Crédits de territoire par étoile."),
+            configNumber(Icon.of(Material.EMERALD), "<white>Crédits de l'Étoile", List.of("<gray>Crédits de territoire du premier rituel."),
                     "claims.ritual.credits-per-item", 32, 1, 512, 4, " cr.", null);
+            List<RitualTiers.Offering> tiers = ritual.tiers();
+            String tierList = String.join(", ", tiers.stream().map(o -> o.item().name() + ":" + o.amount()).toList());
+            button(Icon.of(Material.DIAMOND), "<white>Paliers après l'Étoile <gray>(" + tiers.size() + ")", List.of(
+                    "<gray>Ce que l'autel demande ensuite, dans l'ordre.", "<gray>Au-delà du dernier, la quantité double.",
+                    "", "<yellow>▸ Clic pour modifier"), () -> askText("Paliers du rituel", List.of(
+                    "<gray>Une offrande par palier, séparées par des virgules :", "<white>MATIÈRE:quantité <dark_gray>(ex. IRON_INGOT:32, DIAMOND:16)",
+                    "<dark_gray>Vide = paliers par défaut."), tierList, 600, 4, s -> {
+                List<String> lines = new ArrayList<>();
+                for (String part : s.split("[,;\\n]")) {
+                    String line = part.strip();
+                    if (line.isEmpty()) {
+                        continue;
+                    }
+                    RitualTiers.Offering o = RitualTiers.parseLine(line, 1, 1);
+                    if (o == null) {
+                        return "Palier invalide : " + line + " (attendu MATIÈRE:quantité, ex. DIAMOND:16).";
+                    }
+                    lines.add(o.item().name() + ":" + o.amount());
+                }
+                saveConfig("claims.ritual.tiers", lines.isEmpty() ? RitualTiers.DEFAULT : lines);
+                return null;
+            }));
+            configNumber(Icon.of(Material.IRON_INGOT), "<white>Crédits par palier", List.of("<gray>Crédits donnés par chaque palier", "<gray>après l'Étoile."),
+                    "claims.ritual.credits-per-tier", 1, 0, 64, 1, " cr.", null);
+            configToggle(Icon.of(Material.IRON_SWORD), "<white>Gardiens de l'autel", "claims.ritual.battle", true,
+                    List.of("<gray>3 vagues de mobs défendent chaque", "<gray>offrande (perdue si tous tombent).", "<gray>La 3e : Le Géomètre Déchu."), null);
+            configNumber(Icon.of(Material.CLOCK), "<white>Délai du Passage du Compas", List.of("<gray>Heures entre deux passages", "<gray>d'un même territoire (0 = aucun)."),
+                    "claims.ritual.passage-cooldown-hours", 24, 0, 720, 1, " h", null);
             configToggle(Icon.of(Material.CLOCK), "<white>Seulement la nuit", "claims.ritual.night-only", true,
                     List.of("<gray>L'autel ne s'éveille qu'entre le", "<gray>coucher et le lever du soleil."), null);
             configNumber(Icon.of(Material.PLAYER_HEAD), "<white>Membres présents", List.of("<gray>Membres de la faction près de l'autel", "<gray>(1 pour un joueur solo)."),

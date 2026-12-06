@@ -416,7 +416,7 @@ claims:
   # et le Compas du Géomètre, qui sert à choisir ses chunks. Un admin valide chaque demande.
   ritual:
     item: NETHER_STAR
-    # Crédits de territoire par objet offert
+    # Crédits de territoire du premier rituel (1 objet : l'Étoile)
     credits-per-item: 32
     # L'autel ne s'éveille que la nuit
     night-only: true
@@ -430,6 +430,24 @@ claims:
     compasses: true
     # Le « Traité de l'Arpenteur » est donné une fois à chaque joueur
     book: true
+    # Après l'Étoile, chaque nouveau rituel demande le palier suivant (MATIÈRE:quantité), dans l'ordre.
+    # Au-delà du dernier, sa quantité double à chaque fois. Les membres présents peuvent additionner leurs objets.
+    # Suivi : /claim -> Paliers du rituel ; un admin peut remettre un territoire à l'Étoile (/xsmp -> Claims -> faction).
+    tiers:
+      - IRON_INGOT:32
+      - GOLD_INGOT:32
+      - DIAMOND:16
+      - DIAMOND:32
+      - NETHERITE_INGOT:4
+      - NETHERITE_INGOT:8
+      - NETHERITE_INGOT:16
+    # Crédits de territoire donnés par chaque palier
+    credits-per-tier: 1
+    # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, Le Géomètre Déchu),
+    # selon le nombre de membres présents. Si tous tombent ou s'éloignent, l'offrande est perdue.
+    battle: true
+    # Passage du Compas : heures entre deux transmissions du compas dans un même territoire (0 = aucun délai)
+    passage-cooldown-hours: 24
   # Crédits par chunk
   chunk-cost: 1
   # Chunks max par territoire (0 = illimité)

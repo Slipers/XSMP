@@ -6,6 +6,7 @@ import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -55,6 +56,7 @@ import org.joml.Vector3f;
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -75,7 +77,9 @@ public final class Ritual implements Listener {
     private static final int ZONE = AltarStructure.RADIUS + 1;
     private static final double PRESENCE_RADIUS = 12;
     private static final double TRACK_RADIUS = 24;
-    private static final int DURATION = 160;
+    /** Durée de l'élévation de l'offrande, puis du final (en ticks). */
+    private static final int ASCEND = 110;
+    private static final int FINALE = 50;
     private static final Color COPPER = Color.fromRGB(0xe0a96d);
 
     private final XSMPPlugin plugin;
@@ -97,6 +101,8 @@ public final class Ritual implements Listener {
     private BukkitTask watchTask;
     private BukkitTask ambientTask;
     private Performance current;
+    private RitualBattle battle;
+    private CompassPassage passage;
 
     public Ritual(XSMPPlugin plugin, GeometerCompass compass) {
         this.plugin = plugin;
@@ -144,6 +150,45 @@ public final class Ritual implements Listener {
         return cfg().getBoolean("claims.ritual.book", true);
     }
 
+    /** Crédits donnés par chaque palier après l'Étoile. */
+    public int creditsPerTier() {
+        return Math.max(0, Math.min(10_000, cfg().getInt("claims.ritual.credits-per-tier", 1)));
+    }
+
+    /** Les paliers après l'Étoile (claims.ritual.tiers ; au-delà du dernier, sa quantité double à chaque fois). */
+    public List<RitualTiers.Offering> tiers() {
+        return RitualTiers.parse(cfg().getStringList("claims.ritual.tiers"), creditsPerTier());
+    }
+
+    /** Ce que l'autel demande maintenant à ce territoire. */
+    public RitualTiers.Offering offering(String owner) {
+        return RitualTiers.at(plugin.claims().stage(owner), tiers(), item(), creditsPerItem());
+    }
+
+    /** Ce que l'autel demande à un stade donné (menus). */
+    public RitualTiers.Offering offeringAt(int stage) {
+        return RitualTiers.at(stage, tiers(), item(), creditsPerItem());
+    }
+
+    /** Les gardiens de l'autel (3 vagues) défendent-ils chaque offrande ? */
+    public boolean battle() {
+        return cfg().getBoolean("claims.ritual.battle", true);
+    }
+
+    /** Heures entre deux Passages du Compas d'un même territoire (0 = sans attente). */
+    public int passageCooldownHours() {
+        return Math.max(0, Math.min(720, cfg().getInt("claims.ritual.passage-cooldown-hours", 24)));
+    }
+
+    /** Le Passage du Compas (null avant le démarrage). */
+    public CompassPassage passage() {
+        return passage;
+    }
+
+    GeometerCompass compass() {
+        return compass;
+    }
+
     // ───────────────────────────── Fichier ─────────────────────────────
 
     public void load() {
@@ -188,6 +233,14 @@ public final class Ritual implements Listener {
     }
 
     public void start() {
+        if (battle == null) {
+            battle = new RitualBattle(plugin);
+            Bukkit.getPluginManager().registerEvents(battle, plugin);
+        }
+        if (passage == null) {
+            passage = new CompassPassage(plugin, this, compass);
+            Bukkit.getPluginManager().registerEvents(passage, plugin);
+        }
         if (ambientTask == null) {
             ambientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::ambient, 40L, 20L);
         }
@@ -196,10 +249,20 @@ public final class Ritual implements Listener {
         }
     }
 
-    /** Arrêt du serveur : un rituel en cours est accompli tout de suite (l'étoile n'est jamais perdue). */
+    /**
+     * Arrêt du serveur : un rituel dont les gardiens sont vaincus est accompli tout de suite ; sinon il est interrompu
+     * et l'offrande rendue. Un Passage du Compas en cours est annulé (le compas reste à son arpenteur).
+     */
     public void shutdown() {
         if (current != null) {
-            complete(current, false);
+            if (current.phase == Phase.FINALE) {
+                complete(current, false);
+            } else {
+                abort(current, "redémarrage du serveur");
+            }
+        }
+        if (passage != null) {
+            passage.shutdown();
         }
         if (watchTask != null) {
             watchTask.cancel();
@@ -230,6 +293,18 @@ public final class Ritual implements Listener {
         return w == null ? null : new Location(w, x + 0.5, y + 2, z + 0.5);
     }
 
+    /** Ce joueur est-il près de l'autel (même monde, à moins de {@code radius} blocs) ? */
+    public boolean nearAltar(Player p, double radius) {
+        Location c = altarLocation();
+        return c != null && p.getWorld() == c.getWorld() && p.getLocation().distanceSquared(c) <= radius * radius;
+    }
+
+    /** Un compas à rendre à ce joueur à sa prochaine connexion. */
+    void oweCompass(UUID player) {
+        owedCompass.add(player);
+        save();
+    }
+
     /**
      * Bâtit l'autel sous les pieds de l'admin (son sol devient celui de l'autel). Rend une erreur ou null.
      * L'ancien autel (s'il y en avait un) reste en place mais n'est plus protégé.
@@ -253,6 +328,9 @@ public final class Ritual implements Listener {
         }
         if (current != null) {
             return "Un rituel est en cours : attends qu'il se termine.";
+        }
+        if (passage != null && passage.busy()) {
+            return "Un Passage du Compas est en cours : attends qu'il se termine.";
         }
         for (int dx = -AltarStructure.RADIUS; dx <= AltarStructure.RADIUS; dx++) {
             for (int dz = -AltarStructure.RADIUS; dz <= AltarStructure.RADIUS; dz++) {
@@ -318,7 +396,7 @@ public final class Ritual implements Listener {
         return t >= 12542 && t <= 23459;
     }
 
-    private void setBulbs(boolean lit) {
+    void setBulbs(boolean lit) {
         World w = placed ? Bukkit.getWorld(world) : null;
         if (w == null || !w.isChunkLoaded(x >> 4, z >> 4)) {
             return;
@@ -385,7 +463,8 @@ public final class Ritual implements Listener {
     public ItemStack book() {
         ClaimManager claims = plugin.claims();
         return RitualBook.create(new RitualBook.Settings(ClaimManager.itemName(item()), creditsPerItem(), Math.max(1, claims.chunkCost()),
-                minMembers(), nightOnly(), altarLabel()));
+                minMembers(), nightOnly(), altarLabel(), tiers().stream().map(RitualTiers.Offering::label).toList(), creditsPerTier(), battle(),
+                passageCooldownHours()));
     }
 
     /** Donne le livre une seule fois (nouveau joueur accepté, ou ancien joueur à sa connexion). */
@@ -424,7 +503,7 @@ public final class Ritual implements Listener {
                 + "accroupi + clic droit pour envoyer ta demande.");
     }
 
-    private static void give(Player p, ItemStack item) {
+    static void give(Player p, ItemStack item) {
         for (ItemStack rest : p.getInventory().addItem(item).values()) {
             p.getWorld().dropItemNaturally(p.getLocation(), rest);
         }
@@ -490,16 +569,21 @@ public final class Ritual implements Listener {
         }
         ClaimManager claims = plugin.claims();
         if (claims.isSurveyor(p.getUniqueId(), claims.ownerOf(p))) {
-            if (compass.has(p)) {
-                Text.send(p, "<prefix><gray>La magnétite vibre doucement : ton compas est déjà avec toi.");
+            if (p.getUniqueId().equals(compass.owner(hand)) && passage != null) {
+                passage.open(p); // Passage du Compas : choisir l'héritier
+            } else if (compass.has(p)) {
+                Text.send(p, "<prefix><gray>La magnétite vibre doucement : ton compas est déjà avec toi. <dark_gray>(tiens-le en main et clique "
+                        + "la magnétite pour le transmettre à un autre membre : le Passage du Compas)");
             } else {
                 give(p, compass.create(p));
                 Text.send(p, "<prefix><#ffd27f>✦ L'autel te confie un nouveau Compas du Géomètre.");
                 p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f);
             }
         } else {
-            Text.send(p, "<prefix><gray>La magnétite est froide. Jette " + Text.escape(RitualBook.article(ClaimManager.itemName(item())))
-                    + " sur l'autel" + (nightOnly() ? ", de nuit," : "") + " pour sceller un pacte. <dark_gray>(Traité de l'Arpenteur : /claim livre)");
+            RitualTiers.Offering o = offering(claims.ownerOf(p));
+            String what = o.star() ? RitualBook.article(ClaimManager.itemName(o.item())) : o.label();
+            Text.send(p, "<prefix><gray>La magnétite est froide. Jette " + Text.escape(what) + " sur l'autel" + (nightOnly() ? ", de nuit," : "")
+                    + " pour sceller un pacte" + (o.star() ? "" : " (" + stageLabel(o) + ")") + ". <dark_gray>(Traité de l'Arpenteur : /claim livre)");
         }
     }
 
@@ -519,7 +603,7 @@ public final class Ritual implements Listener {
     public void onDrop(PlayerDropItemEvent event) {
         Item item = event.getItemDrop();
         Location c = altarLocation();
-        if (c == null || item.getItemStack().getType() != item() || !plugin.claims().enabled()) {
+        if (c == null || !plugin.claims().enabled() || !offeringMaterial(item.getItemStack().getType())) {
             return;
         }
         Location l = event.getPlayer().getLocation();
@@ -531,6 +615,19 @@ public final class Ritual implements Listener {
         if (watchTask == null) {
             watchTask = Bukkit.getScheduler().runTaskTimer(plugin, this::watch, 2L, 2L);
         }
+    }
+
+    /** L'Étoile ou l'objet d'un palier (les autres objets jetés près de l'autel sont ignorés). */
+    private boolean offeringMaterial(Material m) {
+        if (m == item()) {
+            return true;
+        }
+        for (RitualTiers.Offering o : tiers()) {
+            if (o.item() == m) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void watch() {
@@ -564,9 +661,13 @@ public final class Ritual implements Listener {
                 && l.getY() >= y + 0.9 && l.getY() <= y + 3.2;
     }
 
+    /**
+     * Un objet arrive sur l'autel. Il doit être celui que le territoire doit offrir maintenant (l'Étoile, puis les paliers) ;
+     * les objets jetés par les membres s'additionnent jusqu'à la quantité demandée.
+     */
     private void arrive(Item item, UUID thrower) {
         Player p = Bukkit.getPlayer(thrower);
-        if (p == null) {
+        if (p == null || !item.isValid()) {
             return;
         }
         String error = conditions(p);
@@ -574,7 +675,82 @@ public final class Ritual implements Listener {
             reject(item, p, error);
             return;
         }
-        begin(item, p);
+        String owner = plugin.claims().ownerOf(p);
+        RitualTiers.Offering o = offering(owner);
+        if (item.getItemStack().getType() != o.item()) {
+            reject(item, p, "il attend " + o.label() + " (" + stageLabel(o) + ").");
+            return;
+        }
+        List<Item> pool = pool(owner, o.item());
+        int sum = 0;
+        for (Item i : pool) {
+            sum += i.getItemStack().getAmount();
+        }
+        if (sum < o.amount()) {
+            Location l = item.getLocation();
+            l.getWorld().spawnParticle(Particle.ENCHANT, l, 12, 0.3, 0.3, 0.3, 0.5);
+            l.getWorld().playSound(l, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.6f + 0.8f * sum / o.amount());
+            String msg = "<#ffd27f>✦ L'autel attend <white>" + sum + " / " + o.amount() + "</white> × " + Text.escape(ClaimManager.itemName(o.item()))
+                    + " <dark_gray>(" + stageLabel(o) + ")";
+            for (Player m : nearMembers(owner)) {
+                m.sendActionBar(Text.mm(msg));
+            }
+            return;
+        }
+        consume(pool, o.amount());
+        begin(p, owner, o);
+    }
+
+    /** « l'Étoile » ou « palier 3 » */
+    public static String stageLabel(RitualTiers.Offering o) {
+        return o.star() ? "pacte de l'Étoile" : "palier " + o.stage();
+    }
+
+    /** Les objets de ce type posés sur l'autel par les membres du territoire. */
+    private List<Item> pool(String owner, Material m) {
+        List<Item> list = new ArrayList<>();
+        World w = Bukkit.getWorld(world);
+        if (w == null) {
+            return list;
+        }
+        for (Entity e : w.getNearbyEntities(new Location(w, x + 0.5, y + 2, z + 0.5), 2.5, 2.5, 2.5)) {
+            if (e instanceof Item i && i.isValid() && i.getItemStack().getType() == m && onDais(i.getLocation())) {
+                UUID by = i.getThrower();
+                if (by != null && plugin.claims().isMember(by, owner)) {
+                    list.add(i);
+                }
+            }
+        }
+        return list;
+    }
+
+    /** Prend {@code amount} objets dans le tas ; le surplus est repoussé vers son lanceur. */
+    private void consume(List<Item> pool, int amount) {
+        int need = amount;
+        for (Item i : pool) {
+            ItemStack s = i.getItemStack();
+            int take = Math.min(need, s.getAmount());
+            need -= take;
+            if (take >= s.getAmount()) {
+                i.remove();
+                continue;
+            }
+            s.setAmount(s.getAmount() - take);
+            i.setItemStack(s);
+            push(i, i.getThrower() == null ? null : Bukkit.getPlayer(i.getThrower()));
+        }
+    }
+
+    private void push(Item item, Player toward) {
+        Location l = item.getLocation();
+        Vector back = toward != null && toward.getWorld() == l.getWorld()
+                ? toward.getLocation().toVector().subtract(l.toVector())
+                : new Vector(l.getX() - (x + 0.5), 0, l.getZ() - (z + 0.5));
+        back.setY(0);
+        if (back.lengthSquared() < 0.01) {
+            back = new Vector(1, 0, 0);
+        }
+        item.setVelocity(back.normalize().multiply(0.45).setY(0.35));
     }
 
     /** Pourquoi l'autel refuse le rituel de ce joueur maintenant (null = il l'accepte). */
@@ -586,6 +762,9 @@ public final class Ritual implements Listener {
         if (current != null) {
             return "un rituel est déjà en cours, attends qu'il s'achève.";
         }
+        if (passage != null && passage.busy()) {
+            return "un Passage du Compas est en cours, attends qu'il s'achève.";
+        }
         if (plugin.applications().isWaiting(p)) {
             return "ta candidature n'est pas encore acceptée.";
         }
@@ -595,6 +774,9 @@ public final class Ritual implements Listener {
         }
         if (nightOnly() && !isNight(w)) {
             return "il dort. Reviens à la nuit tombée.";
+        }
+        if (battle() && w.getDifficulty() == Difficulty.PEACEFUL) {
+            return "le monde est en Paisible : les gardiens de l'autel ne peuvent pas s'éveiller.";
         }
         String owner = claims.ownerOf(p);
         int need = needed(owner);
@@ -613,27 +795,28 @@ public final class Ritual implements Listener {
     }
 
     private int present(String owner) {
+        return nearMembers(owner).size();
+    }
+
+    /** Les membres du territoire près de l'autel (vivants, pas spectateurs). */
+    List<Player> nearMembers(String owner) {
+        List<Player> list = new ArrayList<>();
         Location c = altarLocation();
         if (c == null) {
-            return 0;
+            return list;
         }
-        int n = 0;
         for (Player p : c.getWorld().getPlayers()) {
             if (p.getGameMode() != GameMode.SPECTATOR && !p.isDead() && p.getLocation().distanceSquared(c) <= PRESENCE_RADIUS * PRESENCE_RADIUS
                     && plugin.claims().isMember(p.getUniqueId(), owner)) {
-                n++;
+                list.add(p);
             }
         }
-        return n;
+        return list;
     }
 
     private void reject(Item item, Player p, String why) {
         Location l = item.getLocation();
-        Vector back = p.getLocation().toVector().subtract(l.toVector());
-        if (back.lengthSquared() > 0.01) {
-            back.normalize().multiply(0.45);
-        }
-        item.setVelocity(back.setY(0.35));
+        push(item, p);
         l.getWorld().spawnParticle(Particle.SMOKE, l, 12, 0.2, 0.2, 0.2, 0.02);
         l.getWorld().playSound(l, Sound.BLOCK_BEACON_DEACTIVATE, 0.8f, 1.4f);
         if (cooldown(p, 1500)) {
@@ -641,33 +824,39 @@ public final class Ritual implements Listener {
         }
     }
 
-    /** Un rituel en cours. */
+    private enum Phase { ASCENSION, BATTLE, FINALE }
+
+    /** Un rituel en cours : l'offrande s'élève, les gardiens la défendent, puis le pacte est scellé. */
     private final class Performance {
         final UUID thrower;
         final String name;
         final String owner;
-        final int amount;
+        final RitualTiers.Offering offering;
         final ItemDisplay star;
         BukkitTask task;
-        int tick;
+        Phase phase = Phase.ASCENSION;
+        int phaseTick;
+        RitualBattle.Fight fight;
 
-        Performance(UUID thrower, String name, String owner, int amount, ItemDisplay star) {
+        Performance(UUID thrower, String name, String owner, RitualTiers.Offering offering, ItemDisplay star) {
             this.thrower = thrower;
             this.name = name;
             this.owner = owner;
-            this.amount = amount;
+            this.offering = offering;
             this.star = star;
         }
     }
 
-    private void begin(Item item, Player p) {
-        int amount = item.getItemStack().getAmount();
-        Material offered = item.getItemStack().getType();
-        item.remove();
+    /** Un rituel est-il en cours ? */
+    public boolean performing() {
+        return current != null;
+    }
+
+    private void begin(Player p, String owner, RitualTiers.Offering o) {
         World w = Bukkit.getWorld(world);
         Location c = new Location(w, x + 0.5, y + 2.3, z + 0.5);
         ItemDisplay star = w.spawn(c, ItemDisplay.class, d -> {
-            d.setItemStack(new ItemStack(offered));
+            d.setItemStack(new ItemStack(o.item()));
             d.setPersistent(false);
             d.setBillboard(Display.Billboard.FIXED);
             d.setBrightness(new Display.Brightness(15, 15));
@@ -676,11 +865,18 @@ public final class Ritual implements Listener {
             d.setTeleportDuration(2);
             d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(0.9f, 0.9f, 0.9f), new AxisAngle4f()));
         });
-        current = new Performance(p.getUniqueId(), p.getName(), plugin.claims().ownerOf(p), amount, star);
+        current = new Performance(p.getUniqueId(), p.getName(), owner, o, star);
         setBulbs(false);
         w.playSound(c, Sound.BLOCK_BEACON_ACTIVATE, 1.5f, 0.8f);
         w.playSound(c, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.2f, 0.7f);
         p.sendActionBar(Text.mm("<#ffd27f>✦ L'autel accepte ton offrande..."));
+        if (battle()) {
+            for (Player m : nearMembers(owner)) {
+                Text.send(m, "<prefix><#ffd27f>✦ L'autel accepte l'offrande de " + Text.escape(p.getName()) + "</#ffd27f> <gray>(" + Text.escape(o.label())
+                        + ") : ses gardiens vont s'éveiller. <white>Restez près de lui et défendez-la</white> — trois vagues, la dernière est terrible. "
+                        + "Si vous tombez tous, l'offrande est perdue.");
+            }
+        }
         Performance r = current;
         r.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> step(r), 1L, 1L);
     }
@@ -690,42 +886,111 @@ public final class Ritual implements Listener {
             r.task.cancel();
             return;
         }
-        int t = ++r.tick;
         World w = Bukkit.getWorld(world);
         if (w == null) {
-            complete(r, false);
+            abort(r, "l'autel est introuvable");
             return;
         }
-        double rise = Math.min(1.0, t / 140.0);
+        r.phaseTick++;
+        switch (r.phase) {
+            case ASCENSION -> ascend(r, w);
+            case BATTLE -> defend(r, w);
+            case FINALE -> finale(r, w);
+        }
+    }
+
+    /** L'offrande s'élève et les piliers s'éveillent un à un. */
+    private void ascend(Performance r, World w) {
+        int t = r.phaseTick;
+        double rise = Math.min(1.0, t / 100.0);
         double ease = rise * rise * (3 - 2 * rise);
         Location s = new Location(w, x + 0.5, y + 2.3 + ease * 2.2, z + 0.5);
-        if (t % 2 == 0 && r.star.isValid()) {
-            s.setYaw((t * 9) % 360);
-            r.star.teleport(s);
-        }
-        if (t % 2 == 0) {
-            for (int i = 0; i < 2; i++) {
-                double a = t * 0.22 + i * Math.PI;
-                w.spawnParticle(Particle.END_ROD, s.getX() + Math.cos(a) * 0.9, s.getY() - 0.2, s.getZ() + Math.sin(a) * 0.9, 1, 0, 0, 0, 0);
-            }
-        }
-        if (t % 4 == 0) {
-            w.spawnParticle(Particle.ENCHANT, x + 0.5, y + 2.2, z + 0.5, 14, 0.7, 0.3, 0.7, 1.0);
-        }
+        spin(r, s, t, 9);
+        orbit(w, s, t);
         for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
-            int at = 20 + i * 28;
+            int at = 15 + i * 20;
             if (t == at) {
                 awaken(w, i);
-            } else if (t > at && t < DURATION - 5 && t % 3 == 0) {
+            } else if (t > at && t % 3 == 0) {
                 beam(w, pillarTop(w, i), s);
             }
         }
-        if (t == 130) {
+        if (t == 90) {
+            if (battle()) {
+                w.playSound(s, Sound.ENTITY_WARDEN_HEARTBEAT, 2f, 0.6f);
+                w.playSound(s, Sound.BLOCK_BELL_RESONATE, 1.5f, 0.6f);
+            } else {
+                w.playSound(s, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.5f, 0.7f);
+                w.playSound(s, Sound.BLOCK_CONDUIT_ACTIVATE, 1.5f, 1.0f);
+            }
+            w.spawnParticle(Particle.REVERSE_PORTAL, s, 80, 0.6, 0.6, 0.6, 0.05);
+        }
+        if (t < ASCEND) {
+            return;
+        }
+        r.phaseTick = 0;
+        if (battle()) {
+            r.phase = Phase.BATTLE;
+            if (r.star.isValid()) {
+                r.star.setGlowColorOverride(Color.fromRGB(0xc792ff));
+            }
+            r.fight = battle.start(r.owner, new Location(w, x + 0.5, y + 1, z + 0.5));
+        } else {
+            r.phase = Phase.FINALE;
+        }
+    }
+
+    /** Les gardiens attaquent : l'offrande flotte au-dessus de l'autel tant qu'ils ne sont pas vaincus. */
+    private void defend(Performance r, World w) {
+        int t = r.phaseTick;
+        Location s = top(w).add(0, Math.sin(t / 15.0) * 0.15, 0);
+        spin(r, s, t, 4);
+        if (t % 8 == 0) {
+            for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
+                beam(w, pillarTop(w, i), s);
+            }
+        }
+        if (t % 10 == 0) {
+            w.spawnParticle(Particle.ENCHANT, x + 0.5, y + 2.2, z + 0.5, 8, 0.7, 0.3, 0.7, 1.0);
+        }
+        RitualBattle.State state = r.fight.tick();
+        if (state == RitualBattle.State.WON) {
+            r.fight.end();
+            r.fight = null;
+            r.phase = Phase.FINALE;
+            r.phaseTick = 0;
+            if (r.star.isValid()) {
+                r.star.setGlowColorOverride(ClaimManager.GOLD);
+            }
+            Title title = Title.title(Text.mm("<#ffd27f>✦ Les gardiens sont vaincus ✦"), Text.mm("<gray>L'autel reconnaît votre offrande"),
+                    Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500)));
+            for (Player m : w.getPlayers()) {
+                if (m.getLocation().distanceSquared(s) < 48 * 48) {
+                    m.showTitle(title);
+                }
+            }
+        } else if (state == RitualBattle.State.LOST) {
+            fail(r, r.fight.failure());
+        }
+    }
+
+    /** Le pacte est scellé : foudre, totems. */
+    private void finale(Performance r, World w) {
+        int t = r.phaseTick;
+        Location s = top(w);
+        spin(r, s, t, 15);
+        orbit(w, s, t);
+        if (t % 3 == 0) {
+            for (int i = 0; i < AltarStructure.PILLARS.length; i++) {
+                beam(w, pillarTop(w, i), s);
+            }
+        }
+        if (t == 20) {
             w.playSound(s, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.5f, 0.7f);
             w.playSound(s, Sound.BLOCK_CONDUIT_ACTIVATE, 1.5f, 1.0f);
             w.spawnParticle(Particle.REVERSE_PORTAL, s, 80, 0.6, 0.6, 0.6, 0.05);
         }
-        if (t >= DURATION) {
+        if (t >= FINALE) {
             if (lightning()) {
                 w.strikeLightningEffect(new Location(w, x + 0.5, y + 2, z + 0.5));
             }
@@ -736,12 +1001,35 @@ public final class Ritual implements Listener {
         }
     }
 
-    private Location pillarTop(World w, int i) {
+    private Location top(World w) {
+        return new Location(w, x + 0.5, y + 4.5, z + 0.5);
+    }
+
+    private static void spin(Performance r, Location s, int t, int speed) {
+        if (t % 2 == 0 && r.star.isValid()) {
+            s.setYaw((t * speed) % 360);
+            r.star.teleport(s);
+        }
+    }
+
+    private void orbit(World w, Location s, int t) {
+        if (t % 2 == 0) {
+            for (int i = 0; i < 2; i++) {
+                double a = t * 0.22 + i * Math.PI;
+                w.spawnParticle(Particle.END_ROD, s.getX() + Math.cos(a) * 0.9, s.getY() - 0.2, s.getZ() + Math.sin(a) * 0.9, 1, 0, 0, 0, 0);
+            }
+        }
+        if (t % 4 == 0) {
+            w.spawnParticle(Particle.ENCHANT, x + 0.5, y + 2.2, z + 0.5, 14, 0.7, 0.3, 0.7, 1.0);
+        }
+    }
+
+    Location pillarTop(World w, int i) {
         int[] p = AltarStructure.PILLARS[i];
         return new Location(w, x + p[0] + 0.5, y + AltarStructure.BULB_HEIGHT + 0.5, z + p[1] + 0.5);
     }
 
-    private void awaken(World w, int i) {
+    void awaken(World w, int i) {
         Location top = pillarTop(w, i);
         setBulb(w, i, true);
         w.spawnParticle(Particle.SOUL_FIRE_FLAME, top.clone().add(0, -2, 0), 24, 0.15, 1.3, 0.15, 0.01);
@@ -750,7 +1038,7 @@ public final class Ritual implements Listener {
         w.playSound(top, Sound.BLOCK_COPPER_BULB_TURN_ON, 1f, 1f);
     }
 
-    private static void beam(World w, Location from, Location to) {
+    static void beam(World w, Location from, Location to) {
         Particle.DustOptions dust = new Particle.DustOptions(COPPER, 0.8f);
         Vector step = to.toVector().subtract(from.toVector()).multiply(1.0 / 12);
         Location at = from.clone();
@@ -760,22 +1048,92 @@ public final class Ritual implements Listener {
         }
     }
 
-    /** Fin du rituel : crédits, pacte, compas, annonces. {@code effects} = faux à l'arrêt du serveur. */
+    /** Les gardiens ont gagné : l'offrande vole en éclats, elle est perdue. */
+    private void fail(Performance r, String why) {
+        if (r.task != null) {
+            r.task.cancel();
+        }
+        if (r.fight != null) {
+            r.fight.end();
+        }
+        current = null;
+        World w = Bukkit.getWorld(world);
+        Location s = r.star.isValid() ? r.star.getLocation() : altarLocation();
+        if (r.star.isValid()) {
+            r.star.remove();
+        }
+        if (w != null && s != null) {
+            w.spawnParticle(Particle.ITEM, s, 40, 0.2, 0.2, 0.2, 0.15, new ItemStack(r.offering.item()));
+            w.spawnParticle(Particle.LARGE_SMOKE, s, 30, 0.4, 0.4, 0.4, 0.03);
+            w.playSound(s, Sound.BLOCK_GLASS_BREAK, 1.5f, 0.5f);
+            w.playSound(s, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 1.5f, 0.6f);
+            w.playSound(s, Sound.BLOCK_BEACON_DEACTIVATE, 1.5f, 0.6f);
+        }
+        setBulbs(false);
+        ClaimManager claims = plugin.claims();
+        String reason = why == null ? "les gardiens l'ont emporté." : why;
+        plugin.getLogger().info("Rituel échoué (" + r.name + " pour " + claims.ownerName(r.owner) + ", " + stageLabel(r.offering) + ") : " + reason
+                + " Offrande perdue : " + r.offering.amount() + " × " + r.offering.item().name() + ".");
+        String text = "<prefix><#ff5e5e>✖ Le rituel a échoué</#ff5e5e> <gray>: " + Text.escape(reason) + " L'offrande (<white>"
+                + Text.escape(r.offering.label()) + "</white>) est perdue.";
+        Title title = Title.title(Text.mm("<#ff5e5e>✖ Le rituel a échoué"), Text.mm("<gray>L'offrande est perdue"),
+                Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofSeconds(1)));
+        for (UUID u : claims.members(r.owner)) {
+            Player m = Bukkit.getPlayer(u);
+            if (m != null) {
+                Text.send(m, text);
+                if (s != null && m.getWorld() == s.getWorld() && m.getLocation().distanceSquared(s) < 64 * 64) {
+                    m.showTitle(title);
+                }
+            }
+        }
+    }
+
+    /** Interrompu sans faute des joueurs (arrêt du serveur, monde introuvable) : l'offrande est rendue. */
+    private void abort(Performance r, String why) {
+        if (r.task != null) {
+            r.task.cancel();
+        }
+        if (r.fight != null) {
+            r.fight.end();
+        }
+        if (r.star.isValid()) {
+            r.star.remove();
+        }
+        current = null;
+        setBulbs(false);
+        plugin.claims().returnItems(r.thrower, r.offering.item(), r.offering.amount());
+        plugin.getLogger().info("Rituel interrompu (" + why + ") : " + r.offering.amount() + " × " + r.offering.item().name() + " rendu(s) à " + r.name + ".");
+        Player p = Bukkit.getPlayer(r.thrower);
+        if (p != null) {
+            Text.send(p, "<prefix><gray>✦ Le rituel a été interrompu (" + Text.escape(why) + ") : ton offrande t'est rendue.");
+        }
+    }
+
+    /** Fin du rituel : crédits, pacte, palier suivant, compas, annonces. {@code effects} = faux à l'arrêt du serveur. */
     private void complete(Performance r, boolean effects) {
         if (r.task != null) {
             r.task.cancel();
+        }
+        if (r.fight != null) {
+            r.fight.end();
         }
         if (r.star.isValid()) {
             r.star.remove();
         }
         current = null;
         ClaimManager claims = plugin.claims();
-        int credits = r.amount * creditsPerItem();
-        claims.addPact(r.owner, new ClaimManager.Pact(r.thrower, r.name, item().name(), r.amount, credits, System.currentTimeMillis()));
-        plugin.getLogger().info("Rituel accompli par " + r.name + " pour " + claims.ownerName(r.owner) + " : " + r.amount + " × " + item().name()
-                + " = " + credits + " crédits.");
+        RitualTiers.Offering o = r.offering;
+        int credits = o.credits();
+        claims.addPact(r.owner, new ClaimManager.Pact(r.thrower, r.name, o.item().name(), o.amount(), credits, System.currentTimeMillis()));
+        claims.advanceStage(r.owner);
+        RitualTiers.Offering next = offering(r.owner);
+        plugin.getLogger().info("Rituel accompli (" + stageLabel(o) + ") par " + r.name + " pour " + claims.ownerName(r.owner) + " : " + o.amount()
+                + " × " + o.item().name() + " = " + credits + " crédit(s).");
         String tag = claims.ownerTag(r.owner);
         boolean personal = ClaimManager.isPersonal(r.owner);
+        String head = o.star() ? "✦ Le pacte est scellé ✦" : "✦ Palier " + o.stage() + " franchi ✦";
+        String gain = "<white>" + credits + "</white> crédit" + (credits > 1 ? "s" : "") + " de territoire";
         Player p = Bukkit.getPlayer(r.thrower);
         if (p == null) {
             owedCompass.add(r.thrower);
@@ -784,32 +1142,36 @@ public final class Ritual implements Listener {
             if (!compass.has(p)) {
                 give(p, compass.create(p));
             }
-            p.showTitle(Title.title(Text.mm("<#ffd27f>✦ Le pacte est scellé ✦"),
-                    Text.mm("<gray>+<white>" + credits + "</white> crédits de territoire" + (personal ? "" : " pour " + tag)),
+            p.showTitle(Title.title(Text.mm("<#ffd27f>" + head), Text.mm("<gray>+" + gain + (personal ? "" : " pour " + tag)),
                     Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(4), Duration.ofSeconds(1))));
-            Text.send(p, "<prefix><#ffd27f>✦ Le pacte est scellé.</#ffd27f> <gray>Les quatre piliers t'ont reconnu, <white>" + Text.escape(r.name)
-                    + "</white>. " + (personal ? "Tu reçois" : tag + " <gray>reçoit") + " <white>" + credits + "</white> crédits de territoire.");
+            Text.send(p, "<prefix><#ffd27f>" + (o.star() ? "✦ Le pacte est scellé." : "✦ Palier " + o.stage() + " franchi.")
+                    + "</#ffd27f> <gray>Les quatre piliers t'ont reconnu, <white>" + Text.escape(r.name) + "</white>. "
+                    + (personal ? "Tu reçois" : tag + " <gray>reçoit") + " " + gain + ".");
             Text.send(p, "<prefix><gray>Le <#ffd27f>Compas du Géomètre</#ffd27f> est lié à toi : <white>clic droit</white> pour ajouter le chunk où tu es, "
                     + "<white>accroupi + clic droit</white> pour envoyer ta demande aux admins. Suivi : <white>/claim");
+            Text.send(p, "<prefix><dark_gray>Prochaine offrande à l'autel : <gray>" + Text.escape(next.label()) + " <dark_gray>(" + stageLabel(next)
+                    + ", +" + next.credits() + " crédit" + (next.credits() > 1 ? "s" : "") + ")");
         }
         if (effects) {
             Location c = altarLocation();
+            String what = o.star() ? "une étoile" : Text.escape(o.label());
             for (UUID u : claims.members(r.owner)) {
                 Player m = Bukkit.getPlayer(u);
-                if (m != null && m != p && c != null && m.getWorld() == c.getWorld() && m.getLocation().distanceSquared(c) < 40 * 40) {
-                    m.showTitle(Title.title(Text.mm("<#ffd27f>✦ Le pacte est scellé ✦"), Text.mm("<gray>" + Text.escape(r.name) + " a offert une étoile à l'autel"),
+                if (m != null && m != p && c != null && m.getWorld() == c.getWorld() && m.getLocation().distanceSquared(c) < 48 * 48) {
+                    m.showTitle(Title.title(Text.mm("<#ffd27f>" + head), Text.mm("<gray>" + Text.escape(r.name) + " a offert " + what + " à l'autel"),
                             Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(3), Duration.ofSeconds(1))));
                 }
             }
             if (announce()) {
-                for (Player o : Text.audience()) {
-                    Text.send(o, "<prefix><#ffd27f>✦</#ffd27f> <white>" + Text.escape(r.name) + "</white> <gray>a accompli le rituel de l'Étoile"
+                String done = o.star() ? "a accompli le rituel de l'Étoile" : "a franchi le palier " + o.stage() + " du rituel";
+                for (Player other : Text.audience()) {
+                    Text.send(other, "<prefix><#ffd27f>✦</#ffd27f> <white>" + Text.escape(r.name) + "</white> <gray>" + done
                             + (personal ? "" : " pour " + tag) + "<gray> !");
                 }
             }
             for (Player admin : Bukkit.getOnlinePlayers()) {
                 if (admin.hasPermission(Perms.ADMIN) && !announce()) {
-                    Text.send(admin, "<prefix><dark_gray>Rituel accompli par " + Text.escape(r.name) + " (" + credits + " crédits).");
+                    Text.send(admin, "<prefix><dark_gray>Rituel accompli par " + Text.escape(r.name) + " (" + stageLabel(o) + ", " + credits + " crédit(s)).");
                 }
             }
             Bukkit.getScheduler().runTaskLater(plugin, () -> {

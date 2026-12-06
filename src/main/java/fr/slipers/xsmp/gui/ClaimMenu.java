@@ -2,8 +2,10 @@ package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.claim.ClaimManager;
+import fr.slipers.xsmp.claim.CompassPassage;
 import fr.slipers.xsmp.claim.GeometerCompass;
 import fr.slipers.xsmp.claim.Ritual;
+import fr.slipers.xsmp.claim.RitualTiers;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -122,6 +124,24 @@ public final class ClaimMenu extends Screen {
         }
         button(Icon.of(Material.LODESTONE), GOLD + "Le rituel de l'Étoile", List.of("<gray>Où est l'autel, comment faire,", "<gray>le Traité de l'Arpenteur.",
                 "", "<yellow>▸ Clic pour ouvrir"), () -> new RitualScreen(plugin, viewer).open());
+        if (claims.enabled()) {
+            RitualTiers.Offering next = ritual.offering(owner);
+            button(Icon.of(next.item()), GOLD + "Paliers du rituel <gray>(" + Ritual.stageLabel(next) + ")", List.of(
+                    "<gray>Prochaine offrande : <white>" + Text.escape(next.label()), "<gray>+" + next.credits() + " crédit(s) de territoire.", "",
+                    "<yellow>▸ Clic pour voir tous les paliers"),
+                    () -> new RitualTiersMenu(plugin, viewer, owner, new ClaimMenu(plugin, viewer), false).open());
+        }
+        if (surveyor && !personal && ritual.passage() != null) {
+            long wait = ritual.passage().cooldownLeft(owner);
+            button(compassIcon(plugin), GOLD + "Passer le compas", List.of("<gray>Transmettre ton Compas du Géomètre", "<gray>à un autre membre, à l'autel.",
+                    wait > 0 ? "<dark_gray>Possible dans " + CompassPassage.duration(wait) + "." : "", "<yellow>▸ Clic pour ouvrir"),
+                    () -> new CompassPassageMenu(plugin, viewer).open());
+        }
+        if (ritual.passage() != null && ritual.passage().offerFor(id) != null) {
+            CompassPassage.Offer o = ritual.passage().offerFor(id);
+            button(compassIcon(plugin), GREEN + "<bold>✦ Compas proposé", List.of("<white>" + Text.escape(o.giverName()) + " <gray>veut te transmettre",
+                    "<gray>son compas (" + o.secondsLeft() + " s).", "", "<yellow>▸ Clic pour répondre"), () -> CompassPassageMenu.offer(plugin, viewer));
+        }
         button(Icon.of(Material.SPYGLASS), "<white>Voir les bords du chunk", List.of("<gray>Pendant 10 s : <green>vert</green> <gray>= ton territoire,",
                 "<red>rouge</red> <gray>= un autre, <white>blanc</white> <gray>= libre."), () -> {
             close();
@@ -369,7 +389,7 @@ public final class ClaimMenu extends Screen {
                         ? " <dark_gray>(à " + Math.round(altar.distance(viewer.getLocation())) + " blocs)" : "";
                 text("<gray>Autel : <white>" + Text.escape(ritual.altarLabel()) + "</white>" + distance, "<gray>Ta boussole pointe vers lui.");
             }
-            String item = ClaimManager.itemName(ritual.item());
+            RitualTiers.Offering next = ritual.offering(claims.ownerOf(viewer));
             List<String> steps = new ArrayList<>();
             steps.add("");
             steps.add(GOLD + "1.</#ffd27f> <gray>Va à l'autel" + (ritual.nightOnly() ? ", <white>de nuit</white>." : "."));
@@ -377,10 +397,16 @@ public final class ClaimMenu extends Screen {
             if (ritual.minMembers() > 1) {
                 steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> autre(s) membre(s) de ta faction (seul si tu joues solo).");
             }
-            steps.add(GOLD + step++ + ".</#ffd27f> <gray>Jette une <white>" + Text.escape(item) + "</white> sur la magnétite : <white>"
-                    + ritual.creditsPerItem() + "</white> crédits par étoile.");
+            steps.add(GOLD + step++ + ".</#ffd27f> <gray>Jette <white>" + Text.escape(next.star() ? "1 × " + ClaimManager.itemName(next.item()) : next.label())
+                    + "</white> sur la magnétite (" + Ritual.stageLabel(next) + ", <white>+" + next.credits() + "</white> crédit" + (next.credits() > 1 ? "s" : "")
+                    + "). À plusieurs, vos offrandes s'additionnent.");
+            if (ritual.battle()) {
+                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Défendez-la : <white>3 vagues</white> de gardiens, la dernière est <#c792ff>Le Géomètre Déchu</#c792ff>. "
+                        + "Si vous tombez tous, l'offrande est perdue.");
+            }
             steps.add(GOLD + step++ + ".</#ffd27f> <gray>Avec le <white>Compas du Géomètre</white>, choisis tes chunks (<white>" + claims.chunkCost() + "</white> crédit chacun).");
-            steps.add(GOLD + step + ".</#ffd27f> <gray>Envoie la demande : un admin l'accepte ou la refuse (étoile rendue).");
+            steps.add(GOLD + step + ".</#ffd27f> <gray>Envoie la demande : un admin l'accepte ou la refuse (offrande rendue).");
+            steps.add("<dark_gray>Ensuite, chaque rituel réussi fait passer au palier suivant (offrande plus chère).");
             text(steps);
             if (altar != null) {
                 String why = ritual.conditions(viewer);

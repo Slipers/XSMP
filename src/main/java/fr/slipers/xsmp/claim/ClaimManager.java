@@ -262,6 +262,12 @@ public final class ClaimManager implements Listener {
     private final Map<String, Set<UUID>> surveyors = new HashMap<>();
     private final Map<String, Decision> decisions = new HashMap<>();
     private final Map<UUID, Selection> selections = new HashMap<>();
+    /** Stade du rituel par territoire : 0 = la prochaine offrande est l'Étoile, n ≥ 1 = palier n. */
+    private final Map<String, Integer> stages = new HashMap<>();
+    /** Arpenteurs qui ont transmis leur compas (Passage du Compas) : ils ne bornent plus ce territoire. */
+    private final Map<String, Set<UUID>> relinquished = new HashMap<>();
+    /** Dernier Passage du Compas de chaque territoire. */
+    private final Map<String, Long> lastPassage = new HashMap<>();
     /** Objets à rendre à des joueurs hors ligne (demande refusée pendant leur absence). */
     private final Map<UUID, Map<String, Integer>> refunds = new HashMap<>();
     private final Map<UUID, String> lastArea = new HashMap<>();
@@ -318,6 +324,25 @@ public final class ClaimManager implements Listener {
             case DRAGON_EGG -> "Œuf de dragon";
             case ELYTRA -> "Élytres";
             case BEACON -> "Balise";
+            case IRON_INGOT -> "Lingot de fer";
+            case GOLD_INGOT -> "Lingot d'or";
+            case COPPER_INGOT -> "Lingot de cuivre";
+            case DIAMOND -> "Diamant";
+            case EMERALD -> "Émeraude";
+            case NETHERITE_SCRAP -> "Fragment de netherite";
+            case ANCIENT_DEBRIS -> "Débris antiques";
+            case IRON_BLOCK -> "Bloc de fer";
+            case GOLD_BLOCK -> "Bloc d'or";
+            case DIAMOND_BLOCK -> "Bloc de diamant";
+            case EMERALD_BLOCK -> "Bloc d'émeraude";
+            case NETHERITE_BLOCK -> "Bloc de netherite";
+            case LAPIS_LAZULI -> "Lapis-lazuli";
+            case AMETHYST_SHARD -> "Éclat d'améthyste";
+            case ECHO_SHARD -> "Éclat d'écho";
+            case BLAZE_ROD -> "Bâton de blaze";
+            case ENDER_PEARL -> "Perle de l'Ender";
+            case GHAST_TEAR -> "Larme de ghast";
+            case SHULKER_SHELL -> "Carapace de shulker";
             default -> {
                 String s = m.name().toLowerCase(Locale.ROOT).replace('_', ' ');
                 yield Character.toUpperCase(s.charAt(0)) + s.substring(1);
@@ -341,6 +366,9 @@ public final class ClaimManager implements Listener {
         decisions.clear();
         selections.clear();
         refunds.clear();
+        stages.clear();
+        relinquished.clear();
+        lastPassage.clear();
         YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection fs = y.getConfigurationSection("factions");
         if (fs != null) {
@@ -366,6 +394,19 @@ public final class ClaimManager implements Listener {
                     } catch (IllegalArgumentException ignored) {
                         // ligne invalide
                     }
+                }
+                for (String u : s.getStringList("relinquished")) {
+                    try {
+                        relinquished.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(UUID.fromString(u));
+                    } catch (IllegalArgumentException ignored) {
+                        // ligne invalide
+                    }
+                }
+                if (s.isSet("stage")) {
+                    stages.put(id, Math.max(0, s.getInt("stage")));
+                }
+                if (s.getLong("last-passage") > 0) {
+                    lastPassage.put(id, s.getLong("last-passage"));
                 }
                 for (String line : s.getStringList("pacts")) {
                     Pact pact = Pact.parse(line);
@@ -421,6 +462,17 @@ public final class ClaimManager implements Listener {
                     // ligne invalide
                 }
             }
+        }
+        // Territoires d'avant les paliers (1.7.2 et avant) : un rituel fait = l'Étoile est déjà offerte
+        Set<String> legacy = new LinkedHashSet<>(surveyors.keySet());
+        legacy.addAll(openPacts.keySet());
+        for (Request r : requests.values()) {
+            if (r.ritual()) {
+                legacy.add(r.owner());
+            }
+        }
+        for (String id : legacy) {
+            stages.putIfAbsent(id, 1);
         }
     }
 
@@ -502,13 +554,25 @@ public final class ClaimManager implements Listener {
         ids.addAll(surveyors.keySet());
         ids.addAll(openPacts.keySet());
         ids.addAll(decisions.keySet());
+        ids.addAll(stages.keySet());
+        ids.addAll(relinquished.keySet());
+        ids.addAll(lastPassage.keySet());
         for (String id : ids) {
             String p = "factions." + id + ".";
             y.set(p + "credits", credits.getOrDefault(id, 0));
             y.set(p + "chunks", chunks.getOrDefault(id, List.of()));
+            y.set(p + "stage", stages.getOrDefault(id, 0));
             Set<UUID> s = surveyors.get(id);
             if (s != null && !s.isEmpty()) {
                 y.set(p + "surveyors", s.stream().map(UUID::toString).toList());
+            }
+            Set<UUID> gone = relinquished.get(id);
+            if (gone != null && !gone.isEmpty()) {
+                y.set(p + "relinquished", gone.stream().map(UUID::toString).toList());
+            }
+            Long passage = lastPassage.get(id);
+            if (passage != null) {
+                y.set(p + "last-passage", passage);
             }
             List<Pact> open = openPacts.get(id);
             if (open != null && !open.isEmpty()) {
@@ -843,6 +907,60 @@ public final class ClaimManager implements Listener {
     public void addPact(String owner, Pact pact) {
         openPacts.computeIfAbsent(owner, k -> new ArrayList<>()).add(pact);
         credits.merge(owner, pact.credits(), Integer::sum);
+        Set<UUID> gone = relinquished.get(owner);
+        if (gone != null) {
+            gone.remove(pact.by());
+        }
+        save();
+    }
+
+    // ───────────────────────────── Stade du rituel (Étoile puis paliers) ─────────────────────────────
+
+    /** 0 = la prochaine offrande de ce territoire est l'Étoile ; n ≥ 1 = il en est au palier n. */
+    public int stage(String owner) {
+        return stages.getOrDefault(owner, 0);
+    }
+
+    public void setStage(String owner, int stage) {
+        stages.put(owner, Math.max(0, Math.min(1000, stage)));
+        save();
+    }
+
+    /** Un rituel vient d'être réussi : le territoire passe au palier suivant. */
+    public void advanceStage(String owner) {
+        stages.merge(owner, 1, Integer::sum);
+        save();
+    }
+
+    // ───────────────────────────── Passage du Compas ─────────────────────────────
+
+    /** Dernier Passage du Compas de ce territoire (0 = jamais). */
+    public long lastPassage(String owner) {
+        return lastPassage.getOrDefault(owner, 0L);
+    }
+
+    /**
+     * Le Passage du Compas : {@code from} cède son rôle d'arpenteur à {@code to} (même territoire). Sa sélection en
+     * cours suit l'héritier s'il n'en a pas déjà une.
+     */
+    public void passSurveyor(String owner, UUID from, UUID to) {
+        Set<UUID> sv = surveyors.computeIfAbsent(owner, k -> new LinkedHashSet<>());
+        sv.remove(from);
+        sv.add(to);
+        Set<UUID> gone = relinquished.computeIfAbsent(owner, k -> new LinkedHashSet<>());
+        gone.add(from);
+        gone.remove(to);
+        Selection sel = selections.remove(from);
+        if (sel != null && sel.owner.equals(owner) && !selections.containsKey(to)) {
+            selections.put(to, sel);
+        }
+        lastPassage.put(owner, System.currentTimeMillis());
+        save();
+    }
+
+    /** Rend des objets à un joueur (gardés pour sa prochaine connexion s'il est absent). */
+    public void returnItems(UUID player, Material m, int amount) {
+        give(player, m, amount);
         save();
     }
 
@@ -852,6 +970,10 @@ public final class ClaimManager implements Listener {
 
     /** Ce joueur a-t-il fait le rituel pour ce territoire (pacte accepté, en attente ou pas encore envoyé) ? */
     public boolean isSurveyor(UUID uuid, String owner) {
+        Set<UUID> gone = relinquished.get(owner);
+        if (gone != null && gone.contains(uuid)) {
+            return false; // a transmis son compas
+        }
         Set<UUID> s = surveyors.get(owner);
         if (s != null && s.contains(uuid)) {
             return true;
@@ -869,7 +991,12 @@ public final class ClaimManager implements Listener {
 
     /** Donné par un admin : le joueur peut borner le territoire de sa faction (ou le sien) sans refaire le rituel. */
     public void addSurveyor(UUID uuid) {
-        surveyors.computeIfAbsent(ownerOf(uuid), k -> new LinkedHashSet<>()).add(uuid);
+        String owner = ownerOf(uuid);
+        surveyors.computeIfAbsent(owner, k -> new LinkedHashSet<>()).add(uuid);
+        Set<UUID> gone = relinquished.get(owner);
+        if (gone != null) {
+            gone.remove(uuid);
+        }
         save();
     }
 
@@ -1323,8 +1450,11 @@ public final class ClaimManager implements Listener {
         if (taken > 0) {
             credits.merge(r.owner(), Math.min(r.credits(), taken * chunkCost()), Integer::sum);
         }
+        Set<UUID> gone = relinquished.getOrDefault(r.owner(), Set.of());
         for (Pact pact : r.pacts()) {
-            surveyors.computeIfAbsent(r.owner(), k -> new LinkedHashSet<>()).add(pact.by());
+            if (!gone.contains(pact.by())) {
+                surveyors.computeIfAbsent(r.owner(), k -> new LinkedHashSet<>()).add(pact.by());
+            }
         }
         int given = r.size() - taken;
         decisions.put(r.owner(), new Decision(true, by, null, given, System.currentTimeMillis()));
@@ -1352,12 +1482,16 @@ public final class ClaimManager implements Listener {
             return;
         }
         refundRequest(r);
+        if (r.ritual() && exists(r.owner())) {
+            // Pacte rompu : le territoire redescend d'autant de paliers (l'offrande est rendue)
+            stages.put(r.owner(), Math.max(0, stage(r.owner()) - r.pacts().size()));
+        }
         String why = reason == null || reason.isBlank() ? null : reason.strip();
         decisions.put(r.owner(), new Decision(false, by, why, r.size(), System.currentTimeMillis()));
         save();
         plugin.getLogger().info("Territoire " + r.id() + " refusé par " + by + (why == null ? "" : " : " + why));
         String what = r.ritual()
-                ? "<gray>" + (r.stars() > 1 ? "Les étoiles sont rendues" : "L'étoile est rendue") + " à <white>" + Text.escape(r.pacts().getFirst().byName())
+                ? "<gray>" + (r.pacts().size() > 1 ? "Les offrandes sont rendues" : "L'offrande est rendue") + " à <white>" + Text.escape(r.pacts().getFirst().byName())
                 + "</white>, le pacte est rompu : il faudra refaire le rituel."
                 : "<gray>Les " + r.credits() + " crédit(s) sont rendus.";
         tellOwner(r.owner(), "<prefix><red>✖ Demande de territoire refusée</red>" + (why == null ? "<red>.</red>" : " <gray>: <white>" + Text.escape(why) + "</white>")
@@ -1446,6 +1580,18 @@ public final class ClaimManager implements Listener {
         if (sv != null) {
             surveyors.computeIfAbsent(to, k -> new LinkedHashSet<>()).addAll(sv);
         }
+        Set<UUID> gone = relinquished.remove(from);
+        if (gone != null) {
+            relinquished.computeIfAbsent(to, k -> new LinkedHashSet<>()).addAll(gone);
+        }
+        Integer st = stages.remove(from);
+        if (st != null && st > stage(to)) {
+            stages.put(to, st); // la faction garde le palier le plus avancé
+        }
+        Long passed = lastPassage.remove(from);
+        if (passed != null && passed > lastPassage(to)) {
+            lastPassage.put(to, passed);
+        }
         boolean requestMoved = false;
         for (Request r : List.copyOf(requests.values())) {
             if (from.equals(r.owner())) {
@@ -1489,6 +1635,9 @@ public final class ClaimManager implements Listener {
         }
         credits.remove(faction);
         surveyors.remove(faction);
+        relinquished.remove(faction);
+        stages.remove(faction);
+        lastPassage.remove(faction);
         decisions.remove(faction);
         selections.values().removeIf(s -> s.owner.equals(faction));
         save();
