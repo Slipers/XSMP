@@ -283,7 +283,8 @@ public final class DiscordNotifier implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
-        if (plugin.vanish().isVanished(p) || plugin.applications().isWaiting(p)) {
+        if (plugin.vanish().isVanished(p) || plugin.applications().isWaiting(p) || !plugin.access().isOpen()) {
+            // serveur fermé : les joueurs whitelistés entrent et sortent sans annonce sur Discord
             return;
         }
         int online = plugin.vanish().visibleCount();
@@ -298,7 +299,8 @@ public final class DiscordNotifier implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player p = event.getPlayer();
-        if (plugin.vanish().isVanished(p) || plugin.applications().isWaiting(p)) {
+        if (plugin.vanish().isVanished(p) || plugin.applications().isWaiting(p) || !plugin.access().isOpen()) {
+            // serveur fermé : les joueurs whitelistés entrent et sortent sans annonce sur Discord
             return;
         }
         int online = Math.max(0, plugin.vanish().visibleCount() - 1);

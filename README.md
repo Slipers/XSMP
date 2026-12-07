@@ -49,7 +49,7 @@ En-tête et pied de la liste des joueurs : nom du serveur, état (ouvert jusqu'�
 - démarrage et arrêt du serveur ;
 - ouverture et fermeture au public ;
 - redémarrages, sauvegardes et mises à jour ;
-- connexions, déconnexions et nouveaux joueurs ;
+- connexions, déconnexions et nouveaux joueurs (rien n'est annoncé quand le serveur est fermé : les joueurs whitelistés entrent discrètement) ;
 - morts, nouveau Minorant et progrès ;
 - annonces et messages du chat.
 

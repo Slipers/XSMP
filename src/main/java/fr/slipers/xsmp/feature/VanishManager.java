@@ -127,10 +127,12 @@ public final class VanishManager implements Listener {
         if (by != target) {
             Text.send(by, "<prefix><gray>" + target.getName() + " est maintenant " + (vanish ? "<aqua>invisible" : "<green>visible") + "<gray>.");
         }
-        int online = visibleCount();
-        plugin.discord().send(vanish ? DiscordEvent.QUIT : DiscordEvent.JOIN, null,
-                "**" + DiscordNotifier.escape(target.getName()) + "** " + (vanish ? "s'est déconnecté" : "s'est connecté") + " (" + online + " en ligne)",
-                target.getUniqueId(), target.getName());
+        if (plugin.access().isOpen()) { // serveur fermé : pas de fausse connexion annoncée sur Discord
+            int online = visibleCount();
+            plugin.discord().send(vanish ? DiscordEvent.QUIT : DiscordEvent.JOIN, null,
+                    "**" + DiscordNotifier.escape(target.getName()) + "** " + (vanish ? "s'est déconnecté" : "s'est connecté") + " (" + online + " en ligne)",
+                    target.getUniqueId(), target.getName());
+        }
         plugin.tablist().updateAll();
         plugin.getLogger().info(target.getName() + (vanish ? " passe en vanish." : " sort du vanish.") + (by != target ? " (par " + by.getName() + ")" : ""));
     }
