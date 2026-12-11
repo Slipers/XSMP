@@ -213,6 +213,9 @@ mobs:
   # Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
   passive-percent: 100
   hostile-percent: 100
+  # XP donnée quand deux animaux font un petit, en % du normal (vanilla : 1 à 7 points). De 0 à 1000.
+  # Réglable dans /xsmp -> Monde -> Apparition des mobs, ou /xsmp mobs xp <%>.
+  breeding-xp-percent: 300
 
 topluck:
   # /xsmp topluck : anti x-ray. Score de chance de 0 à 100 :

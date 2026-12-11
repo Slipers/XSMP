@@ -399,7 +399,8 @@ public final class CategoryMenu extends Screen {
         button(Icon.of(Material.ZOMBIE_HEAD), "<green>Apparition des mobs", List.of(
                 "<gray>Plus ou moins de mobs dans le monde,", "<gray>en % du nombre normal.", "",
                 "<gray>Passifs : " + MobCaps.coloredPercent(mobs.percent(MobCaps.Kind.PASSIVE)),
-                "<gray>Agressifs : " + MobCaps.coloredPercent(mobs.percent(MobCaps.Kind.HOSTILE)), "",
+                "<gray>Agressifs : " + MobCaps.coloredPercent(mobs.percent(MobCaps.Kind.HOSTILE)),
+                "<gray>XP de l'élevage : <white>" + mobs.breedingXpPercent() + " %", "",
                 "<yellow>▸ Clic pour régler"), () -> new MobsMenu(plugin, viewer).open());
 
         DeathChests deathChests = plugin.deathChests();

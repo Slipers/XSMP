@@ -47,6 +47,15 @@ class PerformanceLimitsTest {
     }
 
     @Test
+    void breedingXpIsScaled() {
+        assertEquals(3, MobCaps.scaledXp(1, 300));
+        assertEquals(21, MobCaps.scaledXp(7, 300));
+        assertEquals(7, MobCaps.scaledXp(7, 100));
+        assertEquals(0, MobCaps.scaledXp(5, 0));
+        assertEquals(2, MobCaps.scaledXp(1, 150));
+    }
+
+    @Test
     void showValues() {
         assertEquals("2,5", ServerTuning.show(2.5));
         assertEquals("3", ServerTuning.show(3.0));

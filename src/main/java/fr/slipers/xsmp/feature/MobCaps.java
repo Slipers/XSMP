@@ -6,7 +6,9 @@ import org.bukkit.World;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.SpawnCategory;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityBreedEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 
 import java.util.EnumSet;
@@ -20,6 +22,8 @@ import java.util.Set;
  * Agit sur les limites de spawn de chaque monde (comme spawn-limits de bukkit.yml) : effet immédiat, sans
  * redémarrage. Les valeurs d'origine sont gardées dans les propriétés de la JVM pour survivre à une mise à jour
  * à chaud, et remises quand le plugin s'arrête.
+ * <p>
+ * Règle aussi l'XP donnée par la reproduction des animaux (en % du normal, ×3 par défaut).
  */
 public final class MobCaps implements Listener {
 
@@ -145,6 +149,35 @@ public final class MobCaps implements Listener {
     @EventHandler
     public void onWorldLoad(WorldLoadEvent event) {
         apply(event.getWorld());
+    }
+
+    // ───────────────────────────── XP de l'élevage ─────────────────────────────
+
+    public static final int XP_MAX = 1000;
+
+    /** XP donnée par une reproduction, en % du normal (vanilla : 1 à 7 points). */
+    public int breedingXpPercent() {
+        return Math.max(0, Math.min(XP_MAX, plugin.getConfig().getInt("mobs.breeding-xp-percent", 300)));
+    }
+
+    public int setBreedingXpPercent(int percent) {
+        int value = Math.max(0, Math.min(XP_MAX, percent));
+        plugin.getConfig().set("mobs.breeding-xp-percent", value);
+        plugin.saveConfig();
+        plugin.getLogger().info("XP de l'élevage : " + value + " % du normal.");
+        return value;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreed(EntityBreedEvent event) {
+        int percent = breedingXpPercent();
+        if (percent != 100) {
+            event.setExperience(scaledXp(event.getExperience(), percent));
+        }
+    }
+
+    public static int scaledXp(int base, int percent) {
+        return Math.max(0, (int) Math.round(base * percent / 100.0));
     }
 
     private static World mainWorld() {

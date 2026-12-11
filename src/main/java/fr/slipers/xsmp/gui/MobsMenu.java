@@ -32,6 +32,14 @@ public final class MobsMenu extends Screen {
                 "<dark_gray>Les spawners ne sont pas touchés. Commande : /xsmp mobs passifs|agressifs [pourcentage]");
         kind(MobCaps.Kind.PASSIVE, Material.COW_SPAWN_EGG, "<green>");
         kind(MobCaps.Kind.HOSTILE, Material.ZOMBIE_SPAWN_EGG, "<red>");
+        MobCaps mobs = plugin.mobs();
+        int xp = mobs.breedingXpPercent();
+        button(Icon.of(Material.EXPERIENCE_BOTTLE), "<white>XP de l'élevage <aqua>" + xp + " %", List.of(
+                "<gray>XP donnée quand deux animaux font un", "<gray>petit, en % du normal (vanilla : 1 à 7).", "",
+                "<gray>Par petit : <white>" + (xp == 0 ? "aucune XP" : MobCaps.scaledXp(1, xp) + " à " + MobCaps.scaledXp(7, xp) + " points"),
+                "", "<yellow>▸ Clic pour régler"),
+                () -> askNumber("XP de l'élevage", List.of("<gray>XP d'une reproduction, en % du normal.", "<dark_gray>100 % = vanilla (1 à 7 points)."),
+                        0, MobCaps.XP_MAX, 25, xp, " %", mobs::setBreedingXpPercent));
         button(Icon.of(Material.WATER_BUCKET), "<white>Tout à 100 %", List.of("<gray>Passifs et agressifs à la normale."), () -> {
             plugin.mobs().setPercent(MobCaps.Kind.PASSIVE, 100);
             plugin.mobs().setPercent(MobCaps.Kind.HOSTILE, 100);

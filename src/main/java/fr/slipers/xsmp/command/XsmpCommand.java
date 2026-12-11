@@ -396,6 +396,22 @@ public final class XsmpCommand implements TabExecutor {
             Text.send(sender, "<prefix><gray>Apparition des mobs remise à la normale <dark_gray>(100 %)</dark_gray>.");
             return;
         }
+        if (args.length >= 2 && (args[1].equalsIgnoreCase("xp") || args[1].equalsIgnoreCase("elevage") || args[1].equalsIgnoreCase("élevage"))) {
+            if (args.length < 3) {
+                Text.send(sender, "<prefix><gray>XP de l'élevage : <white>" + mobs.breedingXpPercent() + " %</white> du normal. <dark_gray>"
+                        + Text.escape("/" + label + " mobs xp <pourcentage>") + " pour changer.");
+                return;
+            }
+            Integer wanted = MobCaps.parsePercent(args[2], mobs.breedingXpPercent());
+            if (wanted == null) {
+                Text.send(sender, "<prefix><red>Pourcentage invalide : <white>" + Text.escape(args[2]) + "</white> <gray>(ex : 300, +50, reset)");
+                return;
+            }
+            int value = mobs.setBreedingXpPercent(wanted);
+            Text.send(sender, "<prefix><gray>XP de l'élevage : <white>" + value + " %</white> du normal <dark_gray>(" + MobCaps.scaledXp(1, value)
+                    + " à " + MobCaps.scaledXp(7, value) + " points par petit)</dark_gray>.");
+            return;
+        }
         if (args.length >= 2) {
             MobCaps.Kind kind = MobCaps.Kind.parse(args[1]);
             if (kind == null) {
@@ -419,7 +435,8 @@ public final class XsmpCommand implements TabExecutor {
             Text.send(sender, "<dark_gray>  » <gray>" + kind.label() + " : " + MobCaps.coloredPercent(mobs.percent(kind))
                     + " <dark_gray>— limite " + mobs.limit(kind) + " (normal " + mobs.normalLimit(kind) + "), " + mobs.loaded(kind) + " chargés");
         }
-        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " mobs <passifs|agressifs> <%>") + " pour changer.");
+        Text.send(sender, "<dark_gray>  » <gray>XP de l'élevage : <white>" + mobs.breedingXpPercent() + " %");
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " mobs <passifs|agressifs|xp> <%>") + " pour changer.");
     }
 
     /** /xsmp chunks [limite <n>] : limite de mobs par chunk et chunks les plus peuplés. */
@@ -824,7 +841,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "morts [set|reset]", "Compteur de morts / tag Minorant (GUI)");
         line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
-        line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
+        line(sender, l, "mobs [passifs|agressifs|xp] [%]", "Plus ou moins de mobs, XP de l'élevage, en % du normal (GUI)");
         line(sender, l, "chunks [limite <n>|nettoyer]", "Mobs par chunk : limite, surplus retiré, chunks les plus peuplés (GUI)");
         line(sender, l, "optimiser [appliquer|annuler]", "Réglages optimisés du serveur (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
@@ -1096,7 +1113,7 @@ public final class XsmpCommand implements TabExecutor {
             return filter(List.of("tp", "inv", "ec"), args[2]);
         }
         if ((sub.equals("mobs") || sub.equals("mob") || sub.equals("spawn")) && args.length == 2) {
-            return filter(List.of("passifs", "agressifs", "reset"), args[1]);
+            return filter(List.of("passifs", "agressifs", "xp", "reset"), args[1]);
         }
         if ((sub.equals("mobs") || sub.equals("mob") || sub.equals("spawn")) && args.length == 3 && MobCaps.Kind.parse(args[1]) != null) {
             return filter(List.of("50", "75", "100", "150", "200", "+10", "-10", "reset"), args[2]);

@@ -105,7 +105,7 @@ Réglable dans `/xsmp` → *Monde* → *Connexion & arrêt*. Invincible = Résis
 - Si les coordonnées de mort sont désactivées, le joueur doit retrouver son coffre tout seul. Sinon, il reçoit ses coordonnées et la distance s'affiche pendant le compte à rebours. `/mort` montre l'état de ses coffres.
 
 ### Apparition des mobs
-Dans `/xsmp` → *Monde* ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`).
+Dans `/xsmp` → *Monde* ou avec `/xsmp mobs`, règle **séparément** combien de mobs passifs (animaux, poissons, chauves-souris, axolotls...) et de mobs agressifs (zombies, squelettes, creepers, araignées...) apparaissent naturellement, en **% du normal** (100 % = vanilla, de 0 à 500 %). Effet immédiat dans tous les mondes, sans redémarrage, gardé dans `config.yml` (section `mobs`). **XP de l'élevage** : une reproduction d'animaux donne **3 fois plus d'XP** que d'habitude par défaut (3 à 21 points au lieu de 1 à 7), réglable de 0 à 1000 % dans le même menu ou avec `/xsmp mobs xp <%>` (`mobs.breeding-xp-percent`).
 - Pas assez de vaches ? Monte les passifs. Trop de monstres la nuit ? Baisse les agressifs.
 - Baisser les passifs n'enlève pas les animaux déjà là (ça empêche seulement d'en faire apparaître d'autres) ; les monstres en trop, eux, disparaissent d'eux-mêmes.
 - Les spawners ne sont pas touchés. Au-dessus de 200 %, attention au lag.
@@ -289,6 +289,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp coffres` | Coffres de mort : réglages et coffres en attente (GUI, ou liste dans la console) |
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
+| `/xsmp mobs xp <%>` | XP de l'élevage en % du normal (300 % par défaut) |
 | `/xsmp chunks [limite <n>\|nettoyer]` | Limite de mobs par chunk (0 = pas de limite), retrait immédiat du surplus, chunks les plus peuplés (GUI, ou liste dans la console) |
 | `/xsmp optimiser [appliquer\|annuler]` | Réglages optimisés du serveur : état, tout appliquer, ou tout remettre comme avant (GUI) |
 | `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]`, `discussion <joueur>` (fil de messages), `message <joueur> <texte>` (écrire au candidat), `activer` / `desactiver` (marche aussi depuis la console du panel) |
