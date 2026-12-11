@@ -51,6 +51,29 @@ public final class PerformanceMenu extends Screen {
             text("<gold>⚠ Vue des mondes baissée de " + perf.pressureSteps() * 2 + " chunks (RAM saturée).");
         }
 
+        // ── TPS : mobs par chunk et réglages optimisés ──
+        int limit = plugin.chunkLimit().limit();
+        List<fr.slipers.xsmp.feature.ChunkLimit.Crowded> top = fr.slipers.xsmp.feature.ChunkLimit.crowded(1);
+        List<String> chunkTip = new ArrayList<>(List.of(
+                "<gray>Limite de mobs dans un chunk, et les", "<gray>chunks les plus peuplés du serveur.", "",
+                "<gray>Limite : " + (limit == 0 ? "<red>aucune" : "<white>" + limit + " mobs")));
+        if (!top.isEmpty()) {
+            chunkTip.add("<gray>Chunk le plus peuplé : <white>" + top.getFirst().mobs() + " mobs");
+        }
+        chunkTip.add("");
+        chunkTip.add("<yellow>▸ Clic pour ouvrir");
+        button(Icon.of(Material.COW_SPAWN_EGG), "<#ff7a59>Mobs par chunk ▸", chunkTip, () -> new ChunkLimitMenu(plugin, viewer).open());
+        var tuning = plugin.tuning();
+        List<String> tuningTip = new ArrayList<>(List.of(
+                "<gray>Options du serveur (Paper, Spigot) qui", "<gray>l'allègent beaucoup, en un clic.", "",
+                "<gray>En place : <white>" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size()));
+        if (tuning.anyPending()) {
+            tuningTip.add("<gold>⏳ En attente d'un redémarrage");
+        }
+        tuningTip.add("");
+        tuningTip.add("<yellow>▸ Clic pour ouvrir");
+        button(Icon.of(Material.NETHER_STAR), "<#ff7a59>Réglages optimisés ▸", tuningTip, () -> new TuningMenu(plugin, viewer).open());
+
         // ── Vue des joueurs AFK ──
         configToggle(Icon.of(Material.WHITE_BED), "<white>Vue réduite AFK", KEY + "afk-view.enabled", true, List.of(
                 "<gray>Un joueur AFK charge moins de chunks", "<gray>autour de lui (moins de RAM), sa vue", "<gray>revient dès qu'il bouge.",
@@ -119,6 +142,13 @@ public final class PerformanceMenu extends Screen {
         }
 
         button(Icon.gui("icon/info"), "<gray>Conseils RAM", List.of(
+                "<white>TPS bas mais RAM libre ?",
+                "<gray>Plus de RAM n'aide pas : le jeu calcule",
+                "<gray>chaque tick sur un seul cœur. Ce qui le",
+                "<gray>ralentit, ce sont les mobs entassés et",
+                "<gray>les chunks simulés (voir Mobs par chunk",
+                "<gray>et Réglages optimisés).",
+                "",
                 "<white>Pourquoi le panel affiche toujours beaucoup ?",
                 "<gray>Java garde la RAM réservée (-Xmx) même",
                 "<gray>quand elle est libre : le chiffre du panel",

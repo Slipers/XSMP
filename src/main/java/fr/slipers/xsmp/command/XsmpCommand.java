@@ -54,7 +54,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "optimiser", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -103,6 +103,8 @@ public final class XsmpCommand implements TabExecutor {
             case "pack" -> pack(sender);
             case "topluck", "luck", "xray" -> topLuck(sender, label, args);
             case "mobs", "mob", "spawn" -> mobs(sender, label, args);
+            case "chunks", "chunk", "entites", "entités" -> chunks(sender, label, args);
+            case "optimiser", "optimise", "optimize", "tuning" -> tuning(sender, label, args);
             case "coffres", "coffre", "deathchests", "tombes" -> deathChests(sender);
             case "morts", "deaths", "minorant" -> deaths(sender, label, args);
             case "candidatures", "candidature", "cands", "applications" ->
@@ -418,6 +420,82 @@ public final class XsmpCommand implements TabExecutor {
                     + " <dark_gray>— limite " + mobs.limit(kind) + " (normal " + mobs.normalLimit(kind) + "), " + mobs.loaded(kind) + " chargés");
         }
         Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " mobs <passifs|agressifs> <%>") + " pour changer.");
+    }
+
+    /** /xsmp chunks [limite <n>] : limite de mobs par chunk et chunks les plus peuplés. */
+    private void chunks(CommandSender sender, String label, String[] args) {
+        var cl = plugin.chunkLimit();
+        if (args.length == 1 && sender instanceof Player player) {
+            new fr.slipers.xsmp.gui.ChunkLimitMenu(plugin, player).open();
+            return;
+        }
+        if (args.length >= 2 && (args[1].equalsIgnoreCase("limite") || args[1].equalsIgnoreCase("limit") || args[1].equalsIgnoreCase("max"))) {
+            if (args.length < 3) {
+                Text.send(sender, "<prefix><red>Usage : " + Text.escape("/" + label + " chunks limite <nombre>") + " <gray>(0 = pas de limite)");
+                return;
+            }
+            int wanted;
+            try {
+                wanted = Integer.parseInt(args[2].trim());
+            } catch (NumberFormatException e) {
+                Text.send(sender, "<prefix><red>Nombre invalide : <white>" + Text.escape(args[2]));
+                return;
+            }
+            int value = cl.setLimit(wanted);
+            Text.send(sender, "<prefix><gray>Mobs par chunk : " + (value == 0 ? "<red>pas de limite" : "<white>" + value + " au plus") + "<gray>.");
+            return;
+        }
+        int limit = cl.limit();
+        Text.send(sender, "<prefix><gray>Limite de mobs par chunk : " + (limit == 0 ? "<red>aucune" : "<white>" + limit)
+                + " <dark_gray>(" + cl.blocked() + " apparitions refusées)");
+        for (var c : fr.slipers.xsmp.feature.ChunkLimit.crowded(7)) {
+            Text.send(sender, "<dark_gray>  » <white>" + c.mobs() + " mobs <dark_gray>— <gray>" + Text.escape(c.world()) + " " + (c.chunkX() << 4) + " / " + (c.chunkZ() << 4)
+                    + " <dark_gray>(surtout " + c.mainCount() + " × " + c.main().getKey().getKey() + ")");
+        }
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " chunks limite <n>") + " pour changer (0 = pas de limite).");
+    }
+
+    /** /xsmp optimiser [appliquer|annuler] : réglages optimisés du serveur (Paper, Spigot, server.properties). */
+    private void tuning(CommandSender sender, String label, String[] args) {
+        var tuning = plugin.tuning();
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        if (sub.isEmpty() && sender instanceof Player player) {
+            new fr.slipers.xsmp.gui.TuningMenu(plugin, player).open();
+            return;
+        }
+        if (sub.equals("appliquer") || sub.equals("apply") || sub.equals("tout")) {
+            List<String> errors = tuning.applyAll();
+            errors.forEach(e -> Text.send(sender, "<prefix><red>" + Text.escape(e)));
+            Text.send(sender, "<prefix><gray>Réglages optimisés en place : <white>" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size()
+                    + "</white>." + (tuning.anyPending() ? " <gold>Ils prennent effet au prochain redémarrage." : ""));
+            return;
+        }
+        if (sub.equals("annuler") || sub.equals("revert") || sub.equals("retirer")) {
+            List<String> errors = tuning.revertAll();
+            errors.forEach(e -> Text.send(sender, "<prefix><red>" + Text.escape(e)));
+            Text.send(sender, "<prefix><gray>Valeurs d'origine remises." + (tuning.anyPending() ? " <gold>Effet au prochain redémarrage." : ""));
+            return;
+        }
+        Text.send(sender, "<prefix><gray>Réglages optimisés <dark_gray>(" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size() + " en place)</dark_gray> :");
+        for (var t : fr.slipers.xsmp.feature.ServerTuning.TWEAKS) {
+            var state = tuning.state(t);
+            String mark = switch (state) {
+                case APPLIED -> "<green>✔ ";
+                case ALREADY -> "<green>✔ <dark_gray>(déjà) ";
+                case MISSING -> "<dark_gray>✖ (introuvable) ";
+                case TODO -> "<red>✖ ";
+            };
+            StringBuilder values = new StringBuilder();
+            var current = tuning.current(t);
+            for (var e : t.values().entrySet()) {
+                values.append(values.isEmpty() ? "" : ", ").append(e.getKey().substring(e.getKey().lastIndexOf('.') + 1)).append(' ')
+                        .append(fr.slipers.xsmp.feature.ServerTuning.show(current.get(e.getKey()))).append(" → ")
+                        .append(fr.slipers.xsmp.feature.ServerTuning.show(e.getValue()));
+            }
+            Text.send(sender, "<dark_gray>  » " + mark + "<white>" + Text.escape(t.label()) + (tuning.pendingRestart(t) ? " <gold>⏳" : "")
+                    + " <dark_gray>— " + Text.escape(values.toString()));
+        }
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser appliquer|annuler"));
     }
 
     /** /xsmp pickup [on|off] : l'admin ramasse ou non les objets au sol (sans argument : inverse). */
@@ -737,6 +815,8 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
+        line(sender, l, "chunks [limite <n>]", "Mobs par chunk : limite et chunks les plus peuplés (GUI)");
+        line(sender, l, "optimiser [appliquer|annuler]", "Réglages optimisés du serveur (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
         line(sender, l, "candidatures [liste|voir|accepter|refuser|discussion|message]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
@@ -1010,6 +1090,15 @@ public final class XsmpCommand implements TabExecutor {
         }
         if ((sub.equals("mobs") || sub.equals("mob") || sub.equals("spawn")) && args.length == 3 && MobCaps.Kind.parse(args[1]) != null) {
             return filter(List.of("50", "75", "100", "150", "200", "+10", "-10", "reset"), args[2]);
+        }
+        if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 2) {
+            return filter(List.of("limite"), args[1]);
+        }
+        if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 3) {
+            return filter(List.of("0", "40", "60", "80", "100"), args[2]);
+        }
+        if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 2) {
+            return filter(List.of("appliquer", "annuler"), args[1]);
         }
         if ((sub.equals("whitelist") || sub.equals("wl")) && args.length == 2) {
             return filter(List.of("add", "remove", "list"), args[1]);

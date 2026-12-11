@@ -220,6 +220,16 @@ Des points de téléportation personnels. **Pour l'instant réservés à la perm
 - **Nettoyage du sol** : au-delà de 600 objets et orbes au sol, compte à rebours annoncé puis nettoyage (sauf les objets lâchés depuis moins d'une minute et les objets renommés). Bouton *Nettoyer maintenant*.
 - **Salle d'attente** : le monde des candidatures est déchargé quand personne n'y est.
 - **Pas de fermes pour les absents** (`performance.pause-empty-areas`, activé) : sans joueur autour, le jeu décharge déjà les chunks quelques secondes après une déconnexion. Les *chunk loaders* sont bloqués en plus : un objet, un mob ou un wagonnet ne passe plus un portail si aucun joueur n'est près du départ ou de l'arrivée (compteur des passages refusés dans le menu). Les chunks gardés par `/forceload` s'affichent et se libèrent d'un clic.
+- **Mobs par chunk** (`/xsmp chunks`, `performance.chunk-limit.max`, 0 = pas de limite) : une fois la limite atteinte, plus aucun mob n'apparaît dans le chunk (apparitions naturelles, spawners, naissances, œufs, golems des villages...). Les mobs déjà là restent, rien n'est tué. Un joueur qui nourrit un animal pour l'élevage dans un chunk plein est prévenu et garde sa nourriture. Ne sont jamais bloqués : le rituel et les autres plugins, les commandes, les raids, les chambres des épreuves, les abeilles qui sortent de leur ruche, les mobs sortis d'un seau, les transformations, et les golems ou le wither construits par un joueur. Le menu liste les **chunks les plus peuplés** du serveur, avec le mob le plus nombreux ; un clic t'y emmène. Conseillé : 50 à 80.
+- **Réglages optimisés** (`/xsmp optimiser`) : des options du serveur qui l'allègent beaucoup, surtout avec beaucoup de mobs. Chacune s'applique ou se retire d'un clic, ou toutes d'un coup (*Tout appliquer*, `/xsmp optimiser appliquer`). Elles sont écrites dans `server.properties`, `spigot.yml` et `config/paper-world-defaults.yml`, et prennent effet au prochain redémarrage (bouton *Redémarrer dans 5 min*), sauf la distance de simulation qui change tout de suite. La valeur d'origine est gardée dans `plugins/XSMP/tuning.yml` pour revenir en arrière (`/xsmp optimiser annuler`). Le menu indique pour chacune si elle change un peu le jeu :
+  - distance de simulation 8 au lieu de 10 (un tiers de chunks simulés en moins, la vue ne change pas) ;
+  - collisions des mobs entassés : 2 voisins poussés par tick au lieu de 8 (le plus gros gain pour un enclos plein) ;
+  - mobs lointains au ralenti : animaux au-delà de 16 blocs d'un joueur, monstres au-delà de 24 ;
+  - chemins des mobs moins recalculés, redstone Alternate Current, explosions optimisées ;
+  - 16 flèches, orbes d'XP ou projectiles au plus enregistrés par chunk ;
+  - objets et orbes au sol regroupés de plus loin, villageois et herbe calculés moins souvent ;
+  - pas de vol en élytres dans des chunks pas encore chargés.
+- **TPS bas mais RAM libre ?** Plus de RAM n'aide pas : chaque tick du jeu est calculé sur un seul cœur. Ce qui le ralentit, ce sont les mobs entassés et le nombre de chunks simulés.
 - Le panel affiche la RAM **réservée** par Java (`-Xmx`), pas celle utilisée : le chiffre baisse peu. Paper 26 n'a plus de « spawn chunks » toujours chargés, rien à régler de ce côté. Conseils dans le menu (Xmx, flags d'Aikar, distances de vue, pré-génération).
 
 ### Commandes pour les joueurs
@@ -279,6 +289,8 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp coffres` | Coffres de mort : réglages et coffres en attente (GUI, ou liste dans la console) |
 | `/xsmp mobs` | Réglage des mobs passifs / agressifs (GUI, ou état dans la console) |
 | `/xsmp mobs <passifs\|agressifs> <%>` | Ex : `150`, `50%`, `+10`, `-20`, `reset` (`/xsmp mobs reset` remet tout à 100 %) |
+| `/xsmp chunks [limite <n>]` | Limite de mobs par chunk (0 = pas de limite) et chunks les plus peuplés (GUI, ou liste dans la console) |
+| `/xsmp optimiser [appliquer\|annuler]` | Réglages optimisés du serveur : état, tout appliquer, ou tout remettre comme avant (GUI) |
 | `/xsmp candidatures` | Candidatures (GUI). Aussi : `liste`, `voir <#numéro\|joueur>`, `accepter <joueur> [faction]`, `refuser <joueur> [motif]`, `discussion <joueur>` (fil de messages), `message <joueur> <texte>` (écrire au candidat), `activer` / `desactiver` (marche aussi depuis la console du panel) |
 | `/xsmp pickup [on\|off]` | Ramasser ou non les objets au sol, rien que pour toi (sans argument : inverse). Pratique pour inspecter un coffre de mort ou une base sans rien prendre. Gardé après déconnexion, aussi dans le panneau `/xsmp` |
 | `/xsmp web [code]` | Éditeur web du formulaire et des réglages des candidatures : sans argument, donne le lien ; avec le code donné par le site, affiche le récap à appliquer |

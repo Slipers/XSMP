@@ -72,6 +72,8 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.profile.ProfileManager profiles;
     private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
+    private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
+    private fr.slipers.xsmp.feature.ServerTuning tuning;
     private fr.slipers.xsmp.map.ExploredMap map;
     private fr.slipers.xsmp.claim.ClaimManager claims;
     private fr.slipers.xsmp.claim.GeometerCompass compass;
@@ -127,6 +129,8 @@ public final class XSMPPlugin extends JavaPlugin {
         settings.load();
         profiles = new fr.slipers.xsmp.profile.ProfileManager(this);
         performance = new fr.slipers.xsmp.feature.Performance(this);
+        chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
+        tuning = new fr.slipers.xsmp.feature.ServerTuning(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
         compass = new fr.slipers.xsmp.claim.GeometerCompass(this);
@@ -163,6 +167,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(profiles, this);
         pm.registerEvents(homes, this);
         pm.registerEvents(performance, this);
+        pm.registerEvents(chunkLimit, this);
         pm.registerEvents(map, this);
         pm.registerEvents(claims, this);
         pm.registerEvents(compass, this);
@@ -470,6 +475,14 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.home.HomeManager homes() {
         return homes;
+    }
+
+    public fr.slipers.xsmp.feature.ChunkLimit chunkLimit() {
+        return chunkLimit;
+    }
+
+    public fr.slipers.xsmp.feature.ServerTuning tuning() {
+        return tuning;
     }
 
     public fr.slipers.xsmp.feature.Performance performance() {

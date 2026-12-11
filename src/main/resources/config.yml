@@ -382,6 +382,11 @@ performance:
   # portail si aucun joueur n'est près du départ ou de l'arrivée. Les chunks forcés (/forceload) se libèrent dans
   # /xsmp -> Serveur -> Performances & RAM.
   pause-empty-areas: true
+  # Limite de mobs par chunk (/xsmp chunks) : une fois atteinte, plus aucun mob n'apparaît dans le chunk (naissances,
+  # spawners, œufs, golems...). Les mobs déjà là restent. Pas bloqués : rituel, commandes, raids, chambres des épreuves,
+  # ruches, seaux, transformations. 0 = pas de limite (conseillé : 50 à 80).
+  chunk-limit:
+    max: 0
 
 # ───── Carte web personnelle (/carte) ─────
 # Chaque joueur ne voit que les chunks qu'il a lui-même chargés en jouant (pas la carte du serveur entier).
