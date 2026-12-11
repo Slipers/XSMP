@@ -383,10 +383,16 @@ performance:
   # /xsmp -> Serveur -> Performances & RAM.
   pause-empty-areas: true
   # Limite de mobs par chunk (/xsmp chunks) : une fois atteinte, plus aucun mob n'apparaît dans le chunk (naissances,
-  # spawners, œufs, golems...). Les mobs déjà là restent. Pas bloqués : rituel, commandes, raids, chambres des épreuves,
-  # ruches, seaux, transformations. 0 = pas de limite (conseillé : 50 à 80).
+  # spawners, œufs, golems...). Pas bloqués : rituel, commandes, raids, chambres des épreuves, ruches, seaux,
+  # transformations. 0 = pas de limite (conseillé : 50 à 80).
   chunk-limit:
     max: 0
+    # Le surplus déjà là disparaît aussi : les joueurs à moins de 64 blocs sont prévenus, puis après grace-seconds
+    # (0 = tout de suite) les mobs en trop sont retirés, les plus nombreux et les plus récents d'abord.
+    # Jamais retirés (mais comptés) : mobs nommés, apprivoisés, en laisse, montés, d'aquarium, villageois avec qui on
+    # a commercé, boss, raids, gardiens du rituel, mobs qui portent un objet ramassé.
+    remove-excess: true
+    grace-seconds: 60
 
 # ───── Carte web personnelle (/carte) ─────
 # Chaque joueur ne voit que les chunks qu'il a lui-même chargés en jouant (pas la carte du serveur entier).

@@ -445,9 +445,19 @@ public final class XsmpCommand implements TabExecutor {
             Text.send(sender, "<prefix><gray>Mobs par chunk : " + (value == 0 ? "<red>pas de limite" : "<white>" + value + " au plus") + "<gray>.");
             return;
         }
+        if (args.length >= 2 && (args[1].equalsIgnoreCase("nettoyer") || args[1].equalsIgnoreCase("retirer") || args[1].equalsIgnoreCase("clean"))) {
+            if (!cl.enabled()) {
+                Text.send(sender, "<prefix><red>Pas de limite réglée : " + Text.escape("/" + label + " chunks limite <n>") + " d'abord.");
+                return;
+            }
+            int n = cl.trimAll();
+            Text.send(sender, "<prefix><gray>" + (n == 0 ? "Aucun mob en trop à retirer." : "<white>" + n + "</white> mob(s) en trop retiré(s)."));
+            return;
+        }
         int limit = cl.limit();
         Text.send(sender, "<prefix><gray>Limite de mobs par chunk : " + (limit == 0 ? "<red>aucune" : "<white>" + limit)
-                + " <dark_gray>(" + cl.blocked() + " apparitions refusées)");
+                + " <dark_gray>(" + cl.blocked() + " apparitions refusées, " + cl.removed() + " mobs en trop retirés"
+                + (cl.removeExcess() ? ", délai " + cl.graceSeconds() + " s" : ", retrait coupé") + ")");
         for (var c : fr.slipers.xsmp.feature.ChunkLimit.crowded(7)) {
             Text.send(sender, "<dark_gray>  » <white>" + c.mobs() + " mobs <dark_gray>— <gray>" + Text.escape(c.world()) + " " + (c.chunkX() << 4) + " / " + (c.chunkZ() << 4)
                     + " <dark_gray>(surtout " + c.mainCount() + " × " + c.main().getKey().getKey() + ")");
@@ -815,7 +825,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "commandes", "Active / désactive les commandes joueurs (GUI)");
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
         line(sender, l, "mobs [passifs|agressifs] [%]", "Plus ou moins de mobs, en % du normal (GUI)");
-        line(sender, l, "chunks [limite <n>]", "Mobs par chunk : limite et chunks les plus peuplés (GUI)");
+        line(sender, l, "chunks [limite <n>|nettoyer]", "Mobs par chunk : limite, surplus retiré, chunks les plus peuplés (GUI)");
         line(sender, l, "optimiser [appliquer|annuler]", "Réglages optimisés du serveur (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
@@ -1092,9 +1102,9 @@ public final class XsmpCommand implements TabExecutor {
             return filter(List.of("50", "75", "100", "150", "200", "+10", "-10", "reset"), args[2]);
         }
         if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 2) {
-            return filter(List.of("limite"), args[1]);
+            return filter(List.of("limite", "nettoyer"), args[1]);
         }
-        if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 3) {
+        if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 3 && args[1].equalsIgnoreCase("limite")) {
             return filter(List.of("0", "40", "60", "80", "100"), args[2]);
         }
         if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 2) {

@@ -207,6 +207,7 @@ public final class XSMPPlugin extends JavaPlugin {
         applications.start();
         settings.start();
         performance.start();
+        chunkLimit.start();
         map.start();
         ritual.start();
         compass.start();
@@ -264,6 +265,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (performance != null) {
             performance.shutdown();
+        }
+        if (chunkLimit != null) {
+            chunkLimit.shutdown();
         }
         if (settings != null) {
             settings.shutdown();
