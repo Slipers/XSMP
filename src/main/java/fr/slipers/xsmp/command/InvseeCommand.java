@@ -1,41 +1,35 @@
 package fr.slipers.xsmp.command;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.gui.InventoriesMenu;
+import fr.slipers.xsmp.inventory.InventoryBackups.Kind;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 /**
- * /invsee &lt;joueur&gt; [ender] : regarder l'inventaire (armure et main secondaire comprises) ou le coffre de l'Ender
- * d'un joueur connecté. Sans la permission xsmp.invsee.edit, on regarde sans pouvoir rien toucher.
+ * /inv &lt;joueur&gt; [ender] : l'inventaire complet d'un joueur connecté, avec des actions (voir
+ * {@link fr.slipers.xsmp.inventory.InventoryManager}). /inv &lt;joueur&gt; copier|vider|rendre [ender] fait
+ * l'action directement, /inv rendre remet son propre inventaire d'avant la copie.
  */
-public final class InvseeCommand implements TabExecutor, Listener {
+public final class InvseeCommand implements TabExecutor {
 
-    public static final String EDIT = "xsmp.invsee.edit";
+    private static final Set<String> ENDER = Set.of("ender", "ec", "enderchest");
+    private static final Set<String> RESTORE = Set.of("rendre", "reprendre", "annuler", "restore");
 
-    /** Joueurs qui regardent un inventaire en lecture seule. */
-    private final Set<UUID> readOnly = new HashSet<>();
+    private final XSMPPlugin plugin;
 
     public InvseeCommand(XSMPPlugin plugin) {
-        Bukkit.getPluginManager().registerEvents(this, plugin);
+        this.plugin = plugin;
     }
 
     @Override
@@ -45,10 +39,14 @@ public final class InvseeCommand implements TabExecutor, Listener {
             return true;
         }
         if (args.length < 1) {
-            Text.send(sender, "<prefix><red>Usage : /" + label + " " + Text.escape("<joueur>") + " [ender]");
+            new InventoriesMenu(plugin, viewer, null).open();
             return true;
         }
         Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null && RESTORE.contains(args[0].toLowerCase(Locale.ROOT))) {
+            Text.send(viewer, "<prefix>" + plugin.inventories().restore(viewer, viewer, kind(args, 1)));
+            return true;
+        }
         if (target == null) {
             target = Bukkit.getPlayer(args[0]);
         }
@@ -56,44 +54,23 @@ public final class InvseeCommand implements TabExecutor, Listener {
             Text.send(sender, "<prefix><red>" + Text.escape(args[0]) + " n'est pas connecté.");
             return true;
         }
-        boolean ender = args.length >= 2 && List.of("ender", "ec", "enderchest").contains(args[1].toLowerCase(Locale.ROOT));
-        boolean edit = viewer.hasPermission(EDIT);
-        viewer.openInventory(ender ? target.getEnderChest() : target.getInventory());
-        // Après openInventory : la fermeture de l'ancien inventaire a déjà retiré l'ancien état
-        if (edit) {
-            readOnly.remove(viewer.getUniqueId());
-        } else {
-            readOnly.add(viewer.getUniqueId());
+        String action = args.length < 2 ? "" : args[1].toLowerCase(Locale.ROOT);
+        if (action.isEmpty() || ENDER.contains(action)) {
+            plugin.inventories().open(viewer, target, kind(args, 1));
+            return true;
         }
-        Text.send(viewer, "<prefix><gray>" + (ender ? "Coffre de l'Ender" : "Inventaire") + " de <white>" + Text.escape(target.getName()) + "</white>"
-                + (edit ? "" : " <dark_gray>(lecture seule)") + "."
-                + (ender ? "" : " <click:run_command:'/" + label + " " + target.getName() + " ender'><hover:show_text:'<gray>Voir son coffre de l\\'Ender'>"
-                + "<light_purple>[Ender chest]</light_purple></hover></click>"));
+        Kind kind = kind(args, 2);
+        String message = RESTORE.contains(action) ? plugin.inventories().restore(viewer, target, kind) : switch (action) {
+            case "copier", "copy", "dupliquer" -> plugin.inventories().copyReplace(viewer, target, kind);
+            case "vider", "clear" -> plugin.inventories().clear(viewer, target, kind);
+            default -> "<red>Action inconnue : ender, copier, vider ou rendre.";
+        };
+        Text.send(viewer, "<prefix>" + message);
         return true;
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onClick(InventoryClickEvent event) {
-        if (readOnly.contains(event.getWhoClicked().getUniqueId())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onDrag(InventoryDragEvent event) {
-        if (readOnly.contains(event.getWhoClicked().getUniqueId())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler
-    public void onClose(InventoryCloseEvent event) {
-        readOnly.remove(event.getPlayer().getUniqueId());
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        readOnly.remove(event.getPlayer().getUniqueId());
+    private static Kind kind(String[] args, int index) {
+        return args.length > index && ENDER.contains(args[index].toLowerCase(Locale.ROOT)) ? Kind.ENDER : Kind.INVENTORY;
     }
 
     @Override
@@ -101,10 +78,15 @@ public final class InvseeCommand implements TabExecutor, Listener {
         if (args.length == 1) {
             List<String> names = new ArrayList<>();
             Bukkit.getOnlinePlayers().forEach(p -> names.add(p.getName()));
+            names.add("rendre");
             return XsmpCommand.filter(names, args[0]);
         }
         if (args.length == 2) {
-            return XsmpCommand.filter(List.of("ender"), args[1]);
+            return XsmpCommand.filter(RESTORE.contains(args[0].toLowerCase(Locale.ROOT)) ? List.of("ender")
+                    : List.of("ender", "copier", "vider", "rendre"), args[1]);
+        }
+        if (args.length == 3 && !ENDER.contains(args[1].toLowerCase(Locale.ROOT))) {
+            return XsmpCommand.filter(List.of("ender"), args[2]);
         }
         return List.of();
     }

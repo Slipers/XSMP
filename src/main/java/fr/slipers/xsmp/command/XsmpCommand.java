@@ -303,8 +303,8 @@ public final class XsmpCommand implements TabExecutor {
             }
             switch (args[2].toLowerCase(Locale.ROOT)) {
                 case "tp" -> viewer.teleport(target);
-                case "inv", "inventaire" -> viewer.openInventory(target.getInventory());
-                case "ec", "enderchest" -> viewer.openInventory(target.getEnderChest());
+                case "inv", "inventaire" -> plugin.inventories().open(viewer, target, fr.slipers.xsmp.inventory.InventoryBackups.Kind.INVENTORY);
+                case "ec", "enderchest" -> plugin.inventories().open(viewer, target, fr.slipers.xsmp.inventory.InventoryBackups.Kind.ENDER);
                 default -> Text.send(sender, "<prefix><red>Action inconnue : tp, inv ou ec.");
             }
             return;

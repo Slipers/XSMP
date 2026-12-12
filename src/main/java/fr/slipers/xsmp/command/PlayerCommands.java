@@ -59,8 +59,10 @@ public final class PlayerCommands implements Listener {
                 "[joueur|list]", "xsmp.vanish", new VanishCommand(plugin)));
         add(new Entry("restartwhen", List.of("redemarrage"), Material.RECOVERY_COMPASS, "Heure du prochain redémarrage du serveur",
                 "", "xsmp.restartwhen", new RestartWhenCommand(plugin)));
-        add(new Entry("invsee", List.of("inv", "voirinv"), Material.CHEST_MINECART, "Regarder l'inventaire d'un joueur (admins)",
-                "<joueur> [ender]", "xsmp.invsee", new InvseeCommand(plugin)));
+        add(new Entry("invsee", List.of("inv", "voirinv"), Material.CHEST_MINECART, "Inventaire complet d'un joueur : voir, modifier, copier, vider (admins)",
+                "[joueur] [ender|copier|vider|rendre]", "xsmp.invsee", new InvseeCommand(plugin)));
+        add(new Entry("kb", List.of("knockback", "recul"), Material.STICK, "Recul jusqu'au niveau 255 sur l'objet tenu (admins)",
+                "<0-255>", "xsmp.knockback", new KnockbackCommand()));
         add(new Entry("sus", List.of("suspect", "anticheat"), Material.SPYGLASS, "Test de suspicion de triche sur un joueur (admins)",
                 "<joueur> [secondes]", "xsmp.sus", new SusCommand(plugin)));
         add(new Entry("vocab", List.of("vocabulaire", "quiz"), Material.WRITABLE_BOOK, "Jeu de vocabulaire : question en cours, classement",

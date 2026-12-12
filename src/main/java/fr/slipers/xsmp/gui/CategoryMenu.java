@@ -369,6 +369,13 @@ public final class CategoryMenu extends Screen {
                 "<gray>Liste des joueurs en ligne : position,", "<gray>vie, temps de jeu, inventaire...", "", "<yellow>▸ Clic pour ouvrir"),
                 () -> new OnlinePlayersMenu(plugin, viewer).open());
 
+        if (viewer.hasPermission("xsmp.invsee")) {
+            button(Icon.of(Material.CHEST_MINECART), "<gold>Inventaires", List.of(
+                    "<gray>L'inventaire complet d'un joueur connecté :", "<gray>voir, modifier, copier sur soi, vider.", "",
+                    "<gray>Commande : <white>/inv", "", "<yellow>▸ Clic pour choisir un joueur"),
+                    () -> new InventoriesMenu(plugin, viewer, this).open());
+        }
+
         button(Icon.of(Material.ARMOR_STAND), "<#7bed9f>Paramètres des joueurs", List.of(
                 "<gray>Ce que les joueurs peuvent régler eux-", "<gray>mêmes avec <white>/parametres</white>.", "", "<yellow>▸ Clic pour voir ton menu"),
                 () -> new PlayerSettingsMenu(plugin, viewer, this).open());

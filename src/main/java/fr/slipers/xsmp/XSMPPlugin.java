@@ -70,6 +70,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private WebEditor webEditor;
     private fr.slipers.xsmp.feature.PlayerSettings settings;
     private fr.slipers.xsmp.profile.ProfileManager profiles;
+    private fr.slipers.xsmp.inventory.InventoryManager inventories;
     private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
@@ -128,6 +129,7 @@ public final class XSMPPlugin extends JavaPlugin {
         settings = new fr.slipers.xsmp.feature.PlayerSettings(this);
         settings.load();
         profiles = new fr.slipers.xsmp.profile.ProfileManager(this);
+        inventories = new fr.slipers.xsmp.inventory.InventoryManager(this);
         performance = new fr.slipers.xsmp.feature.Performance(this);
         chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
         tuning = new fr.slipers.xsmp.feature.ServerTuning(this);
@@ -165,6 +167,8 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(pickup, this);
         pm.registerEvents(settings, this);
         pm.registerEvents(profiles, this);
+        pm.registerEvents(inventories, this);
+        pm.registerEvents(new fr.slipers.xsmp.feature.BigKnockback(), this);
         pm.registerEvents(homes, this);
         pm.registerEvents(performance, this);
         pm.registerEvents(chunkLimit, this);
@@ -260,6 +264,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
         fr.slipers.xsmp.gui.Screen.closeAll();
+        if (inventories != null) {
+            inventories.shutdown();
+        }
         if (map != null) {
             map.stop();
         }
@@ -475,6 +482,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.profile.ProfileManager profiles() {
         return profiles;
+    }
+
+    public fr.slipers.xsmp.inventory.InventoryManager inventories() {
+        return inventories;
     }
 
     public fr.slipers.xsmp.home.HomeManager homes() {

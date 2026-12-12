@@ -251,11 +251,11 @@ public final class TopLuckMenu extends Screen {
                 });
                 button(Icon.of(Material.CHEST), "<white>Son inventaire", () -> {
                     detach();
-                    viewer.openInventory(target.getInventory());
+                    plugin.inventories().open(viewer, target, fr.slipers.xsmp.inventory.InventoryBackups.Kind.INVENTORY);
                 });
                 button(Icon.of(Material.ENDER_CHEST), "<white>Son coffre de l'Ender", () -> {
                     detach();
-                    viewer.openInventory(target.getEnderChest());
+                    plugin.inventories().open(viewer, target, fr.slipers.xsmp.inventory.InventoryBackups.Kind.ENDER);
                 });
             }
             button(Icon.of(Material.WRITABLE_BOOK), "<white>Détail dans le chat", lore(luck, s), () -> {

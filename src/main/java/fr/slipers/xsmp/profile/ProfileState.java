@@ -200,7 +200,7 @@ public final class ProfileState {
         return n;
     }
 
-    static String encode(ItemStack[] contents) {
+    public static String encode(ItemStack[] contents) {
         ItemStack[] copy = new ItemStack[contents.length];
         for (int i = 0; i < contents.length; i++) {
             copy[i] = contents[i] == null ? ItemStack.empty() : contents[i];
@@ -208,7 +208,7 @@ public final class ProfileState {
         return Base64.getEncoder().encodeToString(ItemStack.serializeItemsAsBytes(copy));
     }
 
-    static ItemStack[] decode(String data, int size) {
+    public static ItemStack[] decode(String data, int size) {
         ItemStack[] target = new ItemStack[size];
         if (data == null || data.isEmpty()) {
             return target;

@@ -58,10 +58,15 @@ commands:
     aliases: [redemarrage]
     permission: xsmp.restartwhen
   invsee:
-    description: Regarder l'inventaire (ou le coffre de l'Ender) d'un joueur connecté
-    usage: /<command> <joueur> [ender]
+    description: Inventaire complet d'un joueur connecté (voir, modifier, copier, vider, rendre)
+    usage: /<command> [joueur] [ender|copier|vider|rendre]
     aliases: [inv, voirinv]
     permission: xsmp.invsee
+  kb:
+    description: Met Recul (knockback) jusqu'au niveau 255 sur l'objet tenu, ou donne un bâton
+    usage: /<command> <0-255>
+    aliases: [knockback, recul]
+    permission: xsmp.knockback
   sus:
     description: Test de suspicion de triche sur un joueur (vitesse, vol, combat, minage, x-ray)
     usage: /<command> <joueur> [secondes] | stop <joueur>
@@ -144,7 +149,13 @@ permissions:
     description: Peut utiliser /invsee (regarder l'inventaire d'un joueur)
     default: op
   xsmp.invsee.edit:
-    description: Peut modifier l'inventaire regardé avec /invsee (sinon lecture seule)
+    description: Peut modifier, vider et rendre l'inventaire regardé avec /invsee (sinon lecture seule)
+    default: op
+  xsmp.invsee.copy:
+    description: Peut copier sur soi l'inventaire d'un joueur avec /invsee
+    default: op
+  xsmp.knockback:
+    description: Peut utiliser /kb et projeter les joueurs avec un Recul au-dessus de II
     default: op
   xsmp.sus:
     description: Peut lancer /sus (test de suspicion de triche)
