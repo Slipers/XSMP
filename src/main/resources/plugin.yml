@@ -23,6 +23,11 @@ commands:
     usage: /<command> [joueur|top]
     aliases: [pt, tempsdejeu]
     permission: xsmp.playtime
+  stats:
+    description: Affiche les stats de survie d'un joueur en ligne
+    usage: /<command> [joueur]
+    aliases: [stat, statistiques]
+    permission: xsmp.stats
   seen:
     description: Indique quand un joueur s'est connecté pour la dernière fois
     usage: /<command> <joueur>
@@ -181,6 +186,8 @@ permissions:
   xsmp.coords:
     default: true
   xsmp.playtime:
+    default: true
+  xsmp.stats:
     default: true
   xsmp.seen:
     default: true

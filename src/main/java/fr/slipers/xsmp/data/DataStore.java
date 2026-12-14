@@ -43,6 +43,7 @@ public final class DataStore {
     private volatile boolean deathsImported;
     /** Notifications Discord activées (null = réglages par défaut). */
     private volatile java.util.Set<String> discordEvents;
+    private volatile boolean quietJoins;
     /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
     private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
@@ -106,6 +107,8 @@ public final class DataStore {
             discordEvents.addAll(yaml.getStringList("discord-events"));
         }
 
+        quietJoins = yaml.getBoolean("migrations.quiet-joins", false);
+
         if (fresh) {
             save();
         }
@@ -140,6 +143,7 @@ public final class DataStore {
         if (discordEvents != null) {
             yaml.set("discord-events", discordEvents.stream().sorted().toList());
         }
+        yaml.set("migrations.quiet-joins", quietJoins);
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -233,6 +237,15 @@ public final class DataStore {
     }
 
     /** Notifications Discord activées depuis le GUI, ou null si jamais modifiées (réglages par défaut). */
+    /** Les annonces de connexion ont déjà été coupées une fois (1.8.1) : ensuite, c'est l'admin qui décide. */
+    public boolean quietJoins() {
+        return quietJoins;
+    }
+
+    public void setQuietJoins() {
+        quietJoins = true;
+    }
+
     public java.util.Set<String> discordEvents() {
         return discordEvents;
     }

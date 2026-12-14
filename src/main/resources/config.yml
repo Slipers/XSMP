@@ -73,6 +73,8 @@ restart:
     time: "05:00"
     # Les joueurs sont prévenus ce nombre de minutes avant
     warning-minutes: 10
+    # Pas de redémarrage si le serveur est fermé au public à cette heure-là
+    only-when-open: true
 
 backup:
   # Sauvegarde des mondes (fichier .zip) quand le serveur ferme au public
@@ -128,8 +130,9 @@ chat:
   enabled: true
   # Emojis :nom: dans le chat (nécessite le pack de ressources). Liste : /emojis
   emojis: true
-  # Messages de connexion / déconnexion personnalisés
-  join-quit-messages: true
+  # Annonce dans le chat qui se connecte et se déconnecte. false : rien n'est annoncé, sauf la toute première
+  # venue d'un nouveau joueur. Réglable dans /xsmp -> Réglages. (Sur Discord : /xsmp -> Réglages -> Discord.)
+  join-quit-messages: false
   # /annonce affiche aussi un titre au milieu de l'écran
   announce-title: true
   # @pseudo dans un message : pseudo mis en valeur + son pour le joueur mentionné
@@ -198,13 +201,6 @@ sus:
   # /sus <joueur> [secondes] : test de suspicion de triche (vitesse, vol, portée et angle des coups, clics, minage, x-ray).
   # Durée par défaut du test, en secondes (10 à 600)
   default-seconds: 60
-
-join-stats:
-  # À chaque connexion, le chat affiche la survie du joueur : jour sur le SMP, temps de jeu, morts (et place au
-  # classement), kills, blocs minés, diamants, distance parcourue. Ses coffres de mort en attente : à lui seulement.
-  enabled: true
-  # true : tout le monde voit le résumé ; false : seulement le joueur qui se connecte (vanish : toujours lui seul)
-  public: true
 
 mobs:
   # Nombre de mobs qui apparaissent naturellement, en % du normal (100 = vanilla), modifiable dans

@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 
 /**
  * Redémarrage propre : compte à rebours adapté au délai, recherche de mise à jour, kick avec message,
@@ -55,6 +56,8 @@ public final class RestartManager implements Listener {
     private CompletableFuture<Updater.Result> updateFuture;
     private BukkitTask dailyTask;
     private LocalDate lastDaily;
+    /** Le compte à rebours en cours est celui du redémarrage quotidien. */
+    private boolean daily;
     private volatile boolean finishing;
 
     public RestartManager(XSMPPlugin plugin) {
@@ -164,6 +167,7 @@ public final class RestartManager implements Listener {
             bar = null;
         }
         endAt = null;
+        daily = false;
     }
 
     private Component bossBarName(long remaining) {
@@ -171,6 +175,10 @@ public final class RestartManager implements Listener {
     }
 
     private void tick() {
+        if (daily && dailyOnlyWhenOpen() && !plugin.access().isOpen()) {
+            cancel(); // le serveur a fermé pendant le compte à rebours
+            return;
+        }
         long remaining = remainingSeconds();
         // La boss bar n'apparaît que pour les dernières minutes : avant, uniquement des messages dans le chat
         long barFrom = Math.max(10, plugin.getConfig().getLong("restart.bossbar-from-seconds", 300));
@@ -278,18 +286,37 @@ public final class RestartManager implements Listener {
         }
     }
 
-    /** Prochain redémarrage de la nuit (ou null s'il est désactivé). */
+    /** true : le redémarrage quotidien n'a pas lieu quand le serveur est fermé au public. */
+    public boolean dailyOnlyWhenOpen() {
+        return plugin.getConfig().getBoolean("restart.daily.only-when-open", true);
+    }
+
+    private long dailyWarningMinutes() {
+        return Math.max(0, Math.min(60, plugin.getConfig().getLong("restart.daily.warning-minutes", 10)));
+    }
+
+    /** Le serveur est-il ouvert à cette heure-là, préavis compris ? (toujours vrai si l'option est coupée) */
+    private boolean dailyAllowed(ZonedDateTime target) {
+        return !dailyOnlyWhenOpen() || (plugin.access().shouldBeOpen(target.minusMinutes(dailyWarningMinutes()))
+                && plugin.access().shouldBeOpen(target));
+    }
+
+    /** Prochain redémarrage de la nuit (null : désactivé, ou serveur toujours fermé à cette heure). */
     public ZonedDateTime nextDaily() {
         LocalTime time = dailyTime();
-        if (time == null) {
-            return null;
+        return time == null ? null : nextDaily(plugin.access().now(), time, lastDaily, this::dailyAllowed);
+    }
+
+    /** Premier jour, sur une semaine, où le redémarrage peut avoir lieu ({@code done} : jour déjà traité). */
+    static ZonedDateTime nextDaily(ZonedDateTime now, LocalTime time, LocalDate done, Predicate<ZonedDateTime> allowed) {
+        ZonedDateTime today = now.with(time).withSecond(0).withNano(0);
+        for (int days = 0; days <= 8; days++) {
+            ZonedDateTime target = today.plusDays(days);
+            if (target.isAfter(now) && !target.toLocalDate().equals(done) && allowed.test(target)) {
+                return target;
+            }
         }
-        ZonedDateTime now = plugin.access().now();
-        ZonedDateTime target = now.with(time).withSecond(0).withNano(0);
-        if (!target.isAfter(now) || target.toLocalDate().equals(lastDaily)) {
-            target = target.plusDays(1);
-        }
-        return target;
+        return null;
     }
 
     private void checkDaily() {
@@ -301,7 +328,7 @@ public final class RestartManager implements Listener {
         if (ManagementFactory.getRuntimeMXBean().getUptime() < 5 * 60_000L) {
             return;
         }
-        long warning = Math.max(0, Math.min(60, plugin.getConfig().getLong("restart.daily.warning-minutes", 10)));
+        long warning = dailyWarningMinutes();
         ZonedDateTime now = plugin.access().now();
         ZonedDateTime target = now.with(time).withSecond(0).withNano(0);
         if (target.isBefore(now.minusMinutes(1))) {
@@ -311,8 +338,13 @@ public final class RestartManager implements Listener {
         LocalDate day = target.toLocalDate();
         if (seconds <= warning * 60 && seconds >= -30 && !day.equals(lastDaily)) {
             lastDaily = day;
+            if (!dailyAllowed(target) || (dailyOnlyWhenOpen() && !plugin.access().isOpen())) {
+                plugin.getLogger().info("Redémarrage quotidien de " + time + " sauté : le serveur est fermé.");
+                return;
+            }
             plugin.getLogger().info("Redémarrage quotidien de " + time + ".");
             schedule(Math.max(10, seconds), Bukkit.getConsoleSender());
+            daily = true;
         }
     }
 

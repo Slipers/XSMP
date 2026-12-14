@@ -201,6 +201,9 @@ public final class CategoryMenu extends Screen {
             java.time.LocalTime daily = plugin.restart().dailyTime();
             if (daily != null) {
                 restartTip.add("<gray>Automatique chaque nuit à <white>" + daily + "</white> <dark_gray>(Réglages)");
+                if (plugin.restart().dailyOnlyWhenOpen()) {
+                    restartTip.add("<dark_gray>Seulement si le serveur est ouvert.");
+                }
             }
             restartTip.add("");
             restartTip.add("<yellow>▸ Clic : choisir le délai");
@@ -396,10 +399,9 @@ public final class CategoryMenu extends Screen {
 
         Protection protection = plugin.protection();
         button(Icon.of(Material.TOTEM_OF_UNDYING), "<#ffd23f>Connexion & arrêt", List.of(
-                "<gray>Invincible avant l'arrêt du serveur", "<gray>et à chaque connexion, résumé de", "<gray>survie dans le chat.", "",
+                "<gray>Invincible avant l'arrêt du serveur", "<gray>et à chaque connexion.", "",
                 "<gray>Avant l'arrêt : " + (protection.shutdownEnabled() ? "<green>" + protection.shutdownSeconds() + " s" : "<red>désactivé"),
                 "<gray>À la connexion : " + (protection.joinEnabled() ? "<green>" + protection.joinSeconds() + " s" : "<red>désactivé"),
-                "<gray>Résumé de survie : " + (protection.joinStatsEnabled() ? "<green>" + (protection.joinStatsPublic() ? "pour tous" : "pour le joueur") : "<red>désactivé"),
                 "", "<yellow>▸ Clic pour régler"), () -> new ProtectionMenu(plugin, viewer).open());
 
         MobCaps mobs = plugin.mobs();

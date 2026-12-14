@@ -1,14 +1,11 @@
 package fr.slipers.xsmp.feature;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
-import org.bukkit.Statistic;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -27,7 +24,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Connexion & arrêt :
@@ -35,7 +31,7 @@ import java.util.UUID;
  *   <li>Juste avant l'arrêt du serveur (redémarrage XSMP, /stop, /restart), tout le monde devient invincible
  *   (Résistance V) : personne ne meurt à cause d'un lag ou d'un bug pendant l'arrêt.</li>
  *   <li>À chaque connexion, quelques secondes d'invincibilité (le temps que le monde charge).</li>
- *   <li>À chaque connexion, le résumé de la survie du joueur dans le chat.</li>
+ *   <li>À la connexion, rappel (à lui seul) des coffres de mort qui attendent le joueur.</li>
  * </ul>
  */
 public final class Protection implements Listener {
@@ -78,15 +74,6 @@ public final class Protection implements Listener {
 
     public int joinSeconds() {
         return Math.max(1, Math.min(30, plugin.getConfig().getInt("protection.join.seconds", 3)));
-    }
-
-    public boolean joinStatsEnabled() {
-        return plugin.getConfig().getBoolean("join-stats.enabled", true);
-    }
-
-    /** true : tout le monde voit le résumé ; false : seulement le joueur qui se connecte. */
-    public boolean joinStatsPublic() {
-        return plugin.getConfig().getBoolean("join-stats.public", true);
     }
 
     // ───────────────────────── Arrêt du serveur ─────────────────────────
@@ -209,7 +196,6 @@ public final class Protection implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        boolean firstJoin = !player.hasPlayedBefore();
         if (shuttingDown) {
             protect(player);
         } else {
@@ -218,124 +204,19 @@ public final class Protection implements Listener {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, joinSeconds() * 20, AMPLIFIER, false, false, true));
             }
         }
-        if (joinStatsEnabled()) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline() && !plugin.applications().isWaiting(player)) {
-                    sendStats(player, firstJoin);
-                }
-            }, 20L);
-        }
-    }
-
-    // ───────────────────────── Résumé de survie ─────────────────────────
-
-    /** Les chiffres de la survie d'un joueur. */
-    public record Survival(long playSeconds, long day, int deaths, int deathRank, int playerKills, int mobKills,
-                           long mined, int diamonds, double kilometers) {
-    }
-
-    public Survival survival(Player player) {
-        UUID uuid = player.getUniqueId();
-        long play = stat(player, Statistic.PLAY_ONE_MINUTE) / 20L;
-        long first = player.getFirstPlayed();
-        long day = first <= 0 ? 1 : Math.max(0, (System.currentTimeMillis() - first) / 86_400_000L) + 1;
-        int deaths = plugin.deaths().deaths(uuid);
-        int rank = 0;
-        if (deaths > 0) {
-            List<DeathTracker.Row> board = plugin.deaths().leaderboard();
-            for (int i = 0; i < board.size(); i++) {
-                if (board.get(i).uuid().equals(uuid)) {
-                    rank = i + 1;
-                    break;
-                }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline() && !plugin.applications().isWaiting(player)) {
+                remindDeathChests(player);
             }
-        }
-        long mined = 0;
-        for (Material m : Material.values()) {
-            if (m.isBlock() && !m.isAir() && !m.name().startsWith("LEGACY_")) {
-                mined += stat(player, Statistic.MINE_BLOCK, m);
-            }
-        }
-        long centimeters = 0;
-        for (Statistic s : Statistic.values()) {
-            if (s.name().endsWith("_ONE_CM") && s != Statistic.FLY_ONE_CM && s != Statistic.FALL_ONE_CM) {
-                centimeters += stat(player, s);
-            }
-        }
-        int diamonds = plugin.topLuck().of(player).count(TopLuck.Ore.DIAMOND);
-        return new Survival(play, day, deaths, rank, (int) stat(player, Statistic.PLAYER_KILLS), (int) stat(player, Statistic.MOB_KILLS),
-                mined, diamonds, centimeters / 100_000.0);
+        }, 20L);
     }
 
-    private static long stat(Player player, Statistic statistic) {
-        try {
-            return player.getStatistic(statistic);
-        } catch (RuntimeException e) {
-            return 0;
-        }
-    }
-
-    private static long stat(Player player, Statistic statistic, Material material) {
-        try {
-            return player.getStatistic(statistic, material);
-        } catch (RuntimeException e) {
-            return 0;
-        }
-    }
-
-    /** Les 3 lignes du résumé (MiniMessage). */
-    public static List<String> lines(String name, Survival s) {
-        String sep = " <dark_gray>·</dark_gray> ";
-        String bar = "<#ffb347>▍</#ffb347> ";
-        String line1 = bar + "<white><bold>" + name + "</bold></white>" + sep + "<gray>" + ordinal(s.day()) + " jour sur le SMP" + sep
-                + "<gold>⌚ " + Durations.playtime(s.playSeconds()) + "</gold> <gray>de jeu";
-        String line2 = bar + "<#b87dff>☠ " + DeathTracker.label(s.deaths()) + "</#b87dff>"
-                + (s.deathRank() > 0 ? " <dark_gray>(" + ordinal(s.deathRank()) + " du classement)</dark_gray>" : "")
-                + sep + "<#ff5e62>⚔ " + thousands(s.playerKills()) + " joueur" + (s.playerKills() > 1 ? "s" : "")
-                + "</#ff5e62> <gray>et</gray> <#ff5e62>" + thousands(s.mobKills()) + " monstre" + (s.mobKills() > 1 ? "s" : "") + "</#ff5e62> <gray>tués";
-        String line3 = bar + "<gray>⛏ <white>" + thousands(s.mined()) + "</white> bloc" + (s.mined() > 1 ? "s minés" : " miné") + sep
-                + "<#5ce9f5>♦ " + thousands(s.diamonds()) + " diamant" + (s.diamonds() > 1 ? "s" : "") + "</#5ce9f5>" + sep
-                + "<#5fe07a>✈ " + String.format(Locale.FRANCE, s.kilometers() >= 100 ? "%.0f" : "%.1f", s.kilometers()) + " km</#5fe07a>";
-        return List.of(line1, line2, line3);
-    }
-
-    private void sendStats(Player player, boolean firstJoin) {
-        if (firstJoin) {
-            Text.send(player, "<prefix><gray>Bienvenue sur le SMP ! À chaque connexion, tu verras ici le résumé de ta survie.");
-            return;
-        }
-        List<String> lines = lines(Text.escape(player.getName()), survival(player));
-        boolean everyone = joinStatsPublic() && !plugin.vanish().isVanished(player);
-        for (Player p : everyone ? List.copyOf(Bukkit.getOnlinePlayers()) : List.of(player)) {
-            if (!plugin.settings().get(p, fr.slipers.xsmp.feature.PlayerSettings.Setting.SUMMARY)) {
-                continue;
-            }
-            for (String line : lines) {
-                Text.send(p, line);
-            }
-        }
+    /** Ses coffres de mort en attente : message privé, seulement s'il y en a. */
+    private void remindDeathChests(Player player) {
         List<String> chests = plugin.deathChests().linesFor(player);
         if (!chests.isEmpty()) {
             Text.send(player, "<gray>" + (chests.size() > 1 ? "Tes coffres de mort t'attendent :" : "Ton coffre de mort t'attend :"));
             chests.forEach(line -> Text.send(player, line));
         }
-    }
-
-    /** "1er", "2e", "14e". */
-    static String ordinal(long n) {
-        return n == 1 ? "1er" : n + "e";
-    }
-
-    /** "12 340" (espace normale : les espaces fines ne s'affichent pas toujours en jeu). */
-    static String thousands(long n) {
-        String digits = Long.toString(Math.abs(n));
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < digits.length(); i++) {
-            if (i > 0 && (digits.length() - i) % 3 == 0) {
-                sb.append(' ');
-            }
-            sb.append(digits.charAt(i));
-        }
-        return (n < 0 ? "-" : "") + sb;
     }
 }

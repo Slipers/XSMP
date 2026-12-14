@@ -37,7 +37,8 @@ public final class RestartWhenCommand implements TabExecutor {
         }
         ZonedDateTime next = restart.nextDaily();
         if (next == null) {
-            Text.send(sender, "<prefix><gray>Pas de redémarrage automatique la nuit sur ce serveur.");
+            Text.send(sender, restart.dailyTime() == null ? "<prefix><gray>Pas de redémarrage automatique la nuit sur ce serveur."
+                    : "<prefix><gray>Pas de redémarrage prévu : le serveur est fermé à l'heure du redémarrage (" + restart.dailyTime() + ").");
             return true;
         }
         long seconds = Math.max(0, Duration.between(now, next).toSeconds());

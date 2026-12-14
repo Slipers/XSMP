@@ -60,24 +60,38 @@ public final class ChatListener implements Listener {
         });
     }
 
+    /** Le chat annonce-t-il qui se connecte et se déconnecte ? (non par défaut) */
+    public static boolean joinQuitMessages(XSMPPlugin plugin) {
+        return plugin.getConfig().getBoolean("chat.join-quit-messages", false);
+    }
+
     @EventHandler(priority = EventPriority.NORMAL)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (emojis(player)) {
             player.addCustomChatCompletions(Emojis.completions());
         }
-        if (!enabled() || !plugin.getConfig().getBoolean("chat.join-quit-messages", true)) {
+        boolean first = !player.hasPlayedBefore(); // la bienvenue d'un nouveau joueur reste annoncée (une seule fois)
+        if (!first && !joinQuitMessages(plugin)) {
+            event.joinMessage(null);
+            return;
+        }
+        if (!enabled()) {
             return;
         }
         Rank rank = plugin.ranks().displayRank(player);
-        String key = player.hasPlayedBefore() ? "join" : "first-join";
+        String key = first ? "first-join" : "join";
         event.joinMessage(Text.msg(key, Text.phc("badge", plugin.ranks().badge(rank)),
                 Text.phc("name", plugin.ranks().chatName(player, rank))));
     }
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onQuit(PlayerQuitEvent event) {
-        if (!enabled() || !plugin.getConfig().getBoolean("chat.join-quit-messages", true)) {
+        if (!joinQuitMessages(plugin)) {
+            event.quitMessage(null);
+            return;
+        }
+        if (!enabled()) {
             return;
         }
         Player player = event.getPlayer();

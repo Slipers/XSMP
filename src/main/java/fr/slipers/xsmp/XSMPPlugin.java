@@ -11,6 +11,7 @@ import fr.slipers.xsmp.command.PlayerCommands;
 import fr.slipers.xsmp.command.XsmpCommand;
 import fr.slipers.xsmp.data.DataStore;
 import fr.slipers.xsmp.discord.DiscordEvent;
+import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.discord.DiscordNotifier;
 import fr.slipers.xsmp.feature.AdminPickup;
 import fr.slipers.xsmp.feature.AfkManager;
@@ -98,6 +99,7 @@ public final class XSMPPlugin extends JavaPlugin {
         data = new DataStore(this);
         data.load();
         discord = new DiscordNotifier(this);
+        quietJoinsOnce();
         discord.start();
         backups = new BackupManager(this);
         access = new AccessManager(this);
@@ -372,6 +374,26 @@ public final class XSMPPlugin extends JavaPlugin {
             saveConfig();
             getLogger().info("Nouvelles options ajoutées à config.yml.");
         }
+    }
+
+    /**
+     * Passage à la 1.8.1 : les annonces de connexion (chat et Discord), actives jusque-là, sont coupées une seule
+     * fois. Un admin qui les rallume ensuite les garde. Retire aussi les réglages du résumé de connexion (/stats).
+     */
+    private void quietJoinsOnce() {
+        if (data.quietJoins()) {
+            return;
+        }
+        getConfig().set("chat.join-quit-messages", false);
+        getConfig().set("join-stats", null);
+        saveConfig();
+        data.setQuietJoins();
+        if (data.discordEvents() != null) {
+            discord.setOn(DiscordEvent.JOIN, false);
+            discord.setOn(DiscordEvent.QUIT, false);
+        }
+        data.save();
+        getLogger().info("Annonces de connexion et de déconnexion coupées (chat et Discord). À rallumer dans /xsmp -> Réglages.");
     }
 
     /** Fichier jar du plugin (pour l'installation à chaud). */

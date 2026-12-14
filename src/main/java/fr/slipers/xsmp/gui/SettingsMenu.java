@@ -43,6 +43,12 @@ public final class SettingsMenu extends Screen {
         configToggle(Icon.of(Material.CLOCK), "<white>Redémarrage de nuit", "restart.daily.enabled", true, List.of(
                 "<gray>Redémarre le serveur chaque nuit à <white>" + Text.escape(time),
                 "<gray>(prévenu " + warning + " min avant, sauvegarde", "<gray>et mises à jour)."), null);
+        List<String> openTip = new ArrayList<>(List.of("<gray>Serveur fermé à cette heure-là : pas de", "<gray>redémarrage, on attend une nuit où il", "<gray>est ouvert."));
+        if (plugin.restart().dailyTime() != null && plugin.restart().nextDaily() == null) {
+            openTip.add("<red>⚠ Avec tes horaires, il est toujours fermé");
+            openTip.add("<red>à " + Text.escape(time) + " : il ne redémarrera jamais seul.");
+        }
+        configToggle(Icon.of(Material.OAK_DOOR), "<white>Seulement si ouvert", "restart.daily.only-when-open", true, openTip, null);
         button(Icon.of(Material.DAYLIGHT_DETECTOR), "<white>Heure : <aqua>" + Text.escape(time), List.of(
                 "<gray>À quelle heure redémarrer chaque nuit.", "", "<yellow>▸ Clic pour changer"),
                 () -> askText("Heure du redémarrage", List.of("<gray>À quelle heure redémarrer chaque nuit ?", "<dark_gray>Exemples : 05:00, 4h30, 6h"),
@@ -101,6 +107,9 @@ public final class SettingsMenu extends Screen {
                 () -> plugin.access().updateFreeze());
 
         // ── Chat / affichage ──
+        configToggle(Icon.of(Material.LIME_DYE), "<white>Annoncer les connexions", "chat.join-quit-messages", false,
+                List.of("<gray>Le chat dit qui arrive et qui part. Coupé :", "<gray>seule la première venue d'un nouveau", "<gray>joueur est annoncée.",
+                        "<dark_gray>Sur Discord : Réglages -> Discord."), null);
         configToggle(Icon.of(Material.BELL), "<white>Mentions @pseudo", "chat.mentions", true,
                 List.of("<gray>Écrire <white>@pseudo</white> dans le chat met le", "<gray>pseudo en valeur et fait sonner le joueur."), null);
         configToggle(Icon.of(Material.PAINTING), "<white>Tab list", "tablist.enabled", true,

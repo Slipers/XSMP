@@ -3,6 +3,7 @@ package fr.slipers.xsmp.feature;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.chat.ChatListener;
 import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.discord.DiscordNotifier;
 import fr.slipers.xsmp.rank.Rank;
@@ -111,14 +112,18 @@ public final class VanishManager implements Listener {
         apply(target);
         plugin.ranks().refresh(target);
 
-        // Les autres croient à une déconnexion / connexion
-        Component fake = joinQuit(target, !vanish);
+        // Les autres croient à une déconnexion / connexion (rien si le chat ne les annonce pas)
+        Component fake = ChatListener.joinQuitMessages(plugin) ? joinQuit(target, !vanish) : null;
         Component notice = Text.msg(vanish ? "vanish-admin-on" : "vanish-admin-off", Text.ph("player", target.getName()));
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p == target) {
                 continue;
             }
-            p.sendMessage(p.hasPermission(SEE) ? notice : fake);
+            if (p.hasPermission(SEE)) {
+                p.sendMessage(notice);
+            } else if (fake != null) {
+                p.sendMessage(fake);
+            }
         }
         target.sendMessage(Text.msg(vanish ? "vanish-on" : "vanish-off"));
         if (!vanish) {
@@ -175,7 +180,7 @@ public final class VanishManager implements Listener {
     }
 
     private Component joinQuit(Player player, boolean join) {
-        if (plugin.getConfig().getBoolean("chat.enabled", true) && plugin.getConfig().getBoolean("chat.join-quit-messages", true)) {
+        if (plugin.getConfig().getBoolean("chat.enabled", true)) {
             Rank rank = plugin.ranks().displayRank(player);
             return Text.msg(join ? "join" : "quit", Text.phc("badge", plugin.ranks().badge(rank)),
                     Text.phc("name", plugin.ranks().chatName(player, rank)));

@@ -40,7 +40,6 @@ public final class PlayerSettings implements Listener {
         AFK("chat.afk", true),
         VOCAB("notifications.vocab", true),
         CLOSING_SOUNDS("notifications.closing-sounds", true),
-        SUMMARY("notifications.summary", true),
         COORDS("display.coords", false),
         CLOCK("display.clock", false),
         SEEN("privacy.seen", true),

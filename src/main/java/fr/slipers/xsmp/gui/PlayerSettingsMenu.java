@@ -2,6 +2,7 @@ package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.chat.ChatListener;
 import fr.slipers.xsmp.feature.PlayerSettings;
 import fr.slipers.xsmp.feature.PlayerSettings.Setting;
 import fr.slipers.xsmp.util.Text;
@@ -18,8 +19,8 @@ public final class PlayerSettingsMenu extends Screen {
 
     /** Une catégorie de paramètres et ses interrupteurs. */
     private enum Group {
-        CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, connexions, morts, AFK."),
-        NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture, résumé."),
+        CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, morts, AFK."),
+        NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture."),
         DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées et heure à l'écran."),
         PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu.");
 
@@ -52,8 +53,6 @@ public final class PlayerSettingsMenu extends Screen {
                     List.of("<gray>Les questions du jeu de vocabulaire", "<gray>(chat, son et barre du haut).")),
             new Option(Setting.CLOSING_SOUNDS, Group.NOTIFICATIONS, Material.BELL, "Sons de fermeture",
                     List.of("<gray>Les sons des rappels avant la", "<gray>fermeture du serveur (les messages", "<gray>restent affichés).")),
-            new Option(Setting.SUMMARY, Group.NOTIFICATIONS, Material.TOTEM_OF_UNDYING, "Résumé de survie",
-                    List.of("<gray>Le résumé affiché à la connexion", "<gray>(temps de survie, morts...).")),
             new Option(Setting.COORDS, Group.DISPLAY, Material.COMPASS, "Coordonnées",
                     List.of("<gray>Tes coordonnées et ta direction", "<gray>en bas de l'écran.")),
             new Option(Setting.CLOCK, Group.DISPLAY, Material.CLOCK, "Heure du jeu",
@@ -61,7 +60,7 @@ public final class PlayerSettingsMenu extends Screen {
             new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
                     List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
             new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",
-                    List.of("<gray>Les autres peuvent voir ton temps", "<gray>de jeu et tu apparais dans le", "<gray>classement (/playtime).")));
+                    List.of("<gray>Les autres peuvent voir ton temps", "<gray>de jeu (/stats, /playtime) et tu", "<gray>apparais dans le classement.")));
 
     private final Screen back;
 
@@ -81,6 +80,11 @@ public final class PlayerSettingsMenu extends Screen {
         return back;
     }
 
+    /** « Connexions » ne sert à rien tant que le serveur n'annonce pas les connexions. */
+    private boolean useful(Option option) {
+        return option.setting != Setting.JOIN_QUIT || ChatListener.joinQuitMessages(plugin);
+    }
+
     private PlayerSettings settings() {
         return plugin.settings();
     }
@@ -94,7 +98,7 @@ public final class PlayerSettingsMenu extends Screen {
             tip.add("<gray>" + g.hint);
             tip.add("");
             for (Option o : OPTIONS) {
-                if (o.group == g) {
+                if (o.group == g && useful(o)) {
                     boolean on = settings().get(viewer, o.setting);
                     tip.add((on ? "<green>✔ " : "<red>✖ ") + "<gray>" + o.name);
                 }
@@ -146,7 +150,7 @@ public final class PlayerSettingsMenu extends Screen {
         protected void build() {
             text("<gray>" + group.hint, "<dark_gray>Clique sur un réglage pour l'activer ou le couper.");
             for (Option o : OPTIONS) {
-                if (o.group == group) {
+                if (o.group == group && useful(o)) {
                     toggle(Icon.of(o.icon), "<white>" + o.name, settings().get(viewer, o.setting), o.description,
                             value -> settings().set(viewer.getUniqueId(), o.setting, value));
                 }

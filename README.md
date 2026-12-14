@@ -35,7 +35,7 @@ Un tag arrondi s'affiche à gauche du pseudo : **au-dessus de la tête**, dans l
 - Format : `[badge] Pseudo » message`, avec le pseudo à la couleur du rang. Au survol : le rang. Au clic : message privé.
 - **Emojis** : `:sob:`, `:joy:`, `:fire:`, `:heart:`, `:skull:`… (12 emojis, alias français comme `:mdr:` ou `:pleure:`). Ils s'autocomplètent avec Tab, et `/emojis` les liste.
 - **Mentions** : écris `@pseudo` dans un message. Le pseudo est mis en valeur, et le joueur entend un son et voit qui l'a mentionné. Si le joueur est AFK, l'auteur est prévenu. `@tous` mentionne tout le monde (permission `xsmp.chat.mention.everyone`, ops).
-- Messages de connexion et de déconnexion avec le badge.
+- **Connexions discrètes** : le chat n'annonce pas qui se connecte ou se déconnecte, sauf la toute première venue d'un nouveau joueur. Pour les annoncer (avec le badge) : `/xsmp` → *Réglages* → *Annoncer les connexions*.
 - `/annonce <message>` (ops) : grand message encadré, titre à l'écran et son. Le message accepte MiniMessage et les emojis.
 
 ### Logo et liste des serveurs
@@ -49,7 +49,7 @@ En-tête et pied de la liste des joueurs : nom du serveur, état (ouvert jusqu'�
 - démarrage et arrêt du serveur ;
 - ouverture et fermeture au public ;
 - redémarrages, sauvegardes et mises à jour ;
-- connexions, déconnexions et nouveaux joueurs (rien n'est annoncé quand le serveur est fermé : les joueurs whitelistés entrent discrètement) ;
+- nouveaux joueurs, et si tu les actives connexions et déconnexions (coupées par défaut ; rien n'est annoncé quand le serveur est fermé : les joueurs whitelistés entrent discrètement) ;
 - morts, nouveau Minorant et progrès ;
 - annonces et messages du chat.
 
@@ -57,7 +57,7 @@ Les mentions `@everyone` sont toujours bloquées.
 
 ### Sauvegardes, redémarrage de nuit, monde figé
 - **Sauvegarde des mondes** en `.zip` dans `backups/` quand le serveur ferme au public, et juste avant chaque redémarrage. Les 5 plus récentes sont gardées (réglable). Le serveur n'est pas bloqué pendant la copie. Tu peux aussi lancer une sauvegarde depuis `/xsmp` → *Réglages*.
-- **Redémarrage chaque nuit**, à 05:00 par défaut, avec un préavis de 10 min. L'heure se règle dans *Réglages*.
+- **Redémarrage chaque nuit**, à 05:00 par défaut, avec un préavis de 10 min. L'heure se règle dans *Réglages*. **Seulement si le serveur est ouvert** à cette heure-là : fermé, il n'y a ni redémarrage ni annonce, et si le serveur ferme pendant le compte à rebours, il est annulé (`restart.daily.only-when-open`). `/restartwhen` donne le prochain vrai redémarrage.
 - **Monde figé** : quand le planning ferme le serveur (en semaine par exemple), le monde est figé comme avec `/tick freeze`. Le temps ne passe plus, les cultures ne poussent pas et les mobs ne bougent plus. Les joueurs de la whitelist peuvent quand même se connecter, et tout repart à la réouverture.
 
 ### Horaires d'ouverture + whitelist
@@ -92,7 +92,6 @@ Les mentions `@everyone` sont toujours bloquées.
 Réglable dans `/xsmp` → *Monde* → *Connexion & arrêt*. Invincible = Résistance V (aucun dégât, sauf le vide et `/kill`).
 - **Avant l'arrêt** : les **5 dernières secondes** avant que le serveur s'éteigne (redémarrage XSMP, `/stop`, `/restart`), tout le monde est invincible, pour que personne ne meure à cause d'un lag ou d'un bug. `/stop` et `/restart` (console, panel ou jeu) attendent ces secondes avant d'éteindre ; les retaper éteint tout de suite. L'effet est retiré à la connexion suivante.
 - **À la connexion** : **3 secondes** d'invincibilité à chaque connexion, le temps que le monde charge.
-- **Résumé de survie** : à chaque connexion, le chat affiche la survie du joueur (jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, diamants, distance parcourue). Visible par tout le monde ou par le joueur seulement ; ses coffres de mort en attente ne sont montrés qu'à lui.
 
 ### Coffres de mort
 À la mort, le stuff du joueur (et son XP) est rangé dans un **coffre protégé** là où il est mort, avec un **hologramme** au-dessus : à qui il est, le temps restant et les objets perdus.
@@ -193,10 +192,10 @@ Tous les menus (`/xsmp`, `/parametres`, `/profile`, `/homes`, `/claim`, le formu
 
 ### Paramètres des joueurs (`/parametres`)
 Chaque joueur règle ce qu'il voit et entend, gardé dans `plugins/XSMP/parametres.yml` :
-- **Chat** : son des mentions, messages de connexion, de mort et d'AFK.
-- **Notifications** : quiz de vocabulaire, sons de fermeture, résumé de survie à la connexion.
+- **Chat** : son des mentions, messages de mort et d'AFK (et de connexion, si le serveur les annonce).
+- **Notifications** : quiz de vocabulaire, sons de fermeture.
 - **Affichage** : coordonnées + direction et heure du jeu en bas de l'écran (coupés par défaut).
-- **Confidentialité** : cacher sa dernière connexion (`/seen`) et son temps de jeu (`/playtime`, classement compris) aux autres joueurs (les admins voient toujours).
+- **Confidentialité** : cacher sa dernière connexion (`/seen`) et son temps de jeu (`/stats`, `/playtime`, classement compris) aux autres joueurs (les admins voient toujours).
 
 ### Profils d'inventaire (`/profile`, admins et `xsmp.profile`)
 Plusieurs inventaires pour la même personne : un pour jouer, un pour construire, un pour modérer...
@@ -239,6 +238,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 |---|---|
 | `/coords [joueur]` | Partage ta position dans le chat (ou en privé). Clic pour copier, conversion Nether ↔ Overworld au survol. |
 | `/playtime [joueur\|top]` | Temps de jeu (statistique vanilla) et classement. |
+| `/stats [joueur]` | Survie d'un joueur **en ligne** : jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, distance. Sans pseudo : les tiennes, avec les noms des autres joueurs à cliquer. Les diamants minés ne sont visibles que par soi-même et les admins, le temps de jeu suit `/parametres`, et un joueur en vanish est « pas en ligne ». |
 | `/seen <joueur>` | Dernière connexion d'un joueur. |
 | `/afk` | Passe en AFK. Il y a aussi une détection automatique après 5 min : tag `[AFK]` dans la tab list, et les joueurs AFK **ne bloquent pas la nuit**. |
 | `/mort [top]` | Coordonnées de ta dernière mort, distance et direction (tu les reçois aussi en privé à chaque mort). `/mort top` : classement des morts. |
@@ -300,7 +300,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp claims` | Territoires (GUI) : demandes, autel, crédits, chunks, réglages. Aussi : `demandes`, `voir <id>`, `discussion <id>`, `montrer <id>` (contours en particules), `credits <faction\|joueur> <n\|+n\|-n>` |
 | `/xsmp rituel` | Autels du rituel (GUI) : `placer` (autel intact là où tu es), `autels` (liste), `tp [n°]`, `nouveau [confirmer]` (fait tomber un nouvel autel), `restaurer <n°> [confirmer]`, `user [n°] confirmer` (l'autel s'use d'un cran), `supprimer [n°] confirmer`, `compas <joueur>`, `livre [joueur]` |
 
-**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` / `xsmp.invsee.copy` (op), `xsmp.knockback` (op), `xsmp.sus` (op), `xsmp.profile` (op), `xsmp.home` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.admin` (op) / `xsmp.rank.matheux` / `xsmp.rank.modo` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen`, `xsmp.settings`, `xsmp.map`, `xsmp.claim`, `xsmp.rules` (tout le monde).
+**Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` / `xsmp.invsee.copy` (op), `xsmp.knockback` (op), `xsmp.sus` (op), `xsmp.profile` (op), `xsmp.home` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.admin` (op) / `xsmp.rank.matheux` / `xsmp.rank.modo` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.stats`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen`, `xsmp.settings`, `xsmp.map`, `xsmp.claim`, `xsmp.rules` (tout le monde).
 
 ## Installation
 

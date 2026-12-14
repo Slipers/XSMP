@@ -45,6 +45,8 @@ public final class PlayerCommands implements Listener {
                 "[joueur]", "xsmp.coords", new CoordsCommand()));
         add(new Entry("playtime", List.of("pt", "tempsdejeu"), Material.CLOCK, "Temps de jeu et classement",
                 "[joueur|top]", "xsmp.playtime", new PlaytimeCommand(plugin)));
+        add(new Entry("stats", List.of("stat", "statistiques"), Material.WRITABLE_BOOK, "Stats de survie d'un joueur en ligne",
+                "[joueur]", "xsmp.stats", new StatsCommand(plugin)));
         add(new Entry("seen", List.of("vu"), Material.SPYGLASS, "Dernière connexion d'un joueur",
                 "<joueur>", "xsmp.seen", new SeenCommand(plugin)));
         add(new Entry("afk", List.of(), Material.WHITE_BED, "Passer en AFK (ou en sortir)",
