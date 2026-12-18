@@ -91,6 +91,10 @@ public final class RankManager implements Listener {
 
     /** Rang affiché : Void pour un candidat en salle d'attente, Minorant pour le joueur qui a le plus de morts, sinon son rang. */
     public Rank displayRank(Player player) {
+        Rank disguised = plugin.disguises() == null ? null : plugin.disguises().rankOverride(player);
+        if (disguised != null) {
+            return disguised;
+        }
         if (plugin.applications() != null && plugin.applications().isWaiting(player)) {
             return Rank.VOID;
         }
@@ -169,11 +173,22 @@ public final class RankManager implements Listener {
         team.color(rank.teamColor());
         Component suffix = tag == null ? Component.empty() : Component.space().append(tag);
         team.suffix(afk ? suffix.append(Text.msg("afk-suffix")) : suffix);
-        if (!team.hasEntry(player.getName())) {
+        // Déguisé en un joueur connecté : l'équipe du vrai joueur couvre déjà ce pseudo (on ne lui prend pas)
+        Player real = Bukkit.getPlayerExact(player.getName());
+        if (!team.hasEntry(player.getName()) && (real == null || real == player)) {
             team.addEntry(player.getName());
         }
         player.setPlayerListOrder(rank.listOrder());
         applied.put(id, state);
+    }
+
+    /** Retire un pseudo d'emprunt (fin de déguisement) de l'équipe du joueur. */
+    public void forgetEntry(Player player, String name) {
+        Team team = board().getTeam(teamName(player.getUniqueId()));
+        if (team != null && name != null && team.hasEntry(name)) {
+            team.removeEntry(name);
+        }
+        applied.remove(player.getUniqueId());
     }
 
     private void remove(Player player) {

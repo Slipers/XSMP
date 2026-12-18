@@ -67,6 +67,8 @@ public final class PlayerCommands implements Listener {
                 "[joueur] [ender|copier|vider|rendre]", "xsmp.invsee", new InvseeCommand(plugin)));
         add(new Entry("kb", List.of("knockback", "recul"), Material.STICK, "Recul jusqu'au niveau 255 sur l'objet tenu (admins)",
                 "<0-255>", "xsmp.knockback", new KnockbackCommand()));
+        add(new Entry("disguise", List.of("diguise", "deguisement", "deguise"), Material.ZOMBIE_HEAD, "Se déguiser en monstre ou en joueur (admins)",
+                "<monstre|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
         add(new Entry("sus", List.of("suspect", "anticheat"), Material.SPYGLASS, "Test de suspicion de triche sur un joueur (admins)",
                 "<joueur> [secondes]", "xsmp.sus", new SusCommand(plugin)));
         add(new Entry("vocab", List.of("vocabulaire", "quiz"), Material.WRITABLE_BOOK, "Jeu de vocabulaire : question en cours, classement",

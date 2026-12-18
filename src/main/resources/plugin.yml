@@ -77,6 +77,11 @@ commands:
     usage: /<command> <0-255>
     aliases: [knockback, recul]
     permission: xsmp.knockback
+  disguise:
+    description: Se déguiser en monstre hostile ou en joueur (skin, pseudo, rang, stuff), /disguise off pour redevenir soi
+    usage: /<command> <monstre|joueur|off>
+    aliases: [diguise, deguisement, deguise]
+    permission: xsmp.disguise
   sus:
     description: Test de suspicion de triche sur un joueur (vitesse, vol, combat, minage, x-ray)
     usage: /<command> <joueur> [secondes] | stop <joueur>
@@ -166,6 +171,9 @@ permissions:
     default: op
   xsmp.knockback:
     description: Peut utiliser /kb et projeter les joueurs avec un Recul au-dessus de II
+    default: op
+  xsmp.disguise:
+    description: Peut utiliser /disguise (se déguiser en monstre ou en joueur)
     default: op
   xsmp.sus:
     description: Peut lancer /sus (test de suspicion de triche)

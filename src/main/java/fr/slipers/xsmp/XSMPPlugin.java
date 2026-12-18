@@ -61,6 +61,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private MobCaps mobs;
     private DeathChests deathChests;
     private VanishManager vanish;
+    private fr.slipers.xsmp.feature.Disguises disguises;
     private Protection protection;
     private CheatCheck cheatCheck;
     private ServerIcon serverIcon;
@@ -112,6 +113,7 @@ public final class XSMPPlugin extends JavaPlugin {
         commands = new PlayerCommands(this);
         tablist = new TabListManager(this);
         vanish = new VanishManager(this);
+        disguises = new fr.slipers.xsmp.feature.Disguises(this);
         protection = new Protection(this);
         cheatCheck = new CheatCheck(this);
         christmas = new fr.slipers.xsmp.feature.Christmas(this);
@@ -162,6 +164,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(mobs, this);
         pm.registerEvents(deathChests, this);
         pm.registerEvents(vanish, this);
+        pm.registerEvents(disguises, this);
         pm.registerEvents(protection, this);
         pm.registerEvents(cheatCheck, this);
         pm.registerEvents(vocab, this);
@@ -207,6 +210,7 @@ public final class XSMPPlugin extends JavaPlugin {
         afk.start();
         tablist.start();
         vanish.start();
+        disguises.start();
         mobs.start();
         deathChests.start();
         topLuck.start();
@@ -271,6 +275,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
         fr.slipers.xsmp.gui.Screen.closeAll();
+        if (disguises != null) {
+            disguises.shutdown();
+        }
         if (inventories != null) {
             inventories.shutdown();
         }
@@ -471,6 +478,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public VanishManager vanish() {
         return vanish;
+    }
+
+    public fr.slipers.xsmp.feature.Disguises disguises() {
+        return disguises;
     }
 
     public Protection protection() {
