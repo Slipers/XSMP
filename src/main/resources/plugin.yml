@@ -28,6 +28,11 @@ commands:
     usage: /<command> [joueur]
     aliases: [stat, statistiques]
     permission: xsmp.stats
+  noel:
+    description: Compte à rebours de Noël et cadeau du jour
+    usage: /<command>
+    aliases: [noël, christmas]
+    permission: xsmp.noel
   seen:
     description: Indique quand un joueur s'est connecté pour la dernière fois
     usage: /<command> <joueur>
@@ -188,6 +193,8 @@ permissions:
   xsmp.playtime:
     default: true
   xsmp.stats:
+    default: true
+  xsmp.noel:
     default: true
   xsmp.seen:
     default: true

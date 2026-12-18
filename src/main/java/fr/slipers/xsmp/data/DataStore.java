@@ -35,6 +35,8 @@ public final class DataStore {
     private final Schedule schedule = new Schedule();
     private final Whitelist whitelist = new Whitelist();
     private volatile AccessMode mode = AccessMode.AUTO;
+    /** Fin du mode Vacances (null : date par défaut). */
+    private volatile java.time.LocalDateTime holidaysEnd;
     private volatile List<Integer> reminders = DEFAULT_REMINDERS;
     private volatile int countdown = DEFAULT_COUNTDOWN;
     private final java.util.Set<String> disabledCommands = ConcurrentHashMap.newKeySet();
@@ -60,6 +62,12 @@ public final class DataStore {
             mode = AccessMode.valueOf(yaml.getString("mode", "AUTO").toUpperCase());
         } catch (IllegalArgumentException e) {
             mode = AccessMode.AUTO;
+        }
+        try {
+            String end = yaml.getString("holidays-end");
+            holidaysEnd = end == null || end.isBlank() ? null : java.time.LocalDateTime.parse(end);
+        } catch (java.time.format.DateTimeParseException e) {
+            holidaysEnd = null;
         }
 
         List<OpenWindow> windows = new ArrayList<>();
@@ -120,6 +128,7 @@ public final class DataStore {
                 "Données XSMP gérées depuis le GUI (/xsmp).",
                 "Évite de modifier ce fichier pendant que le serveur tourne (il serait écrasé)."));
         yaml.set("mode", mode.name());
+        yaml.set("holidays-end", holidaysEnd == null ? null : holidaysEnd.toString());
         List<Map<String, Object>> windows = new ArrayList<>();
         for (OpenWindow w : schedule.windows()) {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -185,6 +194,14 @@ public final class DataStore {
 
     public void setMode(AccessMode mode) {
         this.mode = mode;
+    }
+
+    public java.time.LocalDateTime holidaysEnd() {
+        return holidaysEnd;
+    }
+
+    public void setHolidaysEnd(java.time.LocalDateTime end) {
+        this.holidaysEnd = end;
     }
 
     /** Rappels en secondes, triés du plus grand au plus petit. */

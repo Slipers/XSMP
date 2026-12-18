@@ -51,10 +51,11 @@ public final class ServerIcon {
                 image = ImageIO.read(custom);
                 source = "plugins/XSMP/" + CUSTOM_FILE;
             } else {
-                try (InputStream in = plugin.getResource(CUSTOM_FILE)) {
+                boolean noel = plugin.christmas() != null && plugin.christmas().active();
+                try (InputStream in = plugin.getResource(noel ? "server-icon-noel.png" : CUSTOM_FILE)) {
                     image = in == null ? null : ImageIO.read(in);
                 }
-                source = "logo XSMP";
+                source = noel ? "logo XSMP de Noël" : "logo XSMP";
             }
             if (image == null) {
                 throw new IllegalStateException("image illisible");

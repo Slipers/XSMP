@@ -115,7 +115,7 @@ public final class WindowEditorMenu extends Screen {
         AccessManager access = plugin.access();
         access.scheduleChanged();
         Text.send(viewer, "<prefix><green>Créneau enregistré : <white>" + window.start().display() + "</white> → <white>" + window.end().display() + "</white>.");
-        if (access.mode() == AccessMode.AUTO && access.isUnplannedClosing()) {
+        if (access.mode().followsPlanning() && access.isUnplannedClosing()) {
             Text.send(viewer, "<prefix><yellow>⚠ On est hors créneau : les joueurs hors whitelist seront déconnectés dans "
                     + plugin.getConfig().getLong("access.unplanned-close-delay", 15) + " secondes.");
         }

@@ -39,8 +39,10 @@ public final class ScheduleMenu extends Screen {
         text("<gray>Il est <white>" + WeekTime.dayName(now.getDayOfWeek()) + " " + String.format("%02d:%02d", now.getHour(), now.getMinute())
                         + "</white> <dark_gray>(" + access.zone().getId() + ")",
                 "<gray>Pendant un créneau : <green>ouvert à tous</green>. En dehors : <red>whitelist</red>.");
-        if (access.mode() != AccessMode.AUTO) {
+        if (!access.mode().followsPlanning()) {
             text("<gold>⚠ Mode « " + access.mode().label() + " » : le planning est ignoré.");
+        } else if (access.mode() == AccessMode.HOLIDAYS) {
+            text("<aqua>❄ Vacances : ouvert sans interruption jusqu'à " + Durations.formatDate(access.holidaysEnd(), now) + ", puis ce planning.");
         }
         text("");
         for (DayOfWeek day : DayOfWeek.values()) {
@@ -62,6 +64,32 @@ public final class ScheduleMenu extends Screen {
                     "<gray>Durée : <white>" + Durations.formatLong(w.durationMinutes() * 60L),
                     "", "<yellow>▸ Clic pour modifier ou supprimer"), () -> new WindowEditorMenu(plugin, viewer, index, w).open());
         }
+        boolean holidays = access.mode() == AccessMode.HOLIDAYS;
+        String endText = Durations.formatDate(access.holidaysEnd(), now);
+        button(Icon.of(Material.SNOW_BLOCK), holidays ? "<aqua>❄ Vacances jusqu'à " + endText : "<aqua>❄ Vacances de Noël", List.of(
+                "<gray>Le serveur reste ouvert sans interruption", "<gray>jusqu'à une date, puis ce planning reprend",
+                "<gray>tout seul.", "", "<gray>Fin : <white>" + endText, "",
+                holidays ? "<yellow>▸ Clic : changer la date ou arrêter" : "<yellow>▸ Clic : choisir la date et activer"),
+                () -> askText("Vacances : jusqu'à quand ?", List.of("<gray>Le serveur reste ouvert jusqu'à cette date,",
+                                "<gray>puis le planning reprend. Écris <white>stop</white> pour arrêter.",
+                                "<dark_gray>Exemples : 4/1, 04/01/2027, 3/1 22h"),
+                        access.holidaysEnd().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH'h'mm")), 24, 1, input -> {
+                            if (input.trim().equalsIgnoreCase("stop") || input.trim().equalsIgnoreCase("off")) {
+                                access.setMode(AccessMode.AUTO);
+                                new ScheduleMenu(plugin, viewer).done("Vacances arrêtées : retour au planning.");
+                                return null;
+                            }
+                            java.time.LocalDateTime end = fr.slipers.xsmp.schedule.Holidays.parse(input, now.toLocalDate());
+                            if (end == null || !end.atZone(access.zone()).isAfter(now)) {
+                                return "Date invalide ou passée : écris par exemple 4/1 ou 04/01/2027 0h.";
+                            }
+                            if (fr.slipers.xsmp.schedule.Holidays.tooFar(end, now.toLocalDateTime())) {
+                                return "Date à plus de 3 mois (" + fr.slipers.xsmp.schedule.Holidays.show(end) + ") : vérifie le jour et le mois.";
+                            }
+                            access.startHolidays(end);
+                            new ScheduleMenu(plugin, viewer).done("Vacances : ouvert jusqu'à " + Durations.formatDate(access.holidaysEnd(), access.now()) + ".");
+                            return null;
+                        }));
         if (windows.size() < Schedule.MAX_WINDOWS) {
             button(Icon.of(Material.CLOCK), "<green>＋ Ajouter un créneau", List.of("<gray>Crée un nouveau créneau d'ouverture."),
                     () -> new WindowEditorMenu(plugin, viewer, -1,

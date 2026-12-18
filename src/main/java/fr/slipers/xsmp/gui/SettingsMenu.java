@@ -135,6 +135,10 @@ public final class SettingsMenu extends Screen {
                         "<dark_gray>Ta propre image : plugins/XSMP/server-icon.png", "<dark_gray>puis /xsmp reload."), null);
         button(Icon.of(Material.CHEST), "<gold>Coffres de mort ▸", List.of("<gray>Zone de sécurité, délai pour retrouver", "<gray>le coffre, pertes d'objets..."),
                 () -> new DeathChestMenu(plugin, viewer, 0).open());
+        button(Icon.of(Material.SPRUCE_SAPLING), (plugin.christmas().active() ? "<red>★ " : "<white>") + "Thème de Noël ▸", List.of(
+                "<gray>Couleurs de Noël, neige, cadeau du jour,", "<gray>vœux du 25 décembre et du Nouvel An.",
+                plugin.christmas().active() ? "<green>● En place en ce moment" : "<dark_gray>○ Pas en place en ce moment"),
+                () -> new ChristmasMenu(plugin, viewer).open());
     }
 
     /** "05:00", "5:00", "5h", "4h30", "4" → heure. */

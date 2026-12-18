@@ -19,6 +19,9 @@ public final class Text {
     private static XSMPPlugin plugin;
     private static volatile String prefix = "";
     private static volatile String server = "";
+    /** Préfixe et nom du serveur d'un thème (Noël), prioritaires tant qu'ils sont posés. */
+    private static volatile String themePrefix;
+    private static volatile String themeServer;
     private static volatile java.util.function.Predicate<org.bukkit.entity.Player> isolated = p -> false;
 
     private Text() {
@@ -28,6 +31,12 @@ public final class Text {
         plugin = p;
         prefix = p.getConfig().getString("messages.prefix", "<gold>XSMP</gold> <dark_gray>»</dark_gray> ");
         server = p.getConfig().getString("server-name", "<gold><bold>X SMP</bold></gold>");
+    }
+
+    /** Thème temporaire (Noël) : remplace <prefix> et <server> partout. null = valeurs de la config. */
+    public static void theme(String prefix, String server) {
+        themePrefix = prefix == null || prefix.isBlank() ? null : prefix;
+        themeServer = server == null || server.isBlank() ? null : server;
     }
 
     /** Joueurs coupés des annonces du serveur (les candidats en salle d'attente). */
@@ -51,7 +60,9 @@ public final class Text {
     }
 
     private static TagResolver base() {
-        return TagResolver.resolver(Placeholder.parsed("prefix", prefix), Placeholder.parsed("server", server));
+        String p = themePrefix != null ? themePrefix : prefix;
+        String s = themeServer != null ? themeServer : server;
+        return TagResolver.resolver(Placeholder.parsed("prefix", p), Placeholder.parsed("server", s));
     }
 
     /** Désérialise une chaîne MiniMessage (avec <prefix> et <server>). */

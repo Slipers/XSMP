@@ -45,6 +45,14 @@ public final class TuningMenu extends Screen {
             text("<gold>⏳ Des changements attendent un redémarrage.");
         }
 
+        var pregen = plugin.pregen();
+        List<String> pregenTip = new ArrayList<>(List.of("<gray>Crée le terrain à l'avance autour du", "<gray>spawn, même avec des joueurs connectés.", ""));
+        pregenTip.addAll(pregen.statusLines());
+        pregenTip.add("");
+        pregenTip.add("<yellow>▸ Clic pour ouvrir");
+        button(Icon.of(Material.GRASS_BLOCK), pregen.running() ? (pregen.paused() ? "<gold>Pré-génération ⏸ " : "<green>Pré-génération ") + pregen.percent() + " % ▸"
+                : "<#ff7a59>Pré-génération des chunks ▸", pregenTip, () -> new PregenMenu(plugin, viewer).open());
+
         for (Tweak t : ServerTuning.TWEAKS) {
             State state = tuning.state(t);
             Map<String, Object> current = tuning.current(t);

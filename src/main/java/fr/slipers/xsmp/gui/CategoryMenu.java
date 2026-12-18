@@ -134,16 +134,23 @@ public final class CategoryMenu extends Screen {
         modeTip.add("");
         modeTip.add("<dark_gray>Planning : ouvert pendant les créneaux.");
         modeTip.add("<dark_gray>Toujours ouvert / Fermé : planning ignoré.");
+        modeTip.add("<dark_gray>Vacances : ouvert jusqu'à " + fr.slipers.xsmp.util.Durations.formatDate(access.holidaysEnd(), access.now()) + ",");
+        modeTip.add("<dark_gray>puis planning (date : Horaires d'ouverture).");
         modeTip.add("");
         modeTip.add("<yellow>▸ Clic : mode suivant");
         Material modeIcon = switch (mode) {
             case AUTO -> Material.REPEATER;
             case OPEN -> Material.LIME_DYE;
             case CLOSED -> Material.RED_DYE;
+            case HOLIDAYS -> Material.SNOW_BLOCK;
         };
         button(Icon.of(modeIcon), "<aqua>Mode : <" + mode.color() + ">" + mode.label(), modeTip, () -> {
             AccessMode next = mode.next();
-            access.setMode(next);
+            if (next == AccessMode.HOLIDAYS) {
+                access.startHolidays(null);
+            } else {
+                access.setMode(next);
+            }
             Text.send(viewer, "<prefix><gray>Mode d'accès : <" + next.color() + ">" + next.label() + "</" + next.color() + ">.");
             if (access.isUnplannedClosing()) {
                 Text.send(viewer, "<prefix><yellow>Les joueurs hors whitelist seront déconnectés dans "

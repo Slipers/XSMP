@@ -131,7 +131,43 @@ public final class AccessManager {
             case OPEN -> true;
             case CLOSED -> false;
             case AUTO -> data().schedule().isOpenAt(minuteOfWeek(t));
+            case HOLIDAYS -> inHolidays(t) || data().schedule().isOpenAt(minuteOfWeek(t));
         };
+    }
+
+    // ───────────────────────── Vacances ─────────────────────────
+
+    /** Fin des vacances : la date choisie, sinon le prochain 4 janvier à 0 h. */
+    public ZonedDateTime holidaysEnd() {
+        java.time.LocalDateTime end = data().holidaysEnd();
+        if (end == null) {
+            end = fr.slipers.xsmp.schedule.Holidays.defaultEnd(now().toLocalDate());
+        }
+        return end.atZone(zone);
+    }
+
+    private boolean inHolidays(ZonedDateTime t) {
+        return t.isBefore(holidaysEnd());
+    }
+
+    /** Passe en mode Vacances jusqu'à {@code end} (null : date déjà choisie ou par défaut). */
+    public void startHolidays(java.time.LocalDateTime end) {
+        if (end != null) {
+            data().setHolidaysEnd(end);
+        } else if (data().holidaysEnd() != null && !data().holidaysEnd().atZone(zone).isAfter(now())) {
+            data().setHolidaysEnd(null); // date passée : on reprend la date par défaut
+        }
+        setMode(AccessMode.HOLIDAYS);
+    }
+
+    /** Vacances finies : retour au planning (même comportement, le mode affiché redevient « Planning »). */
+    private void endHolidaysIfOver(ZonedDateTime now) {
+        if (data().mode() == AccessMode.HOLIDAYS && !now.isBefore(holidaysEnd())) {
+            data().setMode(AccessMode.AUTO);
+            data().setHolidaysEnd(null);
+            data().save();
+            plugin.getLogger().info("Fin des vacances : retour au planning automatique.");
+        }
     }
 
     public static int minuteOfWeek(ZonedDateTime t) {
@@ -140,6 +176,9 @@ public final class AccessManager {
 
     /** Prochain passage du planning à l'état voulu (mode AUTO uniquement). */
     public Optional<ZonedDateTime> nextScheduledChange(ZonedDateTime from, boolean toOpen) {
+        if (data().mode() == AccessMode.HOLIDAYS) {
+            return nextHolidaysChange(from, toOpen);
+        }
         if (data().mode() != AccessMode.AUTO) {
             return Optional.empty();
         }
@@ -151,12 +190,34 @@ public final class AccessManager {
         return Optional.of(ZonedDateTime.of(ldt, zone));
     }
 
+    /** Mode Vacances : on saute de frontière en frontière (créneau du planning, fin des vacances). */
+    private Optional<ZonedDateTime> nextHolidaysChange(ZonedDateTime from, boolean toOpen) {
+        ZonedDateTime t = ZonedDateTime.of(from.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES), zone);
+        ZonedDateTime end = holidaysEnd();
+        for (int i = 0; i < 64; i++) {
+            int minute = minuteOfWeek(t);
+            int k = data().schedule().minutesUntil(minute, !data().schedule().isOpenAt(minute));
+            ZonedDateTime next = k < 0 ? null : ZonedDateTime.of(t.toLocalDateTime().plusMinutes(k), zone);
+            if (end.isAfter(t) && (next == null || end.isBefore(next))) {
+                next = end;
+            }
+            if (next == null) {
+                return Optional.empty();
+            }
+            if (shouldBeOpen(next) == toOpen) {
+                return Optional.of(next);
+            }
+            t = next;
+        }
+        return Optional.empty();
+    }
+
     /** Prochaine ouverture à tous (vide si inconnue, ex : mode Fermé). */
     public Optional<ZonedDateTime> nextOpening(ZonedDateTime from) {
         return switch (data().mode()) {
             case OPEN -> Optional.of(from);
             case CLOSED -> Optional.empty();
-            case AUTO -> data().schedule().isOpenAt(minuteOfWeek(from)) ? Optional.of(from) : nextScheduledChange(from, true);
+            case AUTO, HOLIDAYS -> shouldBeOpen(from) ? Optional.of(from) : nextScheduledChange(from, true);
         };
     }
 
@@ -194,6 +255,7 @@ public final class AccessManager {
 
     public void tick() {
         ZonedDateTime now = now();
+        endHolidaysIfOver(now);
         Instant nowInstant = now.toInstant();
         boolean target = shouldBeOpen(now);
         updateFreeze();
@@ -242,7 +304,7 @@ public final class AccessManager {
 
     /** Le monde est figé (/tick freeze) quand le serveur est fermé par le planning. */
     public boolean shouldFreeze() {
-        return !effectiveOpen && data().mode() == AccessMode.AUTO
+        return !effectiveOpen && data().mode().followsPlanning()
                 && plugin.getConfig().getBoolean("access.freeze-when-closed", true);
     }
 
@@ -433,10 +495,10 @@ public final class AccessManager {
         ZonedDateTime now = now();
         if (effectiveOpen) {
             String until = nextClosing().map(t -> "jusqu'à " + Durations.formatDate(t, now)).orElse("");
-            return Text.msg("motd-open", Text.ph("until", until));
+            return Text.msg(plugin.christmas().key("motd-open"), Text.ph("until", until));
         }
         String reopen = nextOpening(now).map(t -> Durations.formatDate(t, now)).orElse("prochainement");
-        return Text.msg("motd-closed", Text.ph("reopen", reopen));
+        return Text.msg(plugin.christmas().key("motd-closed"), Text.ph("reopen", reopen));
     }
 
     /** Message personnel à la connexion (fermeture proche, ou serveur fermé au public). */
@@ -470,6 +532,9 @@ public final class AccessManager {
         AccessMode mode = mode();
         List<String> lines = new java.util.ArrayList<>();
         lines.add("<gray>Mode : <" + mode.color() + ">" + mode.label() + "</" + mode.color() + ">");
+        if (mode == AccessMode.HOLIDAYS) {
+            lines.add("<gray>Vacances : <aqua>ouvert sans interruption jusqu'à " + Durations.formatDate(holidaysEnd(), now) + "</aqua><gray>, puis planning");
+        }
         if (effectiveOpen) {
             nextClosing().ifPresentOrElse(
                     t -> lines.add("<gray>Fermeture : <gold>" + Durations.formatDate(t, now) + "</gold> <dark_gray>(dans "

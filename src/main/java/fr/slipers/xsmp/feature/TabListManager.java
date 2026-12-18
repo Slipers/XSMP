@@ -81,7 +81,8 @@ public final class TabListManager implements Listener {
                 Text.ph("time", now.format(HOUR)),
                 Text.ph("date", Durations.formatAbsolute(now)),
                 Text.phc("status", status(now)),
-                Text.ph("minorant", minorant == null ? "personne" : DeathTracker.nameOf(minorant)));
+                Text.ph("minorant", minorant == null ? "personne" : DeathTracker.nameOf(minorant)),
+                Text.phc("noel", plugin.christmas().active() ? Text.mm(plugin.christmas().countdown()) : net.kyori.adventure.text.Component.empty()));
     }
 
     private Component status(ZonedDateTime now) {
@@ -98,6 +99,9 @@ public final class TabListManager implements Listener {
                 Text.ph("player", player.getName()),
                 Text.ph("ping", String.valueOf(player.getPing())));
         String header = plugin.getConfig().getString("tablist.header", "");
+        if (plugin.christmas().active() && plugin.getConfig().isString("tablist.header-noel")) {
+            header = plugin.getConfig().getString("tablist.header-noel", header);
+        }
         String footer = plugin.getConfig().getString("tablist.footer", "");
         player.sendPlayerListHeaderAndFooter(Text.mm(header, resolver), Text.mm(footer, resolver));
     }

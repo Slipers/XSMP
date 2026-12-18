@@ -42,6 +42,7 @@ public final class PlayerSettings implements Listener {
         CLOSING_SOUNDS("notifications.closing-sounds", true),
         COORDS("display.coords", false),
         CLOCK("display.clock", false),
+        SNOW("display.snow", true),
         SEEN("privacy.seen", true),
         PLAYTIME("privacy.playtime", true);
 

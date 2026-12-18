@@ -6,7 +6,9 @@ public enum AccessMode {
     /** Toujours ouvert à tous (planning ignoré). */
     OPEN("Toujours ouvert", "green"),
     /** Fermé : whitelist uniquement (planning ignoré). */
-    CLOSED("Fermé (whitelist)", "red");
+    CLOSED("Fermé (whitelist)", "red"),
+    /** Vacances : ouvert sans interruption jusqu'à une date, puis retour au planning. */
+    HOLIDAYS("Vacances de Noël", "aqua");
 
     private final String label;
     private final String color;
@@ -22,6 +24,11 @@ public enum AccessMode {
 
     public String color() {
         return color;
+    }
+
+    /** En dehors des vacances, le mode Vacances suit le planning comme le mode automatique. */
+    public boolean followsPlanning() {
+        return this == AUTO || this == HOLIDAYS;
     }
 
     public AccessMode next() {

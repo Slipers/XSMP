@@ -53,7 +53,7 @@ public final class XsmpCommand implements TabExecutor {
         this.plugin = plugin;
     }
 
-    private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "whitelist", "restart", "reload",
+    private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "vacances", "whitelist", "restart", "reload",
             "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "optimiser", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
 
     @Override
@@ -94,6 +94,7 @@ public final class XsmpCommand implements TabExecutor {
             case "open", "ouvrir" -> setMode(sender, AccessMode.OPEN);
             case "close", "fermer" -> setMode(sender, AccessMode.CLOSED);
             case "auto", "planning" -> setMode(sender, AccessMode.AUTO);
+            case "vacances", "holidays" -> holidays(sender, label, args);
             case "whitelist", "wl" -> whitelist(sender, label, args);
             case "restart", "redemarrer", "reboot" -> restart(sender, label, args);
             case "reload", "update", "maj" -> reload(sender);
@@ -490,6 +491,10 @@ public final class XsmpCommand implements TabExecutor {
             new fr.slipers.xsmp.gui.TuningMenu(plugin, player).open();
             return;
         }
+        if (sub.equals("pregen") || sub.equals("pregeneration") || sub.equals("generation") || fr.slipers.xsmp.feature.Pregenerator.parseRadius(sub) > 0) {
+            pregen(sender, label, args);
+            return;
+        }
         if (sub.equals("appliquer") || sub.equals("apply") || sub.equals("tout")) {
             List<String> errors = tuning.applyAll();
             errors.forEach(e -> Text.send(sender, "<prefix><red>" + Text.escape(e)));
@@ -522,7 +527,49 @@ public final class XsmpCommand implements TabExecutor {
             Text.send(sender, "<dark_gray>  » " + mark + "<white>" + Text.escape(t.label()) + (tuning.pendingRestart(t) ? " <gold>⏳" : "")
                     + " <dark_gray>— " + Text.escape(values.toString()));
         }
-        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser appliquer|annuler"));
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser appliquer|annuler") + " · " + Text.escape("/" + label + " optimiser <rayon> [monde]") + " : pré-génération");
+    }
+
+    /** /xsmp optimiser &lt;rayon&gt; [monde] · /xsmp optimiser pregen [pause|reprendre|stop|barre] : pré-génération des chunks. */
+    private void pregen(CommandSender sender, String label, String[] args) {
+        var pregen = plugin.pregen();
+        String first = args[1].toLowerCase(Locale.ROOT);
+        int radius = fr.slipers.xsmp.feature.Pregenerator.parseRadius(first);
+        if (radius > 0) {
+            World world = args.length > 2 ? Bukkit.getWorld(args[2]) : sender instanceof Player p ? p.getWorld() : Bukkit.getWorlds().getFirst();
+            if (world == null) {
+                Text.send(sender, "<prefix><red>Monde inconnu : <white>" + Text.escape(args[2]));
+                return;
+            }
+            String error = pregen.begin(world, radius);
+            if (error != null) {
+                Text.send(sender, "<prefix><red>" + Text.escape(error));
+                return;
+            }
+            Text.send(sender, "<prefix><green>Pré-génération lancée</green> <gray>: " + Text.escape(pregen.describe()) + ".");
+            Text.send(sender, "<dark_gray>  Suivi : la barre en haut de l'écran (admins), " + Text.escape("/" + label + " optimiser pregen") + " ou le menu Réglages optimisés.");
+            return;
+        }
+        String action = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : "";
+        switch (action) {
+            case "pause" -> Text.send(sender, pregen.pause() ? "<prefix><gold>Pré-génération en pause.</gold> <gray>La progression est gardée."
+                    : "<prefix><gray>Rien à mettre en pause.");
+            case "reprendre", "continue", "resume" -> Text.send(sender, pregen.resume() ? "<prefix><green>Pré-génération reprise."
+                    : "<prefix><gray>Aucune pré-génération en pause.");
+            case "stop", "arreter", "arrêter", "annuler" -> Text.send(sender, pregen.cancel() ? "<prefix><gray>Pré-génération arrêtée (les chunks déjà créés restent)."
+                    : "<prefix><gray>Aucune pré-génération en cours.");
+            case "barre", "bar" -> {
+                if (sender instanceof Player player) {
+                    Text.send(sender, pregen.toggleBar(player) ? "<prefix><gray>Barre de pré-génération affichée." : "<prefix><gray>Barre de pré-génération cachée.");
+                }
+            }
+            default -> {
+                Text.send(sender, "<prefix><gray>Pré-génération des chunks :");
+                pregen.statusLines().forEach(line -> Text.send(sender, "<dark_gray>  » " + line));
+                Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser <rayon> [monde]") + " · "
+                        + Text.escape("/" + label + " optimiser pregen pause|reprendre|stop|barre"));
+            }
+        }
     }
 
     /** /xsmp pickup [on|off] : l'admin ramasse ou non les objets au sol (sans argument : inverse). */
@@ -843,7 +890,9 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "topluck [joueur]", "Minerais rares trouvés par joueur, anti x-ray (GUI)");
         line(sender, l, "mobs [passifs|agressifs|xp] [%]", "Plus ou moins de mobs, XP de l'élevage, en % du normal (GUI)");
         line(sender, l, "chunks [limite <n>|nettoyer]", "Mobs par chunk : limite, surplus retiré, chunks les plus peuplés (GUI)");
+        line(sender, l, "vacances [date|stop]", "Ouvert sans interruption jusqu'à une date (défaut : 4 janvier 0 h), puis planning");
         line(sender, l, "optimiser [appliquer|annuler]", "Réglages optimisés du serveur (GUI)");
+        line(sender, l, "optimiser <rayon> [monde]", "Pré-génère les chunks autour du spawn, avec suivi (pregen pause|reprendre|stop)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
         line(sender, l, "candidatures [liste|voir|accepter|refuser|discussion|message]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
@@ -954,6 +1003,32 @@ public final class XsmpCommand implements TabExecutor {
         String pending = plugin.updater().pendingVersion();
         Text.send(sender, "<dark_gray>  <gray>Version : <white>v" + plugin.updater().currentVersion()
                 + (pending != null ? "</white> <green>(v" + pending + " prête, installée au redémarrage)" : ""));
+    }
+
+    /** /xsmp vacances [date|stop] : ouvert sans interruption jusqu'à une date (par défaut le 4 janvier à 0 h), puis planning. */
+    private void holidays(CommandSender sender, String label, String[] args) {
+        AccessManager access = plugin.access();
+        String rest = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+        if (rest.equalsIgnoreCase("stop") || rest.equalsIgnoreCase("off") || rest.equalsIgnoreCase("fin")) {
+            setMode(sender, AccessMode.AUTO);
+            return;
+        }
+        java.time.LocalDateTime end = null;
+        if (!rest.isEmpty()) {
+            end = fr.slipers.xsmp.schedule.Holidays.parse(rest, access.now().toLocalDate());
+            if (end == null || !end.atZone(access.zone()).isAfter(access.now())) {
+                Text.send(sender, "<prefix><red>Date invalide ou passée : " + Text.escape(rest) + "</red> <gray>(ex : " + Text.escape("/" + label + " vacances 4/1") + " ou 04/01/2027 0h)");
+                return;
+            }
+            if (fr.slipers.xsmp.schedule.Holidays.tooFar(end, access.now().toLocalDateTime())) {
+                Text.send(sender, "<prefix><red>Date à plus de 3 mois : " + Text.escape(fr.slipers.xsmp.schedule.Holidays.show(end)) + "</red> <gray>(vérifie le jour et le mois)");
+                return;
+            }
+        }
+        access.startHolidays(end);
+        Text.send(sender, "<prefix><aqua>❄ Vacances</aqua> <gray>: le serveur reste ouvert sans interruption jusqu'à <white>"
+                + Durations.formatDate(access.holidaysEnd(), access.now()) + "</white>, puis le planning reprend tout seul.");
+        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " vacances stop") + " pour revenir au planning tout de suite.");
     }
 
     private void setMode(CommandSender sender, AccessMode mode) {
@@ -1124,8 +1199,16 @@ public final class XsmpCommand implements TabExecutor {
         if ((sub.equals("chunks") || sub.equals("chunk")) && args.length == 3 && args[1].equalsIgnoreCase("limite")) {
             return filter(List.of("0", "40", "60", "80", "100"), args[2]);
         }
+        if ((sub.equals("vacances") || sub.equals("holidays")) && args.length == 2) {
+            return filter(List.of("4/1", "3/1", "stop"), args[1]);
+        }
         if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 2) {
-            return filter(List.of("appliquer", "annuler"), args[1]);
+            return filter(List.of("appliquer", "annuler", "pregen", "1000", "2000", "3000", "5000"), args[1]);
+        }
+        if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 3) {
+            return args[1].equalsIgnoreCase("pregen") ? filter(List.of("pause", "reprendre", "stop", "barre"), args[2])
+                    : fr.slipers.xsmp.feature.Pregenerator.parseRadius(args[1]) > 0
+                    ? filter(Bukkit.getWorlds().stream().map(World::getName).toList(), args[2]) : List.of();
         }
         if ((sub.equals("whitelist") || sub.equals("wl")) && args.length == 2) {
             return filter(List.of("add", "remove", "list"), args[1]);

@@ -144,7 +144,25 @@ tablist:
   # Balises : <online> <max> <ping> <tps> <time> <date> <status> <player> <minorant>
   enabled: true
   header: "<newline><server><newline><gray>SMP entre potes</gray><newline>"
+  # En-tête pendant la période de Noël (<noel> : compte à rebours de Noël et du Nouvel An).
+  header-noel: "<newline><server><newline><gray>SMP entre potes</gray><newline><noel><newline>"
   footer: "<newline><status><newline><gray>Joueurs : <white><online></white><dark_gray>/</dark_gray><white><max></white>  <dark_gray>|</dark_gray>  Ping : <white><ping> ms</white>  <dark_gray>|</dark_gray>  TPS : <tps></gray><newline><dark_gray>Il est <time> · Minorant : <#b87dff><minorant></#b87dff></dark_gray><newline>"
+
+christmas:
+  # Thème de Noël (/xsmp -> Réglages -> Thème de Noël) : préfixe et nom du serveur aux couleurs de Noël, MOTD,
+  # logo, tab list avec compte à rebours, neige, cadeau du jour, vœux du 25 décembre et du Nouvel An.
+  enabled: true
+  # Période du thème (mois-jour), qui peut passer d'une année à l'autre.
+  from: "12-01"
+  until: "01-06"
+  # Flocons autour des joueurs dehors (chacun peut les couper dans /parametres).
+  snow: true
+  # Petit cadeau à la première connexion de chaque jour (deux fois plus gros le 25 décembre).
+  gifts: true
+  # Compte à rebours, « Bonne année » et feu d'artifice sans dégâts à minuit le 31 décembre.
+  new-year: true
+  server-name: "<gradient:#ff4d4d:#ffffff:#3fd16b><bold>❄ X SMP ❄</bold></gradient>"
+  prefix: "<gradient:#ff4d4d:#3fd16b><bold>XSMP</bold></gradient> <white>❄</white> "
 
 discord:
   # Notifications sur un salon Discord (webhook). Le plus simple : /xsmp -> Réglages -> Discord.
@@ -545,6 +563,9 @@ messages:
   # <until> = "jusqu'à ..." (vide si toujours ouvert), <reopen> = date de réouverture
   motd-open: "<server> <dark_gray>|</dark_gray> <gray>SMP entre potes</gray><newline><green>● Ouvert</green> <gray><until></gray>"
   motd-closed: "<server> <dark_gray>|</dark_gray> <gray>SMP entre potes</gray><newline><red>● Fermé</red> <gray>· réouverture <reopen></gray>"
+  # Pendant le thème de Noël
+  motd-open-noel: "<server> <dark_gray>|</dark_gray> <white>Joyeuses fêtes !</white> <red>★</red><newline><green>● Ouvert</green> <gray><until></gray>"
+  motd-closed-noel: "<server> <dark_gray>|</dark_gray> <white>Joyeuses fêtes !</white> <red>★</red><newline><red>● Fermé</red> <gray>· réouverture <reopen></gray>"
 
   # ───── Redémarrage ─────
   restart-announce: "<prefix><white>Le serveur va <gold><bold>redémarrer</bold></gold> dans <gold><bold><time></bold></gold>.</white>"

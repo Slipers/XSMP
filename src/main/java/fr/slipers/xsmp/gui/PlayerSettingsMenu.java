@@ -57,6 +57,8 @@ public final class PlayerSettingsMenu extends Screen {
                     List.of("<gray>Tes coordonnées et ta direction", "<gray>en bas de l'écran.")),
             new Option(Setting.CLOCK, Group.DISPLAY, Material.CLOCK, "Heure du jeu",
                     List.of("<gray>L'heure dans le jeu et le numéro", "<gray>du jour en bas de l'écran.")),
+            new Option(Setting.SNOW, Group.DISPLAY, Material.SNOWBALL, "Neige de Noël",
+                    List.of("<gray>Des flocons tombent autour de toi", "<gray>quand tu es dehors (période de Noël).")),
             new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
                     List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
             new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",
@@ -82,6 +84,9 @@ public final class PlayerSettingsMenu extends Screen {
 
     /** « Connexions » ne sert à rien tant que le serveur n'annonce pas les connexions. */
     private boolean useful(Option option) {
+        if (option.setting == Setting.SNOW) {
+            return plugin.christmas().active() && plugin.getConfig().getBoolean("christmas.snow", true);
+        }
         return option.setting != Setting.JOIN_QUIT || ChatListener.joinQuitMessages(plugin);
     }
 

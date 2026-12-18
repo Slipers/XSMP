@@ -76,6 +76,8 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
     private fr.slipers.xsmp.feature.ServerTuning tuning;
+    private fr.slipers.xsmp.feature.Pregenerator pregen;
+    private fr.slipers.xsmp.feature.Christmas christmas;
     private fr.slipers.xsmp.map.ExploredMap map;
     private fr.slipers.xsmp.claim.ClaimManager claims;
     private fr.slipers.xsmp.claim.GeometerCompass compass;
@@ -114,6 +116,7 @@ public final class XSMPPlugin extends JavaPlugin {
         vanish = new VanishManager(this);
         protection = new Protection(this);
         cheatCheck = new CheatCheck(this);
+        christmas = new fr.slipers.xsmp.feature.Christmas(this);
         serverIcon = new ServerIcon(this);
         serverIcon.load();
         topLuck = new TopLuck(this);
@@ -135,6 +138,7 @@ public final class XSMPPlugin extends JavaPlugin {
         performance = new fr.slipers.xsmp.feature.Performance(this);
         chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
         tuning = new fr.slipers.xsmp.feature.ServerTuning(this);
+        pregen = new fr.slipers.xsmp.feature.Pregenerator(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
         compass = new fr.slipers.xsmp.claim.GeometerCompass(this);
@@ -153,6 +157,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(new ChatListener(this), this);
         pm.registerEvents(afk, this);
         pm.registerEvents(restart, this);
+        pm.registerEvents(christmas, this);
         pm.registerEvents(new DeathListener(this), this);
         pm.registerEvents(commands, this);
         pm.registerEvents(discord, this);
@@ -218,6 +223,8 @@ public final class XSMPPlugin extends JavaPlugin {
         ritual.start();
         compass.start();
         restart.startDaily();
+        pregen.start();
+        christmas.start();
         updater.cleanup();
         updater.start();
 
@@ -274,6 +281,12 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (performance != null) {
             performance.shutdown();
+        }
+        if (pregen != null) {
+            pregen.shutdown();
+        }
+        if (christmas != null) {
+            christmas.shutdown();
         }
         if (chunkLimit != null) {
             chunkLimit.shutdown();
@@ -350,7 +363,7 @@ public final class XSMPPlugin extends JavaPlugin {
         access.scheduleChanged();
         afk.reload();
         pack.reload();
-        serverIcon.load();
+        christmas.applyTheme();
         mobs.applyAll();
         vocab.load();
         applications.load();
@@ -520,6 +533,14 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.feature.ServerTuning tuning() {
         return tuning;
+    }
+
+    public fr.slipers.xsmp.feature.Pregenerator pregen() {
+        return pregen;
+    }
+
+    public fr.slipers.xsmp.feature.Christmas christmas() {
+        return christmas;
     }
 
     public fr.slipers.xsmp.feature.Performance performance() {
