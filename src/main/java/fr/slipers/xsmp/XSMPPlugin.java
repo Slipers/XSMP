@@ -75,7 +75,6 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
-    private fr.slipers.xsmp.feature.Pregenerator pregen;
     private fr.slipers.xsmp.feature.Christmas christmas;
     private fr.slipers.xsmp.map.ExploredMap map;
     private fr.slipers.xsmp.claim.ClaimManager claims;
@@ -136,7 +135,6 @@ public final class XSMPPlugin extends JavaPlugin {
         inventories = new fr.slipers.xsmp.inventory.InventoryManager(this);
         performance = new fr.slipers.xsmp.feature.Performance(this);
         chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
-        pregen = new fr.slipers.xsmp.feature.Pregenerator(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
         compass = new fr.slipers.xsmp.claim.GeometerCompass(this);
@@ -222,7 +220,8 @@ public final class XSMPPlugin extends JavaPlugin {
         compass.start();
         restart.startDaily();
         new fr.slipers.xsmp.feature.ServerTuning(this).retire();
-        pregen.start();
+        // Ancienne pré-génération (retirée) : on oublie le travail en cours
+        new java.io.File(getDataFolder(), "pregeneration.yml").delete();
         christmas.start();
         updater.cleanup();
         updater.start();
@@ -280,9 +279,6 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (performance != null) {
             performance.shutdown();
-        }
-        if (pregen != null) {
-            pregen.shutdown();
         }
         if (christmas != null) {
             christmas.shutdown();
@@ -528,10 +524,6 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.feature.ChunkLimit chunkLimit() {
         return chunkLimit;
-    }
-
-    public fr.slipers.xsmp.feature.Pregenerator pregen() {
-        return pregen;
     }
 
     public fr.slipers.xsmp.feature.Christmas christmas() {

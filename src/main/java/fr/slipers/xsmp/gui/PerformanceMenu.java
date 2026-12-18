@@ -51,7 +51,7 @@ public final class PerformanceMenu extends Screen {
             text("<gold>⚠ Vue des mondes baissée de " + perf.pressureSteps() * 2 + " chunks (RAM saturée).");
         }
 
-        // ── TPS : mobs par chunk, pré-génération ──
+        // ── TPS : mobs par chunk ──
         int limit = plugin.chunkLimit().limit();
         List<fr.slipers.xsmp.feature.ChunkLimit.Crowded> top = fr.slipers.xsmp.feature.ChunkLimit.crowded(1);
         List<String> chunkTip = new ArrayList<>(List.of(
@@ -63,13 +63,6 @@ public final class PerformanceMenu extends Screen {
         chunkTip.add("");
         chunkTip.add("<yellow>▸ Clic pour ouvrir");
         button(Icon.of(Material.COW_SPAWN_EGG), "<#ff7a59>Mobs par chunk ▸", chunkTip, () -> new ChunkLimitMenu(plugin, viewer).open());
-        var pregen = plugin.pregen();
-        List<String> pregenTip = new ArrayList<>(List.of("<gray>Crée le terrain à l'avance autour du", "<gray>spawn, même avec des joueurs connectés.", ""));
-        pregenTip.addAll(pregen.statusLines());
-        pregenTip.add("");
-        pregenTip.add("<yellow>▸ Clic pour ouvrir");
-        button(Icon.of(Material.GRASS_BLOCK), pregen.running() ? (pregen.paused() ? "<gold>Pré-génération ⏸ " : "<green>Pré-génération ") + pregen.percent() + " % ▸"
-                : "<#ff7a59>Pré-génération des chunks ▸", pregenTip, () -> new PregenMenu(plugin, viewer).open());
 
         // ── Vue des joueurs AFK ──
         configToggle(Icon.of(Material.WHITE_BED), "<white>Vue réduite AFK", KEY + "afk-view.enabled", true, List.of(

@@ -33,6 +33,7 @@ class DiscordNotifierTest {
         assertEquals("\\*gras\\*", DiscordNotifier.escape("*gras*"));
         assertEquals("\\# pas un titre", DiscordNotifier.escape("# pas un titre"));
         assertEquals("a-b", DiscordNotifier.escape("a-b"));
+        assertEquals("\\[clic\\](https://x.y)", DiscordNotifier.escape("[clic](https://x.y)"));
     }
 
     @Test

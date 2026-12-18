@@ -262,7 +262,8 @@ public final class DiscordNotifier implements Listener {
 
     /** Échappe le markdown Discord (pseudos avec _, messages avec *...). */
     public static String escape(String text) {
-        String escaped = text.replaceAll("([\\\\*_~`|>])", "\\\\$1");
+        // [ ] : pas de lien masqué [texte](adresse) écrit par un joueur
+        String escaped = text.replaceAll("([\\\\*_~`|>\\[\\]])", "\\\\$1");
         // # et - ne font des titres / listes qu'en début de ligne
         return escaped.replaceAll("(?m)^([#-])", "\\\\$1");
     }

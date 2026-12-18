@@ -18,6 +18,7 @@ import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Allay;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
@@ -25,22 +26,32 @@ import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Vehicle;
 import org.bukkit.entity.Villager;
+import org.bukkit.block.data.Directional;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.projectiles.BlockProjectileSource;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockDispenseEvent;
+import org.bukkit.event.block.BlockFertilizeEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
@@ -49,6 +60,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.vehicle.VehicleDamageEvent;
+import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -1981,6 +1994,86 @@ public final class ClaimManager implements Listener {
     public void onPlace(BlockPlaceEvent event) {
         if (blocked(event.getPlayer(), event.getBlock(), "build")) {
             event.setCancelled(true);
+            return;
+        }
+        // Lit, porte, grande fleur : l'autre moitié peut tomber dans le chunk voisin
+        if (event instanceof BlockMultiPlaceEvent multi) {
+            for (org.bukkit.block.BlockState part : multi.getReplacedBlockStates()) {
+                if (blocked(event.getPlayer(), part.getBlock(), "build")) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Outils qui changent un bloc sans le casser (écorcer, labourer, chemin, cirer...), dans le territoire d'un autre. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onChangeBlock(EntityChangeBlockEvent event) {
+        if (event.getEntity() instanceof Player p && blocked(p, event.getBlock(), "build")) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Poudre d'os : refusée chez les autres, et ce qui pousserait dans le territoire d'un autre est retiré. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onFertilize(BlockFertilizeEvent event) {
+        Player p = event.getPlayer();
+        if (p == null || !enabled() || !protects("build")) {
+            return;
+        }
+        if (blocked(p, event.getBlock(), "build")) {
+            event.setCancelled(true);
+            return;
+        }
+        event.getBlocks().removeIf(state -> !canAct(p, state.getBlock()));
+    }
+
+    /** Supports d'armure, bateaux, wagonnets, cristaux de l'End posés chez un autre. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onEntityPlace(EntityPlaceEvent event) {
+        Player p = event.getPlayer();
+        if (p != null && blocked(p, event.getEntity().getLocation().getBlock(), "build")) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Cadres et tableaux accrochés chez un autre. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingPlace(HangingPlaceEvent event) {
+        Player p = event.getPlayer();
+        if (p != null && blocked(p, event.getEntity().getLocation().getBlock(), "build")) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Wagonnets et bateaux cassés chez un autre (le contenu d'un wagonnet à coffre tomberait). */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onVehicleDamage(VehicleDamageEvent event) {
+        Player p = player(event.getAttacker());
+        if (p != null && blocked(p, event.getVehicle().getLocation().getBlock(), "build")) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onVehicleDestroy(VehicleDestroyEvent event) {
+        Player p = player(event.getAttacker());
+        if (p != null && blocked(p, event.getVehicle().getLocation().getBlock(), "build")) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Un distributeur (ou un dropper) n'agit pas sur le territoire d'un autre : lave, eau, feu, seau... */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onDispense(BlockDispenseEvent event) {
+        if (!enabled() || !protects("build") || !(event.getBlock().getBlockData() instanceof Directional dir)) {
+            return;
+        }
+        Block target = event.getBlock().getRelative(dir.getFacing());
+        String owner = ownerId(target);
+        if (owner != null && !owner.equals(ownerId(event.getBlock()))) {
+            event.setCancelled(true);
         }
     }
 
@@ -2019,15 +2112,33 @@ public final class ClaimManager implements Listener {
         if (m == Material.ENDER_CHEST || m == Material.CRAFTING_TABLE) {
             return;
         }
-        if (m.isInteractable() && blocked(event.getPlayer(), b, "interact")) {
+        if (m.isInteractable()) {
+            if (blocked(event.getPlayer(), b, "interact")) {
+                event.setCancelled(true);
+            }
+        } else if (changesBlock(event.getItem()) && blocked(event.getPlayer(), b, "build")) {
             event.setCancelled(true);
         }
+    }
+
+    /** Objets qui modifient le bloc visé : hache, houe, pelle, rayon de miel, poudre d'os, pinceau, cisailles, fiole, œuf. */
+    static boolean changesBlock(ItemStack item) {
+        return item != null && changesBlock(item.getType());
+    }
+
+    static boolean changesBlock(Material t) {
+        String n = t.name();
+        return n.endsWith("_AXE") || n.endsWith("_HOE") || n.endsWith("_SHOVEL") || n.endsWith("_SPAWN_EGG")
+                || t == Material.HONEYCOMB || t == Material.BONE_MEAL || t == Material.BRUSH || t == Material.SHEARS
+                || t == Material.POTION || t == Material.INK_SAC || t == Material.GLOW_INK_SAC;
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         Entity e = event.getRightClicked();
-        if ((e instanceof Hanging || e instanceof Animals || e instanceof Villager) && blocked(event.getPlayer(), e.getLocation().getBlock(), "interact")) {
+        boolean storage = e instanceof Vehicle && e instanceof InventoryHolder; // wagonnet / bateau à coffre ou à entonnoir
+        if ((e instanceof Hanging || e instanceof Animals || e instanceof Villager || e instanceof Allay || storage)
+                && blocked(event.getPlayer(), e.getLocation().getBlock(), "interact")) {
             event.setCancelled(true);
         }
     }
@@ -2095,16 +2206,42 @@ public final class ClaimManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onIgnite(BlockIgniteEvent event) {
-        if (!enabled() || ownerId(event.getBlock()) == null) {
+        String owner = enabled() ? ownerId(event.getBlock()) : null;
+        if (owner == null) {
             return;
         }
-        if (event.getPlayer() != null) {
-            if (blocked(event.getPlayer(), event.getBlock(), "build")) {
+        Player p = event.getPlayer() != null ? event.getPlayer() : player(event.getIgnitingEntity());
+        if (p != null) {
+            if (blocked(p, event.getBlock(), "build")) {
                 event.setCancelled(true);
             }
-        } else if (protects("fire") && (event.getCause() == BlockIgniteEvent.IgniteCause.SPREAD || event.getCause() == BlockIgniteEvent.IgniteCause.LAVA)) {
-            event.setCancelled(true);
+            return;
         }
+        if (!protects("fire")) {
+            return;
+        }
+        switch (event.getCause()) {
+            case SPREAD, LAVA -> event.setCancelled(true);
+            // Briquet d'un distributeur, boule de feu, flèche enflammée : seulement depuis le même territoire
+            case FLINT_AND_STEEL, FIREBALL, ARROW -> {
+                if (!owner.equals(fireSource(event))) {
+                    event.setCancelled(true);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Territoire d'où vient le feu (distributeur, projectile tiré par un distributeur), ou null. */
+    private String fireSource(BlockIgniteEvent event) {
+        if (event.getIgnitingBlock() != null) {
+            return ownerId(event.getIgnitingBlock());
+        }
+        if (event.getIgnitingEntity() instanceof Projectile pr && pr.getShooter() instanceof BlockProjectileSource source) {
+            return ownerId(source.getBlock());
+        }
+        return null;
     }
 
     /** L'eau et la lave ne coulent pas d'une zone vers un autre territoire. */
