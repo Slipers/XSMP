@@ -8,7 +8,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,12 +20,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Réglages optimisés du serveur : des options de server.properties, spigot.yml et config/paper-world-defaults.yml
- * qui allègent beaucoup le serveur, surtout quand il y a beaucoup de mobs. On les applique d'un clic depuis /xsmp.
+ * Anciens « réglages optimisés » (/xsmp optimiser, retirés en 1.8.3) : des options de server.properties, spigot.yml
+ * et config/paper-world-defaults.yml que XSMP pouvait changer, avec la valeur d'origine gardée dans tuning.yml.
  * <p>
- * Ils sont écrits dans les fichiers, et la valeur d'origine est gardée dans plugins/XSMP/tuning.yml pour pouvoir
- * revenir en arrière. Ils prennent effet au prochain redémarrage, sauf la distance de simulation, qui change
- * tout de suite.
+ * Ne sert plus qu'une fois : au démarrage, remet les valeurs d'origine de ce que XSMP avait appliqué, puis supprime
+ * tuning.yml. Une option changée à la main entre-temps n'est pas touchée.
  */
 public final class ServerTuning {
 
@@ -142,15 +140,6 @@ public final class ServerTuning {
         this.store = new File(plugin.getDataFolder(), "tuning.yml");
     }
 
-    public static Tweak byId(String id) {
-        for (Tweak t : TWEAKS) {
-            if (t.id().equalsIgnoreCase(id)) {
-                return t;
-            }
-        }
-        return null;
-    }
-
     // ───────────────────────────── Lecture ─────────────────────────────
 
     private Path file(Source s) {
@@ -191,24 +180,6 @@ public final class ServerTuning {
             return State.TODO;
         }
         return stored().getConfigurationSection("originals/" + t.id()) != null ? State.APPLIED : State.ALREADY;
-    }
-
-    /** Le réglage écrit attend-il un redémarrage pour prendre effet ? */
-    public boolean pendingRestart(Tweak t) {
-        if (t.source() == Source.PROPERTIES) {
-            return false;
-        }
-        long at = stored().getLong("changed/" + t.id(), 0);
-        return at > ManagementFactory.getRuntimeMXBean().getStartTime();
-    }
-
-    public boolean anyPending() {
-        for (Tweak t : TWEAKS) {
-            if (pendingRestart(t)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     static boolean satisfied(Compare compare, Object current, Object wanted) {
@@ -252,39 +223,6 @@ public final class ServerTuning {
     }
 
     // ───────────────────────────── Écriture ─────────────────────────────
-
-    /** Applique le réglage (garde les valeurs d'origine). Rend un message d'erreur, ou null si tout va bien. */
-    public String apply(Tweak t) {
-        State s = state(t);
-        if (s == State.MISSING) {
-            return "option introuvable dans " + t.source().file();
-        }
-        if (s != State.TODO) {
-            return null;
-        }
-        Map<String, Object> cur = current(t);
-        YamlConfiguration data = stored();
-        Map<String, Object> changes = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> e : t.values().entrySet()) {
-            Object now = cur.get(e.getKey());
-            if (!satisfied(t.compare(), now, e.getValue())) {
-                changes.put(e.getKey(), e.getValue());
-                String at = "originals/" + t.id() + "/" + e.getKey();
-                if (!data.contains(at)) {
-                    data.set(at, now);
-                }
-            }
-        }
-        String error = write(t.source(), changes);
-        if (error != null) {
-            return error;
-        }
-        data.set("changed/" + t.id(), System.currentTimeMillis());
-        save(data);
-        live(t);
-        plugin.getLogger().info("Réglage optimisé appliqué : " + t.label() + " " + changes + " (" + t.source().file() + ").");
-        return null;
-    }
 
     /** Remet les valeurs d'origine d'un réglage appliqué par XSMP. Rend un message d'erreur, ou null. */
     public String revert(Tweak t) {
@@ -399,32 +337,6 @@ public final class ServerTuning {
         return text + (text.isEmpty() || text.endsWith("\n") ? "" : "\n") + key + "=" + value + "\n";
     }
 
-    /** Résumé « 5 / 11 » des réglages en place (appliqués par XSMP ou déjà réglés). */
-    public int appliedCount() {
-        int n = 0;
-        for (Tweak t : TWEAKS) {
-            State s = state(t);
-            if (s == State.APPLIED || s == State.ALREADY) {
-                n++;
-            }
-        }
-        return n;
-    }
-
-    /** Applique tous les réglages pas encore en place. Rend les erreurs (vide si tout va bien). */
-    public List<String> applyAll() {
-        List<String> errors = new ArrayList<>();
-        for (Tweak t : TWEAKS) {
-            if (state(t) == State.TODO) {
-                String error = apply(t);
-                if (error != null) {
-                    errors.add(t.label() + " : " + error);
-                }
-            }
-        }
-        return errors;
-    }
-
     /** Retire tous les réglages appliqués par XSMP. */
     public List<String> revertAll() {
         List<String> errors = new ArrayList<>();
@@ -439,9 +351,18 @@ public final class ServerTuning {
         return errors;
     }
 
-    /** « config/paper-world-defaults.yml » → « paper-world-defaults.yml ». */
-    public static String shortFile(Source s) {
-        String f = s.file();
-        return f.substring(f.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+
+    /** Remet les valeurs d'origine des réglages appliqués par XSMP, puis oublie tuning.yml. */
+    public void retire() {
+        if (!store.isFile()) {
+            return;
+        }
+        List<String> errors = revertAll();
+        if (errors.isEmpty()) {
+            store.delete();
+            plugin.getLogger().info("Réglages optimisés retirés de XSMP : valeurs d'origine remises (Paper et Spigot : au prochain redémarrage).");
+        } else {
+            plugin.getLogger().warning("Réglages optimisés : valeurs d'origine pas toutes remises (" + String.join(" ; ", errors) + "). Nouvel essai au prochain démarrage.");
+        }
     }
 }

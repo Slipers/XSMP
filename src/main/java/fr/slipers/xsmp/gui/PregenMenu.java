@@ -25,7 +25,7 @@ public final class PregenMenu extends Screen {
 
     @Override
     protected Screen back() {
-        return new TuningMenu(plugin, viewer);
+        return new PerformanceMenu(plugin, viewer);
     }
 
     @Override

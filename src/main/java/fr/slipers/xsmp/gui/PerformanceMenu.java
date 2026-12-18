@@ -51,7 +51,7 @@ public final class PerformanceMenu extends Screen {
             text("<gold>⚠ Vue des mondes baissée de " + perf.pressureSteps() * 2 + " chunks (RAM saturée).");
         }
 
-        // ── TPS : mobs par chunk et réglages optimisés ──
+        // ── TPS : mobs par chunk, pré-génération ──
         int limit = plugin.chunkLimit().limit();
         List<fr.slipers.xsmp.feature.ChunkLimit.Crowded> top = fr.slipers.xsmp.feature.ChunkLimit.crowded(1);
         List<String> chunkTip = new ArrayList<>(List.of(
@@ -63,16 +63,13 @@ public final class PerformanceMenu extends Screen {
         chunkTip.add("");
         chunkTip.add("<yellow>▸ Clic pour ouvrir");
         button(Icon.of(Material.COW_SPAWN_EGG), "<#ff7a59>Mobs par chunk ▸", chunkTip, () -> new ChunkLimitMenu(plugin, viewer).open());
-        var tuning = plugin.tuning();
-        List<String> tuningTip = new ArrayList<>(List.of(
-                "<gray>Options du serveur (Paper, Spigot) qui", "<gray>l'allègent beaucoup, en un clic.", "",
-                "<gray>En place : <white>" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size()));
-        if (tuning.anyPending()) {
-            tuningTip.add("<gold>⏳ En attente d'un redémarrage");
-        }
-        tuningTip.add("");
-        tuningTip.add("<yellow>▸ Clic pour ouvrir");
-        button(Icon.of(Material.NETHER_STAR), "<#ff7a59>Réglages optimisés ▸", tuningTip, () -> new TuningMenu(plugin, viewer).open());
+        var pregen = plugin.pregen();
+        List<String> pregenTip = new ArrayList<>(List.of("<gray>Crée le terrain à l'avance autour du", "<gray>spawn, même avec des joueurs connectés.", ""));
+        pregenTip.addAll(pregen.statusLines());
+        pregenTip.add("");
+        pregenTip.add("<yellow>▸ Clic pour ouvrir");
+        button(Icon.of(Material.GRASS_BLOCK), pregen.running() ? (pregen.paused() ? "<gold>Pré-génération ⏸ " : "<green>Pré-génération ") + pregen.percent() + " % ▸"
+                : "<#ff7a59>Pré-génération des chunks ▸", pregenTip, () -> new PregenMenu(plugin, viewer).open());
 
         // ── Vue des joueurs AFK ──
         configToggle(Icon.of(Material.WHITE_BED), "<white>Vue réduite AFK", KEY + "afk-view.enabled", true, List.of(
@@ -146,8 +143,7 @@ public final class PerformanceMenu extends Screen {
                 "<gray>Plus de RAM n'aide pas : le jeu calcule",
                 "<gray>chaque tick sur un seul cœur. Ce qui le",
                 "<gray>ralentit, ce sont les mobs entassés et",
-                "<gray>les chunks simulés (voir Mobs par chunk",
-                "<gray>et Réglages optimisés).",
+                "<gray>les chunks simulés (voir Mobs par chunk).",
                 "",
                 "<white>Pourquoi le panel affiche toujours beaucoup ?",
                 "<gray>Java garde la RAM réservée (-Xmx) même",

@@ -75,7 +75,6 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
     private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
-    private fr.slipers.xsmp.feature.ServerTuning tuning;
     private fr.slipers.xsmp.feature.Pregenerator pregen;
     private fr.slipers.xsmp.feature.Christmas christmas;
     private fr.slipers.xsmp.map.ExploredMap map;
@@ -137,7 +136,6 @@ public final class XSMPPlugin extends JavaPlugin {
         inventories = new fr.slipers.xsmp.inventory.InventoryManager(this);
         performance = new fr.slipers.xsmp.feature.Performance(this);
         chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
-        tuning = new fr.slipers.xsmp.feature.ServerTuning(this);
         pregen = new fr.slipers.xsmp.feature.Pregenerator(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
@@ -223,6 +221,7 @@ public final class XSMPPlugin extends JavaPlugin {
         ritual.start();
         compass.start();
         restart.startDaily();
+        new fr.slipers.xsmp.feature.ServerTuning(this).retire();
         pregen.start();
         christmas.start();
         updater.cleanup();
@@ -529,10 +528,6 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.feature.ChunkLimit chunkLimit() {
         return chunkLimit;
-    }
-
-    public fr.slipers.xsmp.feature.ServerTuning tuning() {
-        return tuning;
     }
 
     public fr.slipers.xsmp.feature.Pregenerator pregen() {

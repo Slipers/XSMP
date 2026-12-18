@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Pré-génération des chunks (/xsmp optimiser &lt;rayon&gt;) : génère à l'avance tous les chunks d'un carré autour du
+ * Pré-génération des chunks (/xsmp pregen &lt;rayon&gt;) : génère à l'avance tous les chunks d'un carré autour du
  * spawn, en spirale, pour que les joueurs n'aient plus à attendre (ni à faire laguer) la création du terrain.
  * <p>
  * Tourne aussi avec des joueurs connectés : le rythme s'adapte au temps de calcul d'un tick (mspt). La progression est
@@ -402,7 +402,7 @@ public final class Pregenerator {
             return;
         }
         YamlConfiguration yml = new YamlConfiguration();
-        yml.options().setHeader(java.util.List.of("Pré-génération en cours (/xsmp optimiser <rayon>) : reprise automatique au démarrage."));
+        yml.options().setHeader(java.util.List.of("Pré-génération en cours (/xsmp pregen <rayon>) : reprise automatique au démarrage."));
         yml.set("world", job.world);
         yml.set("center-x", job.cx);
         yml.set("center-z", job.cz);

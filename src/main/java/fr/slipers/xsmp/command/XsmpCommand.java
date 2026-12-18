@@ -54,7 +54,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "vacances", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "optimiser", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "pregen", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -105,7 +105,9 @@ public final class XsmpCommand implements TabExecutor {
             case "topluck", "luck", "xray" -> topLuck(sender, label, args);
             case "mobs", "mob", "spawn" -> mobs(sender, label, args);
             case "chunks", "chunk", "entites", "entités" -> chunks(sender, label, args);
-            case "optimiser", "optimise", "optimize", "tuning" -> tuning(sender, label, args);
+            case "pregen", "pregeneration", "pregenerer", "prégénération" -> pregen(sender, label, args);
+            case "optimiser", "optimise", "optimize", "tuning" -> Text.send(sender, "<prefix><gray>Les réglages optimisés ont été retirés de XSMP. Pré-génération des chunks : <white>"
+                    + Text.escape("/" + label + " pregen <rayon>"));
             case "coffres", "coffre", "deathchests", "tombes" -> deathChests(sender);
             case "morts", "deaths", "minorant" -> deaths(sender, label, args);
             case "candidatures", "candidature", "cands", "applications" ->
@@ -483,57 +485,14 @@ public final class XsmpCommand implements TabExecutor {
         Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " chunks limite <n>") + " pour changer (0 = pas de limite).");
     }
 
-    /** /xsmp optimiser [appliquer|annuler] : réglages optimisés du serveur (Paper, Spigot, server.properties). */
-    private void tuning(CommandSender sender, String label, String[] args) {
-        var tuning = plugin.tuning();
-        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
-        if (sub.isEmpty() && sender instanceof Player player) {
-            new fr.slipers.xsmp.gui.TuningMenu(plugin, player).open();
-            return;
-        }
-        if (sub.equals("pregen") || sub.equals("pregeneration") || sub.equals("generation") || fr.slipers.xsmp.feature.Pregenerator.parseRadius(sub) > 0) {
-            pregen(sender, label, args);
-            return;
-        }
-        if (sub.equals("appliquer") || sub.equals("apply") || sub.equals("tout")) {
-            List<String> errors = tuning.applyAll();
-            errors.forEach(e -> Text.send(sender, "<prefix><red>" + Text.escape(e)));
-            Text.send(sender, "<prefix><gray>Réglages optimisés en place : <white>" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size()
-                    + "</white>." + (tuning.anyPending() ? " <gold>Ils prennent effet au prochain redémarrage." : ""));
-            return;
-        }
-        if (sub.equals("annuler") || sub.equals("revert") || sub.equals("retirer")) {
-            List<String> errors = tuning.revertAll();
-            errors.forEach(e -> Text.send(sender, "<prefix><red>" + Text.escape(e)));
-            Text.send(sender, "<prefix><gray>Valeurs d'origine remises." + (tuning.anyPending() ? " <gold>Effet au prochain redémarrage." : ""));
-            return;
-        }
-        Text.send(sender, "<prefix><gray>Réglages optimisés <dark_gray>(" + tuning.appliedCount() + " / " + fr.slipers.xsmp.feature.ServerTuning.TWEAKS.size() + " en place)</dark_gray> :");
-        for (var t : fr.slipers.xsmp.feature.ServerTuning.TWEAKS) {
-            var state = tuning.state(t);
-            String mark = switch (state) {
-                case APPLIED -> "<green>✔ ";
-                case ALREADY -> "<green>✔ <dark_gray>(déjà) ";
-                case MISSING -> "<dark_gray>✖ (introuvable) ";
-                case TODO -> "<red>✖ ";
-            };
-            StringBuilder values = new StringBuilder();
-            var current = tuning.current(t);
-            for (var e : t.values().entrySet()) {
-                values.append(values.isEmpty() ? "" : ", ").append(e.getKey().substring(e.getKey().lastIndexOf('.') + 1)).append(' ')
-                        .append(fr.slipers.xsmp.feature.ServerTuning.show(current.get(e.getKey()))).append(" → ")
-                        .append(fr.slipers.xsmp.feature.ServerTuning.show(e.getValue()));
-            }
-            Text.send(sender, "<dark_gray>  » " + mark + "<white>" + Text.escape(t.label()) + (tuning.pendingRestart(t) ? " <gold>⏳" : "")
-                    + " <dark_gray>— " + Text.escape(values.toString()));
-        }
-        Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser appliquer|annuler") + " · " + Text.escape("/" + label + " optimiser <rayon> [monde]") + " : pré-génération");
-    }
-
-    /** /xsmp optimiser &lt;rayon&gt; [monde] · /xsmp optimiser pregen [pause|reprendre|stop|barre] : pré-génération des chunks. */
+    /** /xsmp pregen [&lt;rayon&gt; [monde] | pause | reprendre | stop | barre] : pré-génération des chunks. */
     private void pregen(CommandSender sender, String label, String[] args) {
         var pregen = plugin.pregen();
-        String first = args[1].toLowerCase(Locale.ROOT);
+        String first = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        if (first.isEmpty() && sender instanceof Player player) {
+            new fr.slipers.xsmp.gui.PregenMenu(plugin, player).open();
+            return;
+        }
         int radius = fr.slipers.xsmp.feature.Pregenerator.parseRadius(first);
         if (radius > 0) {
             World world = args.length > 2 ? Bukkit.getWorld(args[2]) : sender instanceof Player p ? p.getWorld() : Bukkit.getWorlds().getFirst();
@@ -547,11 +506,10 @@ public final class XsmpCommand implements TabExecutor {
                 return;
             }
             Text.send(sender, "<prefix><green>Pré-génération lancée</green> <gray>: " + Text.escape(pregen.describe()) + ".");
-            Text.send(sender, "<dark_gray>  Suivi : la barre en haut de l'écran (admins), " + Text.escape("/" + label + " optimiser pregen") + " ou le menu Réglages optimisés.");
+            Text.send(sender, "<dark_gray>  Suivi : la barre en haut de l'écran (admins), " + Text.escape("/" + label + " pregen") + " ou /" + Text.escape(label) + " → Performances.");
             return;
         }
-        String action = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : "";
-        switch (action) {
+        switch (first) {
             case "pause" -> Text.send(sender, pregen.pause() ? "<prefix><gold>Pré-génération en pause.</gold> <gray>La progression est gardée."
                     : "<prefix><gray>Rien à mettre en pause.");
             case "reprendre", "continue", "resume" -> Text.send(sender, pregen.resume() ? "<prefix><green>Pré-génération reprise."
@@ -566,8 +524,8 @@ public final class XsmpCommand implements TabExecutor {
             default -> {
                 Text.send(sender, "<prefix><gray>Pré-génération des chunks :");
                 pregen.statusLines().forEach(line -> Text.send(sender, "<dark_gray>  » " + line));
-                Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " optimiser <rayon> [monde]") + " · "
-                        + Text.escape("/" + label + " optimiser pregen pause|reprendre|stop|barre"));
+                Text.send(sender, "<dark_gray>  " + Text.escape("/" + label + " pregen <rayon> [monde]") + " · "
+                        + Text.escape("/" + label + " pregen pause|reprendre|stop|barre"));
             }
         }
     }
@@ -891,8 +849,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "mobs [passifs|agressifs|xp] [%]", "Plus ou moins de mobs, XP de l'élevage, en % du normal (GUI)");
         line(sender, l, "chunks [limite <n>|nettoyer]", "Mobs par chunk : limite, surplus retiré, chunks les plus peuplés (GUI)");
         line(sender, l, "vacances [date|stop]", "Ouvert sans interruption jusqu'à une date (défaut : 4 janvier 0 h), puis planning");
-        line(sender, l, "optimiser [appliquer|annuler]", "Réglages optimisés du serveur (GUI)");
-        line(sender, l, "optimiser <rayon> [monde]", "Pré-génère les chunks autour du spawn, avec suivi (pregen pause|reprendre|stop)");
+        line(sender, l, "pregen [<rayon> [monde]|pause|reprendre|stop|barre]", "Pré-génère les chunks autour du spawn, avec suivi (GUI)");
         line(sender, l, "coffres", "Coffres de mort : réglages et coffres en attente (GUI)");
         line(sender, l, "vocab [top|menu|start|stop]", "Jeu de vocabulaire : réglages et listes de mots (GUI)");
         line(sender, l, "candidatures [liste|voir|accepter|refuser|discussion|message]", "Whitelist sélective : candidatures, formulaire, factions (GUI)");
@@ -1202,13 +1159,11 @@ public final class XsmpCommand implements TabExecutor {
         if ((sub.equals("vacances") || sub.equals("holidays")) && args.length == 2) {
             return filter(List.of("4/1", "3/1", "stop"), args[1]);
         }
-        if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 2) {
-            return filter(List.of("appliquer", "annuler", "pregen", "1000", "2000", "3000", "5000"), args[1]);
+        if (sub.equals("pregen") && args.length == 2) {
+            return filter(List.of("1000", "2000", "3000", "5000", "pause", "reprendre", "stop", "barre"), args[1]);
         }
-        if ((sub.equals("optimiser") || sub.equals("optimise")) && args.length == 3) {
-            return args[1].equalsIgnoreCase("pregen") ? filter(List.of("pause", "reprendre", "stop", "barre"), args[2])
-                    : fr.slipers.xsmp.feature.Pregenerator.parseRadius(args[1]) > 0
-                    ? filter(Bukkit.getWorlds().stream().map(World::getName).toList(), args[2]) : List.of();
+        if (sub.equals("pregen") && args.length == 3 && fr.slipers.xsmp.feature.Pregenerator.parseRadius(args[1]) > 0) {
+            return filter(Bukkit.getWorlds().stream().map(World::getName).toList(), args[2]);
         }
         if ((sub.equals("whitelist") || sub.equals("wl")) && args.length == 2) {
             return filter(List.of("add", "remove", "list"), args[1]);
