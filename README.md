@@ -201,6 +201,7 @@ Tous les menus (`/xsmp`, `/parametres`, `/profile`, `/homes`, `/claim`, le formu
 
 ### Menu plein écran des joueurs (`/parametres`, `/ami`, `/profile`)
 Les menus des joueurs s'affichent **en plein écran, dans le monde** : une barre en haut avec les onglets (**Profil**, **Amis**, **Inventaires**, **Noël** pendant la période, **Paramètres**), des colonnes et des boutons façon Minecraft, et une **flèche** qu'on bouge à la souris. Clic pour choisir, molette pour changer d'onglet, accroupi pour fermer.
+- À l'ouverture, la caméra **descend dans une grotte luxuriante** (faux blocs vus par le joueur seul, environ 5 000, retirés à la fermeture) où s'affiche le menu ; sans place dessous (près du fond du monde, au-dessus du vide), la grotte se fait autour de lui derrière un fondu au noir. L'animation se coupe dans Paramètres → Affichage → **Animation du menu** : le menu s'ouvre alors directement dans la grotte.
 - La première fois, on règle la **taille du menu** pour qu'il remplisse l'écran ; la vitesse de la flèche se règle dans l'onglet Paramètres.
 - Pour écrire un nom (profil) : un clic sur le champ, puis on tape dans le chat (<kbd>T</kbd>) et Entrée : le message ne part pas dans le chat, il arrive dans le champ.
 - Pas d'évasion possible : le menu ne s'ouvre ni en l'air, ni dans l'eau ou la lave, ni sur une monture, ni dans les 5 s après un coup ; le moindre dégât le ferme (et le recul s'applique normalement).
@@ -219,7 +220,7 @@ Les menus des joueurs s'affichent **en plein écran, dans le monde** : une barre
 Chaque joueur règle ce qu'il voit et entend, gardé dans `plugins/XSMP/parametres.yml` :
 - **Chat** : son des mentions, messages de mort et d'AFK (et de connexion, si le serveur les annonce).
 - **Notifications** : quiz de vocabulaire, sons de fermeture.
-- **Affichage** : coordonnées + direction et heure du jeu en bas de l'écran (coupés par défaut).
+- **Affichage** : coordonnées + direction et heure du jeu en bas de l'écran (coupés par défaut), animation d'ouverture du menu plein écran (activée par défaut).
 - **Confidentialité** : cacher sa dernière connexion (`/seen`) et son temps de jeu (`/stats`, `/playtime`, classement compris) aux autres joueurs (les admins voient toujours).
 
 ### Profils d'inventaire (`/profile`, admins et `xsmp.profile`)

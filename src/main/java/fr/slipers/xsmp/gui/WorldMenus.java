@@ -1,11 +1,15 @@
 package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.feature.PlayerSettings;
 import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Text;
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Raid;
@@ -18,6 +22,7 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -38,6 +43,10 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,7 +55,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.UUID;
 
 /**
  * Ouvre, fait vivre et ferme les menus plein écran ({@link WorldMenu}).
@@ -61,8 +69,78 @@ public final class WorldMenus implements Listener {
 
     static final List<Double> SPEEDS = List.of(0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5);
 
-    /** {@code gameBars} : barres du jeu cachées pendant le menu, avec le boss à qui elles appartiennent (null : raid, dragon). */
-    private record Open(WorldMenu menu, Display seat, Display camera, Location back, Map<BossBar, Entity> gameBars) {
+    // ───────────────────────────── Animation d'entrée ─────────────────────────────
+
+    /** Animation d'entrée en cours, par joueur. */
+    private final Map<UUID, Intro> intros = new HashMap<>();
+    /** Menus ouverts dont le joueur n'est pas encore installé sur le siège (les premiers ticks). */
+    private final java.util.Set<UUID> settling = new java.util.HashSet<>();
+
+    /**
+     * Animation d'entrée : la caméra glisse jusqu'aux yeux du menu dans la grotte (elle s'enfonce, puis file vers le
+     * menu), le regard plongeant un peu puis se posant sur le menu ; départ et arrivée sans à-coup.
+     */
+    private static final class Intro {
+        private final Vector start;
+        private final float startYaw;
+        private final float startPitch;
+        private final Vector end;
+        private final float yaw;
+        private final int duration;
+        /** Regard un peu plongé pendant la glissade, vers le tunnel. */
+        private final float dip;
+        private int tick;
+
+        Intro(Location start, Location end, float yaw, int duration, float dip) {
+            this.start = start.toVector();
+            this.startYaw = start.getYaw();
+            this.startPitch = start.getPitch();
+            this.end = end.toVector();
+            this.yaw = yaw;
+            this.duration = duration;
+            this.dip = dip;
+        }
+
+        private static double smooth(double t) {
+            return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
+        }
+
+        private static float wrap(float angle) {
+            float a = angle % 360f;
+            if (a >= 180f) {
+                a -= 360f;
+            } else if (a < -180f) {
+                a += 360f;
+            }
+            return a;
+        }
+
+        /** Position de la caméra au prochain tick (null : l'animation est finie, dernière position comprise). */
+        Location next(World world) {
+            tick++;
+            double t = Math.min(1, tick / (double) duration);
+            if (t >= 1) {
+                return new Location(world, end.getX(), end.getY(), end.getZ(), yaw, 0);
+            }
+            Vector pos = LushCave.slide(start, end, t);
+            double w = smooth(t / 0.7);
+            float yawNow = startYaw + (float) (wrap(yaw - startYaw) * w);
+            float pitchNow = (float) (startPitch * (1 - w) + dip * Math.sin(Math.PI * LushCave.down(t)));
+            return new Location(world, pos.getX(), pos.getY(), pos.getZ(), yawNow, pitchNow);
+        }
+
+        boolean done() {
+            return tick >= duration;
+        }
+    }
+
+    /**
+     * {@code gameBars} : barres du jeu cachées pendant le menu, avec le boss à qui elles appartiennent (null : raid,
+     * dragon) ; {@code curtain} : rideau du fondu au noir (null si la caméra part de ses yeux) ; {@code animate} :
+     * descente animée dans la grotte (réglage du joueur).
+     */
+    private record Open(WorldMenu menu, Display seat, Display camera, Location back, Map<BossBar, Entity> gameBars,
+                        LushCave cave, TextDisplay curtain, boolean animate) {
     }
 
     private final XSMPPlugin plugin;
@@ -86,7 +164,14 @@ public final class WorldMenus implements Listener {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
+    /** Fin du tick : les changements de menu groupés partent d'un coup (voir Camera.bundleTick). */
+    @EventHandler
+    public void onTickEnd(ServerTickEndEvent event) {
+        Camera.endBundles();
+    }
+
     public void shutdown() {
+        Camera.endBundles();
         for (UUID id : List.copyOf(open.keySet())) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
@@ -130,63 +215,177 @@ public final class WorldMenus implements Listener {
         Location eye = p.getEyeLocation();
         eye.setPitch(0);
         eye.setYaw(yaw);
-        double room = WorldMenu.room(eye, size);
-        if (room <= 0 && size > 1) {
-            size = 1;
-            room = WorldMenu.room(eye, size);
-        }
-        if (room <= 0) {
-            return "Il faut un peu de place devant toi.";
-        }
+        // Le menu s'ouvre au fond d'une grotte luxuriante (pour lui seul), creusée sous lui ; trop près du fond du
+        // monde, tout autour de lui
+        LushCave cave = LushCave.plan(eye, yaw);
+        Location menuEye = cave.eye();
         Screen.closeFor(p);
         Location back = p.getLocation();
-        // Regard remis à l'horizontale : la souris a autant de marge vers le haut que vers le bas
+        // Regard remis à l'horizontale (plus tard, caméra déjà en place) : la souris a autant de marge vers le haut
+        // que vers le bas
         Location flat = back.clone();
         flat.setPitch(0);
         flat.setYaw(yaw);
+        ItemDisplay seat = p.getWorld().spawn(flat.clone(), ItemDisplay.class, d -> prepare(d, p));
+        p.showEntity(plugin, seat);
+        // Caméra posée exactement sur son point de vue du moment : le passage à la caméra ne se voit pas
+        ItemDisplay camera = p.getWorld().spawn(p.getEyeLocation(), ItemDisplay.class, d -> prepare(d, p));
+        p.showEntity(plugin, camera);
+
+        WorldHub hub = new WorldHub(plugin, p, tag, menuEye, 1, size, setting(p, speedKey, 1.0), saved == null, tab);
+        hub.openSpace();
+        // Grotte autour de lui : un rideau, transparent pour l'instant, pour le fondu au noir
+        // Animation coupée dans ses paramètres : le menu s'ouvre directement dans la grotte
+        boolean animate = plugin.settings().get(p, PlayerSettings.Setting.MENU_INTRO);
+        TextDisplay curtain = cave.fromEyes() || !animate ? null : curtain(p, p.getEyeLocation());
+        Open session = new Open(hub, seat, camera, back, new HashMap<>(), cave, curtain, animate);
+        UUID id = p.getUniqueId();
+        open.put(id, session);
+        settling.add(id);
+        if (cave.fromEyes() || !animate) {
+            hub.render(); // sous terre, au bout du tunnel : il ne le verra qu'en y arrivant
+        }
+        BossBars.mute(p, true);
+        hideGameBars(p, session, true);
+        p.clearActiveItem();
+        p.playSound(p.getLocation(), Sound.UI_TOAST_IN, 0.9f, 1.25f);
+        // Un tick après : caméra recalée sur son regard (il a pu bouger la souris entre-temps)
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (open.get(id) == session && p.isOnline()) {
+                camera.teleport(p.getEyeLocation());
+                if (curtain != null) {
+                    curtain.teleport(curtainAt(p.getEyeLocation()));
+                }
+            }
+        }, 1L);
+        // Deux ticks après (le client connaît la caméra) : on la lui donne, puis on l'installe
+        Location end = menuEye;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> settle(p, session, flat, end, yaw), 2L);
+        return null;
+    }
+
+    /**
+     * Le client voit par la caméra, posée sur son point de vue : on l'installe alors sur le siège, regard à
+     * l'horizontale (invisible pour lui). Au tick suivant (assis, donc il ne tombe pas), le sol s'ouvre sur le tunnel
+     * et la caméra glisse jusqu'à la grotte ; s'il n'y a pas la place dessous, fondu au noir (voir fade).
+     */
+    private void settle(Player p, Open session, Location flat, Location end, float yaw) {
+        UUID id = p.getUniqueId();
+        if (open.get(id) != session || !p.isOnline()) {
+            return;
+        }
+        Location start = session.camera.getLocation();
+        // Mains vides, armure et bras invisibles (chez lui seulement) : rien devant la caméra
+        Camera.hideHands(p, true);
+        if (!Camera.set(p, session.camera)) {
+            close(p, false, false);
+            Text.send(p, "<prefix><red>Le menu plein écran ne marche pas sur ce serveur.");
+            return;
+        }
+        boolean seated;
         busy = true;
         try {
             p.teleport(flat);
+            seated = session.seat.addPassenger(p);
         } finally {
             busy = false;
         }
-
-        // Siège invisible là où il est, caméra fixe à hauteur des yeux
-        ItemDisplay seat = p.getWorld().spawn(flat.clone(), ItemDisplay.class, d -> prepare(d, p));
-        p.showEntity(plugin, seat);
-        busy = true;
-        boolean seated;
-        try {
-            seated = seat.addPassenger(p);
-        } finally {
-            busy = false;
-        }
+        settling.remove(id);
         if (!seated) {
-            seat.remove();
-            return "Impossible de t'installer ici.";
+            close(p, false, false);
+            Text.send(p, "<prefix><red>Impossible de t'installer ici.");
+            return;
         }
-        ItemDisplay camera = p.getWorld().spawn(eye, ItemDisplay.class, d -> prepare(d, p));
-        p.showEntity(plugin, camera);
-
-        WorldHub hub = new WorldHub(plugin, p, tag, eye, room, size, setting(p, speedKey, 1.0), saved == null, tab);
-        Open session = new Open(hub, seat, camera, back, new HashMap<>());
-        open.put(p.getUniqueId(), session);
-        hub.render();
-        BossBars.mute(p, true);
-        hideGameBars(p, session, true);
-        // Mains vides et bras invisible (chez lui seulement) : plus de main ni d'objet en train d'être utilisé
-        p.clearActiveItem();
-        Camera.hideHands(p, true);
-        p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.4f);
-        // Le client doit connaître la caméra avant qu'on la lui donne
+        session.menu.resync();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            Open o = open.get(p.getUniqueId());
-            if (o != null && o.camera == camera && p.isOnline() && !Camera.set(p, camera)) {
-                close(p, false, false);
-                Text.send(p, "<prefix><red>Le menu plein écran ne marche pas sur ce serveur.");
+            if (open.get(id) != session || !p.isOnline()) {
+                return;
             }
-        }, 2L);
-        return null;
+            LushCave cave = session.cave;
+            if (!session.animate) {
+                // Sans animation : grotte construite, puis la caméra y saute d'un coup (le temps que son jeu
+                // l'affiche, pour ne pas la voir se monter)
+                cave.show(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (open.get(id) == session && p.isOnline()) {
+                        session.camera.setTeleportDuration(0);
+                        session.camera.teleport(end);
+                        p.playSound(end, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.4f);
+                    }
+                }, 2L);
+            } else if (cave.fromEyes()) {
+                // Le sol s'ouvre sous lui et la caméra glisse jusqu'à la grotte, déjà là au bout du tunnel
+                cave.show(p);
+                session.camera.setTeleportDuration(2);
+                p.playSound(session.camera.getLocation(), Sound.BLOCK_ROOTED_DIRT_BREAK, 0.8f, 0.7f);
+                double drop = start.getY() - end.getY();
+                intros.put(id, new Intro(start, end, yaw, (int) Math.round(20 + drop), 28f));
+            } else {
+                fades.put(id, 0); // grotte autour de lui : construite dans le noir (voir fade)
+            }
+        }, 1L);
+    }
+
+    // ───────────────────────────── Fondu au noir ─────────────────────────────
+
+    /** Fondu au noir en cours (étape), quand la grotte se fait autour de lui. */
+    private final Map<UUID, Integer> fades = new HashMap<>();
+
+    /** Rideau noir juste devant la caméra (transparent au départ), pour le fondu. */
+    private TextDisplay curtain(Player p, Location cam) {
+        TextDisplay d = p.getWorld().spawn(curtainAt(cam), TextDisplay.class, e -> {
+            prepare(e, p);
+            e.setBillboard(Display.Billboard.CENTER);
+            e.setBrightness(new Display.Brightness(15, 15));
+            e.text(Component.text(" "));
+            e.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            // Un « espace » (5 × 10 pixels) étiré à 6 × 6 blocs, centré : tout l'écran, quel que soit le champ de vision
+            e.setTransformation(new Transformation(new Vector3f(-0.0125f * 48, -0.125f * 24, 0), new Quaternionf(),
+                    new Vector3f(48, 24, 1), new Quaternionf()));
+        });
+        p.showEntity(plugin, d);
+        return d;
+    }
+
+    private static Location curtainAt(Location cam) {
+        return cam.clone().add(cam.getDirection().multiply(0.35));
+    }
+
+    /**
+     * Une étape du fondu : l'écran passe au noir, la caméra file en haut du tunnel, le menu se dessine et la grotte se
+     * construit (le client a le temps de l'afficher), puis le noir s'efface pendant que la caméra commence à glisser.
+     */
+    private void fade(Player p, Open o, int step) {
+        UUID id = p.getUniqueId();
+        fades.put(id, step);
+        TextDisplay c = o.curtain;
+        if (c == null || !c.isValid()) {
+            fades.remove(id);
+            return;
+        }
+        if (step <= 3) {
+            c.setBackgroundColor(Color.fromARGB(85 * step, 0, 0, 0));
+        } else if (step == 4) {
+            Location s = o.cave.start();
+            o.camera.teleport(s);
+            c.teleport(curtainAt(s));
+            o.menu.render(); // le menu n'apparaît que dans le noir, déjà dans la grotte
+        } else if (step == 5) {
+            o.cave.show(p);
+            p.playSound(o.cave.start(), Sound.BLOCK_AZALEA_LEAVES_PLACE, 0.8f, 0.8f);
+        } else if (step == 6) {
+            o.camera.setTeleportDuration(2);
+            c.setTeleportDuration(2);
+        } else if (step == 8) {
+            Location eye = o.cave.eye();
+            intros.put(id, new Intro(o.cave.start(), eye, eye.getYaw(), 24, 8f));
+            p.playSound(o.cave.start(), Sound.BLOCK_MOSS_PLACE, 0.9f, 0.8f);
+        } else if (step > 8 && step < 13) {
+            c.setBackgroundColor(Color.fromARGB(255 * (13 - step) / 5, 0, 0, 0));
+        } else if (step >= 13) {
+            fades.remove(id);
+            c.remove();
+        }
     }
 
     private void prepare(Display d, Player viewer) {
@@ -278,9 +477,13 @@ public final class WorldMenus implements Listener {
     private void close(Player p, boolean sound, boolean now, boolean place) {
         Open o = open.remove(p.getUniqueId());
         typing.remove(p.getUniqueId());
+        intros.remove(p.getUniqueId());
+        settling.remove(p.getUniqueId());
+        fades.remove(p.getUniqueId());
         if (o == null) {
             return;
         }
+        o.cave.hide(p); // les vrais blocs reviennent
         Camera.hideHands(p, false);
         Camera.set(p, p);
         BossBars.mute(p, false);
@@ -294,6 +497,9 @@ public final class WorldMenus implements Listener {
         o.menu.clear();
         o.seat.remove();
         o.camera.remove();
+        if (o.curtain != null) {
+            o.curtain.remove();
+        }
         if (sound) {
             p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_STEP, 0.8f, 0.8f);
         }
@@ -329,11 +535,20 @@ public final class WorldMenus implements Listener {
             Open o = open.get(id);
             if (p == null || !p.isOnline()) {
                 open.remove(id);
+                intros.remove(id);
+                settling.remove(id);
                 BossBars.forget(id);
+                fades.remove(id);
                 o.menu.clear();
                 o.seat.remove();
                 o.camera.remove();
+                if (o.curtain != null) {
+                    o.curtain.remove();
+                }
                 continue;
+            }
+            if (settling.contains(id)) {
+                continue; // pas encore installé sur le siège (voir settle)
             }
             if (!o.seat.isValid() || !o.seat.getPassengers().contains(p)) {
                 close(p);
@@ -341,6 +556,25 @@ public final class WorldMenus implements Listener {
             }
             if (ticks % 20 == 0) {
                 Camera.hideHands(p, true); // un objet ramassé ou changé réapparaîtrait sinon
+            }
+            Integer fade = fades.get(id);
+            if (fade != null) {
+                fade(p, o, fade + 1);
+            }
+            Intro intro = intros.get(id);
+            if (intro != null) {
+                o.camera.teleport(intro.next(o.camera.getWorld()));
+                if (fades.containsKey(id) && o.curtain != null && o.curtain.isValid()) {
+                    o.curtain.teleport(curtainAt(o.camera.getLocation())); // le rideau suit la caméra
+                }
+                if (intro.done()) {
+                    intros.remove(id);
+                    Location at = o.menu.eye();
+                    p.playSound(at, Sound.BLOCK_MOSS_CARPET_FALL, 1f, 0.8f);
+                    p.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.4f);
+                }
+            } else if (fade == null && ticks % 40 == 0 && Math.random() < 0.6) {
+                o.cave.ambient(p); // gouttes, feuilles, bulles
             }
             hideGameBars(p, o, ticks % 10 == 0);
             o.menu.tick();

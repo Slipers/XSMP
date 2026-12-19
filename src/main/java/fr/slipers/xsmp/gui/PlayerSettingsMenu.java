@@ -21,7 +21,7 @@ public final class PlayerSettingsMenu extends Screen {
     enum Group {
         CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, morts, AFK."),
         NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture."),
-        DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées et heure à l'écran."),
+        DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées, heure, animation du menu."),
         PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu.");
 
         final String label;
@@ -59,6 +59,8 @@ public final class PlayerSettingsMenu extends Screen {
                     List.of("<gray>L'heure dans le jeu et le numéro", "<gray>du jour en bas de l'écran.")),
             new Option(Setting.SNOW, Group.DISPLAY, Material.SNOWBALL, "Neige de Noël",
                     List.of("<gray>Des flocons tombent autour de toi", "<gray>quand tu es dehors (période de Noël).")),
+            new Option(Setting.MENU_INTRO, Group.DISPLAY, Material.MOSS_BLOCK, "Animation du menu",
+                    List.of("<gray>La descente dans la grotte quand", "<gray>tu ouvres le menu (/parametres).", "<gray>Coupée : il s'ouvre tout de suite.")),
             new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
                     List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
             new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",

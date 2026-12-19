@@ -8,8 +8,11 @@ import org.bukkit.inventory.ItemStack;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Ce que voit le joueur pendant un menu plein écran, changé seulement chez lui (paquets envoyés à son client) :
@@ -37,6 +40,11 @@ final class Camera {
     private static Method valueCreate;
     private static Constructor<?> dataPacket;
     private static boolean dataFailed;
+
+    private static Object delimiter;
+    private static boolean bundleFailed;
+    /** Joueurs dont les paquets sont groupés jusqu'à la fin du tick (délimiteur d'ouverture déjà envoyé). */
+    private static final Set<Player> bundling = new HashSet<>();
 
     private Camera() {
     }
@@ -74,11 +82,85 @@ final class Camera {
         }
     }
 
+    /**
+     * Groupe tout ce qui part vers lui jusqu'à la fin du tick (voir {@link #endBundles()}) : le client l'applique
+     * d'un coup, dans la même image, au lieu de l'étaler sur deux (un menu à moitié changé, le temps d'une image).
+     */
+    static void bundleTick(Player viewer) {
+        if (bundleFailed || bundling.contains(viewer)) {
+            return;
+        }
+        try {
+            init(viewer);
+            sendPacket(viewer, delimiter(viewer));
+            bundling.add(viewer);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            bundleFailed = true;
+            org.bukkit.Bukkit.getLogger().warning("[XSMP] Menu plein écran : impossible de grouper les changements (" + e + ").");
+        }
+    }
+
+    /**
+     * Le délimiteur de groupe du jeu : il n'accepte que le sien (une seule instance), qu'on récupère en faisant
+     * « dégrouper » un groupe vide par le serveur.
+     */
+    private static Object delimiter(Player viewer) throws ReflectiveOperationException {
+        if (delimiter != null) {
+            return delimiter;
+        }
+        Object listener = connection.get(playerHandle.invoke(viewer));
+        Object conn = listener.getClass().getField("connection").get(listener);
+        Object channel = conn.getClass().getField("channel").get(conn);
+        Object pipeline = channel.getClass().getMethod("pipeline").invoke(channel);
+        Map<?, ?> handlers = (Map<?, ?>) pipeline.getClass().getMethod("toMap").invoke(pipeline);
+        Class<?> unpacker = Class.forName("net.minecraft.network.PacketBundleUnpacker");
+        Class<?> infoType = Class.forName("net.minecraft.network.protocol.BundlerInfo");
+        Class<?> packetType = Class.forName("net.minecraft.network.protocol.Packet");
+        Class<?> delimiterType = Class.forName("net.minecraft.network.protocol.BundleDelimiterPacket");
+        Object empty = Class.forName("net.minecraft.network.protocol.game.ClientboundBundlePacket")
+                .getConstructor(Iterable.class).newInstance(List.of());
+        for (Object handler : handlers.values()) {
+            if (!unpacker.isInstance(handler)) {
+                continue;
+            }
+            Field field = unpacker.getDeclaredField("bundlerInfo");
+            field.setAccessible(true);
+            Object[] found = new Object[1];
+            Consumer<Object> grab = packet -> {
+                if (found[0] == null && delimiterType.isInstance(packet)) {
+                    found[0] = packet;
+                }
+            };
+            infoType.getMethod("unbundlePacket", packetType, Consumer.class).invoke(field.get(handler), empty, grab);
+            if (found[0] != null) {
+                delimiter = found[0];
+                return delimiter;
+            }
+        }
+        throw new IllegalStateException("délimiteur de groupe introuvable");
+    }
+
+    /** Fin du tick : referme les groupes ouverts (sans quoi le client garderait tout pour lui). */
+    static void endBundles() {
+        for (Player p : bundling) {
+            try {
+                if (p.isOnline()) {
+                    sendPacket(p, delimiter);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // déconnecté entre-temps
+            }
+        }
+        bundling.clear();
+    }
+
     /** Cache (ou remontre) ses mains, chez lui seulement : objets tenus vidés, bras invisible. */
     static void hideHands(Player viewer, boolean hide) {
         if (hide) {
             ItemStack air = ItemStack.empty();
-            viewer.sendEquipmentChange(viewer, Map.of(EquipmentSlot.HAND, air, EquipmentSlot.OFF_HAND, air));
+            // Armure aussi : pendant l'animation d'entrée, la caméra passe derrière sa tête
+            viewer.sendEquipmentChange(viewer, Map.of(EquipmentSlot.HAND, air, EquipmentSlot.OFF_HAND, air,
+                    EquipmentSlot.HEAD, air, EquipmentSlot.CHEST, air, EquipmentSlot.LEGS, air, EquipmentSlot.FEET, air));
         } else {
             viewer.updateInventory();
         }

@@ -43,6 +43,7 @@ public final class PlayerSettings implements Listener {
         COORDS("display.coords", false),
         CLOCK("display.clock", false),
         SNOW("display.snow", true),
+        MENU_INTRO("display.menu-intro", true),
         SEEN("privacy.seen", true),
         PLAYTIME("privacy.playtime", true);
 

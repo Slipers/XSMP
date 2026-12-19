@@ -48,16 +48,19 @@ final class WorldHub extends WorldMenu {
     }
 
     private static final Color CLEAR = Color.fromARGB(0, 0, 0, 0);
-    private static final Color BAR = Color.fromARGB(205, 18, 18, 20);
+    /** Voile sombre derrière tout le menu : on devine le monde sans qu'il gêne la lecture. */
+    private static final Color VEIL = Color.fromARGB(145, 10, 10, 12);
+    // Tout est opaque sauf le voile : voir WorldMenu.rect
+    private static final Color BAR = Color.fromARGB(255, 18, 18, 21);
     private static final Color FRAME = Color.fromARGB(255, 0, 0, 0);
     private static final Color BTN = Color.fromARGB(255, 112, 112, 112);
     private static final Color BTN_HOVER = Color.fromARGB(255, 124, 124, 124);
     private static final Color BTN_LIGHT = Color.fromARGB(255, 165, 165, 165);
     private static final Color BTN_DARK = Color.fromARGB(255, 78, 78, 78);
-    private static final Color DARK = Color.fromARGB(235, 28, 28, 28);
-    private static final Color DARK_HOVER = Color.fromARGB(240, 44, 44, 44);
-    private static final Color SEPARATOR = Color.fromARGB(90, 255, 255, 255);
-    private static final Color TAB_HOVER = Color.fromARGB(40, 255, 255, 255);
+    private static final Color DARK = Color.fromARGB(255, 28, 28, 28);
+    private static final Color DARK_HOVER = Color.fromARGB(255, 44, 44, 44);
+    private static final Color SEPARATOR = Color.fromARGB(255, 92, 92, 96);
+    private static final Color TAB_HOVER = Color.fromARGB(255, 56, 56, 60);
 
     private static final double LABEL = 0.24;
     private static final double HEADER = 0.3;
@@ -83,7 +86,7 @@ final class WorldHub extends WorldMenu {
             stopTyping();
             creating = false;
             tab = t;
-            viewer.playSound(viewer.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 0.5f, 1.2f);
+            sound(Sound.ITEM_BOOK_PAGE_TURN, 0.5f, 1.2f);
             render();
         }
     }
@@ -110,6 +113,7 @@ final class WorldHub extends WorldMenu {
 
     @Override
     protected void draw() {
+        rect(0, 0, WIDTH + 0.8, HEIGHT + 0.8, 0.0, VEIL);
         topBar();
         switch (tab) {
             case PROFILE -> profile();
@@ -480,18 +484,18 @@ final class WorldHub extends WorldMenu {
     private void bar(String error) {
         if (error != null) {
             viewer.sendActionBar(Text.mm("<yellow>" + Text.escape(error)));
-            viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
+            sound(Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
         }
     }
 
     private void pickSound() {
-        viewer.playSound(viewer.getLocation(), Sound.UI_BUTTON_CLICK, 0.3f, 1.4f);
+        sound(Sound.UI_BUTTON_CLICK, 0.3f, 1.4f);
     }
 
     // ───────────────────────────── Onglet Inventaires ─────────────────────────────
 
-    private static final Color FIELD = Color.fromARGB(245, 12, 12, 12);
-    private static final Color FIELD_HOVER = Color.fromARGB(245, 30, 30, 30);
+    private static final Color FIELD = Color.fromARGB(255, 12, 12, 12);
+    private static final Color FIELD_HOVER = Color.fromARGB(255, 30, 30, 30);
 
     /** Champ de saisie en cours dans l'onglet Inventaires. */
     private enum Typing { NONE, RENAME, CREATE }
@@ -631,10 +635,10 @@ final class WorldHub extends WorldMenu {
             String error = pm.rename(viewer, pr, text);
             if (error != null) {
                 fieldError = error;
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
+                sound(Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
             } else {
                 viewer.sendActionBar(Text.mm("<green>Profil renommé en « " + Text.escape(text.strip()) + " »."));
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
+                sound(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
             }
         });
     }
@@ -664,7 +668,7 @@ final class WorldHub extends WorldMenu {
                     bar(error);
                 } else {
                     viewer.sendActionBar(Text.mm("<green>Profil « " + Text.escape(pr.name()) + " » sauvegardé."));
-                    viewer.playSound(viewer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
+                    sound(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
                 }
             });
         }
@@ -718,7 +722,7 @@ final class WorldHub extends WorldMenu {
         button(0, -0.06, cw, "<green>Créer le profil", "<gray>Crée le profil (tu restes sur celui en cours).", () -> {
             if (draftName.isBlank()) {
                 fieldError = "Écris d'abord un nom.";
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
+                sound(Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
                 render();
                 return;
             }
@@ -726,7 +730,7 @@ final class WorldHub extends WorldMenu {
             String error = pm.create(viewer, draftName, draftCopy, icon.isAir() ? null : icon);
             if (error != null) {
                 fieldError = error;
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
+                sound(Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
                 render();
                 return;
             }
@@ -735,7 +739,7 @@ final class WorldHub extends WorldMenu {
             creating = false;
             stopTyping();
             viewer.sendActionBar(Text.mm("<green>Profil « " + Text.escape(draftName.strip()) + " » créé."));
-            viewer.playSound(viewer.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.4f, 1.6f);
+            sound(Sound.ENTITY_PLAYER_LEVELUP, 0.4f, 1.6f);
             render();
         });
     }

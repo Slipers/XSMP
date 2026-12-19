@@ -54,6 +54,9 @@ abstract class WorldMenu {
     private static final double CURSOR_SCALE = 0.3;
     private static final double CURSOR_Z = 0.12;
     private static final Color CLEAR = Color.fromARGB(0, 0, 0, 0);
+    private static final int RESERVE_TEXTS = 40;
+    private static final int RESERVE_ITEMS = 6;
+    private static final Transformation HIDDEN = new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(), new Quaternionf());
     static final Color WHITE = Color.fromARGB(255, 255, 255, 255);
 
     /** Zone cliquable : un rectangle du panneau, son fond et son cadre (changés au survol), son action. */
@@ -82,7 +85,11 @@ abstract class WorldMenu {
     /** Vitesse du curseur (1 = 100 %). */
     private double speed;
     private boolean calibrating;
+    /** Rien autour (la grotte du menu) : toutes les tailles tiennent. */
+    private boolean free;
     private final List<Display> entities = new ArrayList<>();
+    /** Éléments des dessins précédents, cachés, prêts à resservir. */
+    private final List<Display> spare = new ArrayList<>();
     private final List<Hot> hots = new ArrayList<>();
     /** Pour chaque texte : échelle, profondeur, largeur maximale (0 = libre). */
     private final Map<TextDisplay, double[]> texts = new HashMap<>();
@@ -163,9 +170,25 @@ abstract class WorldMenu {
 
     // ───────────────────────────── Cycle de vie ─────────────────────────────
 
-    /** Efface et redessine tout le panneau (la flèche reste). */
+    /**
+     * Redessine tout le panneau (la flèche reste). Les éléments déjà là sont <b>réutilisés et changés sur place</b>
+     * au lieu d'être supprimés puis recréés : le client applique tous les changements d'un coup, alors qu'un élément
+     * neuf n'apparaît qu'un tick après la disparition de l'ancien (le panneau clignotait à chaque onglet).
+     */
     final void render() {
-        clearContent();
+        // Tout ce qui change part d'un coup, appliqué par le client dans la même image
+        Camera.bundleTick(viewer);
+        spare.addAll(entities);
+        // Le client dessine les éléments dans l'ordre où il les a reçus : chaque élément reprend le plus ancien
+        // libre, pour que le fond soit toujours dessiné avant ce qui est devant (sinon un survol translucide
+        // « perce » le fond et paraît opaque)
+        spare.removeIf(d -> !d.isValid());
+        spare.sort(java.util.Comparator.comparingInt(Display::getEntityId));
+        entities.clear();
+        hots.clear();
+        texts.clear();
+        hovered = null;
+        tipLine = null;
         if (calibrating) {
             drawCalibration();
         } else {
@@ -173,17 +196,34 @@ abstract class WorldMenu {
         }
         placeCursor();
         hover(true);
+        // Ce qui n'a pas resservi est caché (taille nulle), gardé pour un prochain dessin
+        for (Display d : spare) {
+            if (d.isValid()) {
+                d.setTransformation(HIDDEN);
+            }
+        }
     }
 
     private void clearContent() {
         for (Display d : entities) {
             d.remove();
         }
+        for (Display d : spare) {
+            d.remove();
+        }
         entities.clear();
+        spare.clear();
         hots.clear();
         texts.clear();
         hovered = null;
         tipLine = null;
+    }
+
+    /** La souris repart d'ici (après une rotation imposée au joueur, pour que la flèche ne saute pas). */
+    final void resync() {
+        Location now = viewer.getLocation();
+        lastYaw = now.getYaw();
+        lastPitch = now.getPitch();
     }
 
     /** Supprime tout (fermeture). */
@@ -193,6 +233,22 @@ abstract class WorldMenu {
             cursor.remove();
             cursor = null;
         }
+    }
+
+    /** Ouvert dans un espace dégagé (la grotte) : pas de mur à éviter. */
+    final void openSpace() {
+        free = true;
+        room = 1;
+    }
+
+    /** Les yeux du menu (la caméra, une fois l'animation finie). */
+    final Location eye() {
+        return eye.clone();
+    }
+
+    /** Un son joué là où est la caméra (le joueur peut être loin d'elle). */
+    protected final void sound(Sound sound, float volume, float pitch) {
+        viewer.playSound(eye, sound, volume, pitch);
     }
 
     double size() {
@@ -210,7 +266,7 @@ abstract class WorldMenu {
     /** Ouvre l'écran de calibrage (taille du menu). */
     void calibrate() {
         calibrating = true;
-        viewer.playSound(viewer.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 0.6f, 1.2f);
+        sound(Sound.ITEM_BOOK_PAGE_TURN, 0.6f, 1.2f);
         render();
     }
 
@@ -220,7 +276,30 @@ abstract class WorldMenu {
     }
 
     /** Chaque tick : la flèche suit les mouvements de la souris, le bouton dessous s'éclaire. */
+    /**
+     * Garde des éléments cachés en réserve, envoyés au client d'avance : un onglet plus chargé que le précédent les
+     * reprend au lieu d'en créer, qui n'apparaîtraient qu'un tick après le reste.
+     */
+    private void reserve() {
+        int texts = 0;
+        int items = 0;
+        for (Display d : spare) {
+            if (d instanceof TextDisplay) {
+                texts++;
+            } else {
+                items++;
+            }
+        }
+        for (int i = 0; i < 8 && texts < RESERVE_TEXTS; i++, texts++) {
+            spare.add(create(anchor(textYaw), TextDisplay.class, e -> e.setTransformation(HIDDEN)));
+        }
+        for (int i = 0; i < 2 && items < RESERVE_ITEMS; i++, items++) {
+            spare.add(create(anchor(itemYaw), ItemDisplay.class, e -> e.setTransformation(HIDDEN)));
+        }
+    }
+
     final void tick() {
+        reserve();
         Location now = viewer.getLocation();
         float dyaw = wrap(now.getYaw() - lastYaw);
         float dpitch = now.getPitch() - lastPitch;
@@ -258,7 +337,7 @@ abstract class WorldMenu {
         if (calibrating) {
             calibrating = false;
             viewer.getPersistentDataContainer().set(sizeKey, PersistentDataType.DOUBLE, size);
-            viewer.playSound(viewer.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.6f);
+            sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.6f);
             render();
             return;
         }
@@ -266,7 +345,7 @@ abstract class WorldMenu {
         if (h == null || h.action == null) {
             return;
         }
-        viewer.playSound(viewer.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1f);
+        sound(Sound.UI_BUTTON_CLICK, 0.4f, 1f);
         try {
             h.action.run();
         } catch (RuntimeException ex) {
@@ -283,14 +362,14 @@ abstract class WorldMenu {
         if (next == size) {
             return;
         }
-        double r = room(eye, next);
+        double r = free ? 1 : room(eye, next);
         if (r <= 0) {
             viewer.sendActionBar(Text.mm("<red>Pas assez de place ici pour l'agrandir."));
             return;
         }
         size = next;
         room = r;
-        viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.25f, 1.5f);
+        sound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.25f, 1.5f);
         render();
     }
 
@@ -307,7 +386,7 @@ abstract class WorldMenu {
                 rect(sx * (w - t / 2), sy * (h - arm / 2), t, arm, 0.01, WHITE);
             }
         }
-        rect(0, 0, 2.3, 0.66, 0.004, Color.fromARGB(200, 16, 16, 16));
+        rect(0, 0, 2.3, 0.66, 0.004, Color.fromARGB(255, 18, 18, 18));
         text(0, 0.19, 0.02, "<white><bold>Taille du menu : " + Math.round(size * 100) + " %", 0.34);
         text(0, 0.0, 0.02, "<gray>Tourne la molette jusqu'à ce que les 4 coins\n<gray>blancs touchent les bords de ton écran.", 0.24);
         text(0, -0.2, 0.02, "<white>Molette <gray>: taille   <dark_gray>·</dark_gray>   <white>Clic gauche <gray>: valider", 0.24);
@@ -336,7 +415,7 @@ abstract class WorldMenu {
         if (found != null) {
             style(found, true);
             if (old != found && !force) {
-                viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.15f, 2f);
+                sound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.15f, 2f);
             }
         }
         if (tipLine != null && tipLine.isValid()) {
@@ -374,7 +453,52 @@ abstract class WorldMenu {
         return new Location(world, v.getX(), v.getY(), v.getZ(), yaw, 0);
     }
 
+    /**
+     * Où sont posés tous les éléments : le centre du panneau. Chacun n'est placé que par sa transformation (voir
+     * {@link #offset}) : un élément qui resservait ailleurs ne bouge donc pas. Le client applique une position tout
+     * de suite, mais une transformation ou un texte seulement à son tick suivant : un élément déplacé apparaîtrait
+     * un instant à sa nouvelle place avec son ancien aspect.
+     */
+    private Location anchor(float yaw) {
+        Vector v = eyeVec.clone().add(forward.clone().multiply(DISTANCE * room));
+        return new Location(world, v.getX(), v.getY(), v.getZ(), yaw, 0);
+    }
+
+    /**
+     * Décalage, dans le repère de l'élément, du point (x, y) du panneau à la profondeur z, depuis le centre du
+     * panneau. Un texte regarde l'œil : son X est la droite du panneau, son Z va vers l'œil ; un objet, l'inverse.
+     */
+    private Vector3f offset(double x, double y, double z, boolean item) {
+        double k = scale(z);
+        double towardEye = room * size * z;
+        return item ? new Vector3f((float) (-x * k), (float) (y * k), (float) -towardEye)
+                : new Vector3f((float) (x * k), (float) (y * k), (float) towardEye);
+    }
+
     private <T extends Display> T spawn(Location loc, Class<T> type, Consumer<T> setup) {
+        // Un élément du dessin d'avant, de la même sorte : déplacé et changé sur place
+        for (int i = 0; i < spare.size(); i++) {
+            Display old = spare.get(i);
+            if (type.isInstance(old) && old.isValid()) {
+                spare.remove(i);
+                T e = type.cast(old);
+                if (e instanceof TextDisplay t) {
+                    t.text(Component.empty());
+                    t.setBackgroundColor(CLEAR);
+                    t.setShadowed(false);
+                    t.setLineWidth(200);
+                    t.setAlignment(TextDisplay.TextAlignment.CENTER);
+                }
+                e.teleport(loc);
+                setup.accept(e);
+                return e;
+            }
+        }
+        return create(loc, type, setup);
+    }
+
+    /** Nouvel élément, visible par lui seul (le client ne l'affiche qu'un tick après l'avoir reçu). */
+    private <T extends Display> T create(Location loc, Class<T> type, Consumer<T> setup) {
         T d = world.spawn(loc, type, e -> {
             e.setVisibleByDefault(false);
             e.setPersistent(false);
@@ -417,13 +541,19 @@ abstract class WorldMenu {
         return new Transformation(new Vector3f(-0.0125f * sx, -0.125f * sy, 0), new Quaternionf(), new Vector3f(sx, sy, 1), new Quaternionf());
     }
 
-    /** Rectangle plein (couleur ARGB, transparence comprise), centré en (x, y). */
+    /**
+     * Rectangle plein, centré en (x, y). Opaque de préférence : le client ne dessine pas les fonds translucides dans
+     * un ordre sûr, et l'un d'eux passé avant ceux de derrière les « perce » (seul le voile du fond l'est).
+     */
     protected final TextDisplay rect(double x, double y, double w, double h, double z, Color color) {
         double k = scale(z);
-        TextDisplay d = spawn(at(x, y, z, textYaw), TextDisplay.class, e -> {
+        Transformation base = rectTransform(w, h, k);
+        Vector3f shift = new Vector3f(base.getTranslation()).add(offset(x, y, z, false));
+        Transformation tr = new Transformation(shift, base.getLeftRotation(), base.getScale(), base.getRightRotation());
+        TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
             e.text(Component.text(" "));
             e.setBackgroundColor(color);
-            e.setTransformation(rectTransform(w, h, k));
+            e.setTransformation(tr);
         });
         entities.add(d);
         return d;
@@ -446,14 +576,14 @@ abstract class WorldMenu {
     }
 
     private TextDisplay text(double x, double y, double z, String mm, double scale, double maxWidth) {
-        TextDisplay d = spawn(at(x, y, z, textYaw), TextDisplay.class, e -> {
+        TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
             e.setBackgroundColor(CLEAR);
             e.setShadowed(true);
             e.setLineWidth(4000);
             e.setAlignment(TextDisplay.TextAlignment.CENTER);
         });
         entities.add(d);
-        texts.put(d, new double[]{scale, z, maxWidth});
+        texts.put(d, new double[]{scale, z, maxWidth, x, y});
         retext(d, mm);
         return d;
     }
@@ -468,18 +598,18 @@ abstract class WorldMenu {
         int lines = mm.split("\n", -1).length;
         float s = (float) (sc * scale(info[1]));
         d.text(Text.mm(mm));
-        d.setTransformation(new Transformation(new Vector3f(0, (float) (-(9 * lines + 1) * PX / 2 * s), 0), new Quaternionf(),
-                new Vector3f(s, s, s), new Quaternionf()));
+        Vector3f shift = new Vector3f(0, (float) (-(9 * lines + 1) * PX / 2 * s), 0).add(offset(info[3], info[4], info[1], false));
+        d.setTransformation(new Transformation(shift, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
     }
 
     /** Objet (icône) centré en (x, y), d'environ {@code size} unités. */
     protected final ItemDisplay item(double x, double y, double z, ItemStack stack, double size) {
         double k = scale(z);
-        ItemDisplay d = spawn(at(x, y, z, itemYaw), ItemDisplay.class, e -> {
+        ItemDisplay d = spawn(anchor(itemYaw), ItemDisplay.class, e -> {
             e.setItemStack(stack);
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GUI);
             float s = (float) (size * k);
-            e.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
+            e.setTransformation(new Transformation(offset(x, y, z, true), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         });
         entities.add(d);
         return d;
@@ -511,12 +641,12 @@ abstract class WorldMenu {
     protected final TextDisplay glyph(double x, double y, double z, Component face, double height) {
         // La tête fait 8 pixels de haut dans une ligne de texte (boîte de 10 pixels)
         float s = (float) (height / (8 * PX) * scale(z));
-        TextDisplay d = spawn(at(x, y, z, textYaw), TextDisplay.class, e -> {
+        TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
             e.text(face);
             e.setBackgroundColor(CLEAR);
             e.setShadowed(false);
-            e.setTransformation(new Transformation(new Vector3f(0, (float) (-10 * PX / 2 * s), 0), new Quaternionf(),
-                    new Vector3f(s, s, s), new Quaternionf()));
+            e.setTransformation(new Transformation(new Vector3f(0, (float) (-10 * PX / 2 * s), 0).add(offset(x, y, z, false)),
+                    new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         });
         entities.add(d);
         return d;
