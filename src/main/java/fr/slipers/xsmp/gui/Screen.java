@@ -480,11 +480,6 @@ public abstract class Screen {
         }
     }
 
-    /** Le joueur a-t-il un menu XSMP ouvert ? */
-    public static boolean hasOpen(Player p) {
-        return SESSIONS.containsKey(p.getUniqueId());
-    }
-
     // ───────────────────────────── Petits écrans de saisie ─────────────────────────────
 
     private static final class TextAsk extends Screen {

@@ -155,6 +155,7 @@ public final class XSMPPlugin extends JavaPlugin {
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new AccessListener(this), this);
+        pm.registerEvents(new fr.slipers.xsmp.util.CommandTreeGuard(getLogger()), this);
         pm.registerEvents(new fr.slipers.xsmp.gui.ScreenListener(this), this);
         pm.registerEvents(pack, this);
         pm.registerEvents(deaths, this);

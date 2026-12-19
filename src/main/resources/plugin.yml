@@ -83,8 +83,8 @@ commands:
     aliases: [diguise, deguisement, deguise]
     permission: xsmp.disguise
   ami:
-    description: Tes amis - demandes, liste, boussole d'ami, paix entre amis
-    usage: /<command> [ajouter|accepter|refuser|retirer|liste|paix|boussole] [joueur]
+    description: Tes amis - demandes, liste, paix entre amis, barre de localisation
+    usage: /<command> [ajouter|accepter|refuser|retirer|liste|paix|localisation] [joueur]
     aliases: [amis, friend, friends]
     permission: xsmp.friends
   msg:

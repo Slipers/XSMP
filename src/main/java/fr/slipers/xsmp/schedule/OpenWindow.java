@@ -23,11 +23,4 @@ public record OpenWindow(WeekTime start, WeekTime end) {
         return s < e ? minuteOfWeek >= s && minuteOfWeek < e : minuteOfWeek >= s || minuteOfWeek < e;
     }
 
-    public OpenWindow withStart(WeekTime newStart) {
-        return new OpenWindow(newStart, end);
-    }
-
-    public OpenWindow withEnd(WeekTime newEnd) {
-        return new OpenWindow(start, newEnd);
-    }
 }

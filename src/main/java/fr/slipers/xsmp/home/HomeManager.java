@@ -463,10 +463,6 @@ public final class HomeManager implements Listener {
         });
     }
 
-    public boolean warmingUp(Player p) {
-        return warmups.containsKey(p.getUniqueId());
-    }
-
     private void cancelWarmup(Player p, String reason) {
         BukkitRunnable task = warmups.remove(p.getUniqueId());
         if (task == null) {

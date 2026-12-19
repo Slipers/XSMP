@@ -97,20 +97,6 @@ public final class Durations {
         return formatLong(Math.round(seconds / 60.0) * 60);
     }
 
-    /** "4j 12h", "1h 30min", "15min", "30s". */
-    public static String formatShort(long seconds) {
-        if (seconds < 60) {
-            return Math.max(0, seconds) + "s";
-        }
-        long d = seconds / 86400;
-        long h = seconds % 86400 / 3600;
-        long m = seconds % 3600 / 60;
-        long s = seconds % 60;
-        if (d > 0) return d + "j" + (h > 0 ? " " + h + "h" : "");
-        if (h > 0) return h + "h" + (m > 0 ? " " + m + "min" : "");
-        return m + "min" + (s > 0 ? " " + s + "s" : "");
-    }
-
     /** "04:59" ou "1:04:59" pour les comptes à rebours. */
     public static String clock(long seconds) {
         seconds = Math.max(0, seconds);

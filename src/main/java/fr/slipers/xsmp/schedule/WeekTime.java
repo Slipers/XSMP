@@ -38,14 +38,6 @@ public record WeekTime(DayOfWeek day, int minuteOfDay) {
         return new WeekTime(day, minuteOfDay + delta);
     }
 
-    public WeekTime withDay(DayOfWeek newDay) {
-        return new WeekTime(newDay, minuteOfDay);
-    }
-
-    public WeekTime withTime(int hour, int minute) {
-        return new WeekTime(day, hour * 60 + minute);
-    }
-
     public String time() {
         return String.format("%02d:%02d", hour(), minute());
     }

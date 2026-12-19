@@ -161,7 +161,4 @@ public final class Snapshot {
         return snap;
     }
 
-    static boolean hasItems(Collection<ItemStack> items) {
-        return items.stream().anyMatch(i -> i != null && !i.isEmpty());
-    }
 }

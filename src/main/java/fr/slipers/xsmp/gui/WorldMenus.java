@@ -297,6 +297,21 @@ public final class WorldMenus implements Listener {
             return;
         }
         session.menu.resync();
+        // Plus de viseur ni de barre d'XP : son jeu le croit spectateur, et ses clics sont captés à l'arrivée
+        // La flèche bouge dès qu'un mouvement de souris arrive, pas seulement au tick suivant
+        java.util.concurrent.Executor main = Camera.mainThread();
+        Runnable onLook = main == null ? null : () -> main.execute(() -> {
+            if (open.get(id) == session && p.isOnline()) {
+                session.menu.look(true);
+            }
+        });
+        if (Camera.listen(p, () -> Bukkit.getScheduler().runTask(plugin, () -> {
+            if (open.get(id) == session && p.isOnline()) {
+                session.menu.click();
+            }
+        }), onLook)) {
+            Camera.fakeSpectator(p, true);
+        }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (open.get(id) != session || !p.isOnline()) {
                 return;
@@ -486,6 +501,8 @@ public final class WorldMenus implements Listener {
         o.cave.hide(p); // les vrais blocs reviennent
         Camera.hideHands(p, false);
         Camera.set(p, p);
+        Camera.fakeSpectator(p, false);
+        Camera.listenClicks(p, null);
         BossBars.mute(p, false);
         showGameBars(p, o);
         busy = true;

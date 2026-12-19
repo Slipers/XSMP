@@ -3,10 +3,8 @@ package fr.slipers.xsmp.social;
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.feature.PlayerSettings.Setting;
-import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
-import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -57,12 +55,11 @@ public final class Friends implements Listener {
     public static final int MAX_FRIENDS = 50;
     public static final String COLOR = "#ff6b81";
     private static final long REQUEST_DAYS = 30;
-    private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
 
     /** Réglages sociaux de chaque joueur. */
     public enum Option {
         JOINS("connexions", true, "Connexions d'amis", "Un petit message (à toi seul) quand un de tes amis se connecte."),
-        COMPASS("boussole", false, "Boussole sur moi", "Tes amis peuvent te suivre avec la boussole d'ami (direction et distance)."),
+        LOCATOR("localisation", true, "Moi sur leur barre", "Tes amis te voient sur leur barre de localisation (au-dessus de la barre d'XP), où que tu sois dans le même monde."),
         MAP("carte", false, "Moi sur leur carte", "Ta position apparaît sur la carte web de tes amis.");
 
         public final String key;
@@ -92,12 +89,8 @@ public final class Friends implements Listener {
     private final Map<UUID, Map<UUID, Long>> requests = new HashMap<>();
     /** Paires d'amis en paix (« a|b », a < b). */
     private final Set<String> peace = new HashSet<>();
-    /** Boussole : qui suit qui. */
-    private final Map<UUID, UUID> following = new HashMap<>();
-    private final Map<UUID, BossBar> compassBars = new HashMap<>();
-    /** Demandes de boussole faites à un ami qui ne l'autorise pas encore : ami → ceux qui veulent le suivre. */
-    private final Map<UUID, Set<UUID>> compassAsks = new HashMap<>();
     private final TabHearts hearts;
+    private final FriendLocator locator;
     private BukkitTask task;
     private boolean dirty;
     private int ticks;
@@ -106,6 +99,7 @@ public final class Friends implements Listener {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "amis.yml");
         this.hearts = new TabHearts(plugin, this);
+        this.locator = new FriendLocator(plugin, this);
     }
 
     // ───────────────────────────── Cycle de vie ─────────────────────────────
@@ -133,6 +127,8 @@ public final class Friends implements Listener {
                 for (Option o : Option.values()) {
                     if (s.isBoolean(o.key)) {
                         d.options.put(o, s.getBoolean(o.key));
+                    } else if (o == Option.LOCATOR && s.isBoolean("boussole")) {
+                        d.options.put(o, s.getBoolean("boussole")); // ancien réglage (boussole d'ami, avant la 1.8.9)
                     }
                 }
                 players.put(id, d);
@@ -168,20 +164,15 @@ public final class Friends implements Listener {
             task.cancel();
             task = null;
         }
-        for (UUID id : List.copyOf(following.keySet())) {
-            Player p = Bukkit.getPlayer(id);
-            BossBar bar = compassBars.remove(id);
-            if (p != null && bar != null) {
-                BossBars.hide(p, bar);
-            }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            locator.clear(p);
         }
-        following.clear();
         save();
     }
 
     private void tick() {
         ticks++;
-        tickCompass();
+        locator.tick();
         if (ticks % 8 == 0) {
             hearts.refreshAll();
         }
@@ -465,13 +456,7 @@ public final class Friends implements Listener {
         data(me).friends.remove(other);
         data(other).friends.remove(me);
         peace.remove(pair(me, other));
-        if (other.equals(following.get(me))) {
-            stopFollowing(p, false);
-        }
         Player o = Bukkit.getPlayer(other);
-        if (o != null && me.equals(following.get(other))) {
-            stopFollowing(o, false);
-        }
         changed();
         Text.send(p, "<prefix><gray><white>" + Text.escape(nameOf(other)) + "</white> n'est plus ton ami.");
         if (o != null) {
@@ -519,120 +504,6 @@ public final class Friends implements Listener {
         d.name = p.getName();
         d.options.put(o, value);
         changed();
-        if (o == Option.COMPASS) {
-            if (value) {
-                Set<UUID> asks = compassAsks.remove(p.getUniqueId());
-                if (asks != null) {
-                    for (UUID u : asks) {
-                        Player asker = Bukkit.getPlayer(u);
-                        if (asker != null && areFriends(u, p.getUniqueId())) {
-                            follow(asker, p.getUniqueId());
-                        }
-                    }
-                }
-            } else {
-                for (Map.Entry<UUID, UUID> e : List.copyOf(following.entrySet())) {
-                    Player tracker = Bukkit.getPlayer(e.getKey());
-                    if (e.getValue().equals(p.getUniqueId()) && tracker != null) {
-                        stopFollowing(tracker, false);
-                        Text.send(tracker, "<prefix><gray><white>" + Text.escape(p.getName()) + "</white> a coupé la boussole d'ami.");
-                    }
-                }
-            }
-        }
-    }
-
-    // ───────────────────────────── Boussole ─────────────────────────────
-
-    public UUID following(Player p) {
-        return following.get(p.getUniqueId());
-    }
-
-    /** Suit un ami avec la boussole (s'il l'autorise, sinon on le lui demande). Renvoie une erreur, ou null. */
-    public String follow(Player p, UUID friend) {
-        if (!areFriends(p.getUniqueId(), friend)) {
-            return nameOf(friend) + " n'est pas ton ami.";
-        }
-        if (!option(friend, Option.COMPASS)) {
-            compassAsks.computeIfAbsent(friend, k -> new LinkedHashSet<>()).add(p.getUniqueId());
-            Player o = online(p, friend);
-            if (o != null) {
-                Text.send(o, "<prefix><" + COLOR + ">♥ <white>" + Text.escape(p.getName()) + "</white> <gray>aimerait te suivre avec la boussole d'ami. "
-                        + "<click:run_command:'/ami boussole autoriser'><hover:show_text:'<gray>Tes amis pourront voir ta direction et ta distance'>"
-                        + "<green>[Autoriser]</green></hover></click>");
-            }
-            return nameOf(friend) + " n'autorise pas encore la boussole : " + (o != null ? "je le lui ai demandé." : "demande-le-lui quand il sera là.");
-        }
-        following.put(p.getUniqueId(), friend);
-        BossBar bar = compassBars.computeIfAbsent(p.getUniqueId(),
-                k -> BossBar.bossBar(Text.mm("<" + COLOR + ">♥"), 1f, BossBar.Color.PINK, BossBar.Overlay.PROGRESS));
-        BossBars.show(p, bar);
-        updateCompass(p, friend, bar);
-        Text.send(p, "<prefix><" + COLOR + ">♥ <gray>Boussole sur <white>" + Text.escape(nameOf(friend))
-                + "</white>. <click:run_command:'/ami boussole stop'><hover:show_text:'<gray>Arrêter'><dark_gray>[Arrêter]</dark_gray></hover></click>");
-        return null;
-    }
-
-    public void stopFollowing(Player p, boolean message) {
-        UUID was = following.remove(p.getUniqueId());
-        BossBar bar = compassBars.remove(p.getUniqueId());
-        if (bar != null) {
-            BossBars.hide(p, bar);
-        }
-        if (message && was != null) {
-            Text.send(p, "<prefix><gray>Boussole arrêtée.");
-        }
-    }
-
-    private void tickCompass() {
-        for (Map.Entry<UUID, UUID> e : List.copyOf(following.entrySet())) {
-            Player p = Bukkit.getPlayer(e.getKey());
-            BossBar bar = compassBars.get(e.getKey());
-            if (p == null || bar == null) {
-                continue;
-            }
-            if (!areFriends(e.getKey(), e.getValue()) || !option(e.getValue(), Option.COMPASS)) {
-                stopFollowing(p, true);
-                continue;
-            }
-            updateCompass(p, e.getValue(), bar);
-        }
-    }
-
-    private void updateCompass(Player p, UUID friend, BossBar bar) {
-        String name = "<white>" + Text.escape(nameOf(friend));
-        Player o = online(p, friend);
-        String where;
-        if (o == null) {
-            where = "<gray>hors ligne";
-        } else if (!o.getWorld().equals(p.getWorld())) {
-            where = "<gray>" + worldName(o.getWorld());
-        } else {
-            Location a = p.getLocation();
-            Location b = o.getLocation();
-            double dx = b.getX() - a.getX();
-            double dz = b.getZ() - a.getZ();
-            double dist = Math.sqrt(dx * dx + dz * dz);
-            if (dist < 4) {
-                where = "<green>à côté de toi";
-            } else {
-                double target = Math.toDegrees(Math.atan2(-dx, dz));
-                double rel = ((target - a.getYaw()) % 360 + 540) % 360 - 180;
-                String arrow = ARROWS[Math.floorMod((int) Math.round(rel / 45.0), 8)];
-                int dy = (int) Math.round(b.getY() - a.getY());
-                String height = Math.abs(dy) < 6 ? "" : " <dark_gray>(" + (dy > 0 ? "+" : "") + dy + " en hauteur)";
-                where = "<yellow><bold>" + arrow + "</bold> <gray>" + Math.round(dist) + " blocs" + height;
-            }
-        }
-        bar.name(Text.mm("<" + COLOR + ">♥ " + name + " <dark_gray>· " + where));
-    }
-
-    private static String worldName(World w) {
-        return switch (w.getEnvironment()) {
-            case NETHER -> "dans le Nether";
-            case THE_END -> "dans l'End";
-            default -> "dans un autre monde";
-        };
     }
 
     // ───────────────────────────── Évènements ─────────────────────────────
@@ -677,8 +548,14 @@ public final class Friends implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        stopFollowing(event.getPlayer(), false);
+        locator.forget(event.getPlayer().getUniqueId());
         hearts.forget(event.getPlayer());
+    }
+
+    /** Les repères de l'ancien monde partent (ceux du nouveau arrivent au prochain passage). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorld(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        locator.clear(event.getPlayer());
     }
 
     /** Paix entre amis : coups directs et projectiles annulés. */

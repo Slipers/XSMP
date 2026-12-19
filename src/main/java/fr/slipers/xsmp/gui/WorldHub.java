@@ -425,18 +425,8 @@ final class WorldHub extends WorldMenu {
         head(0, 0.42, 0.02, u, name, 0.17);
         fitText(0, 0.27, 0.02, f.status(viewer, u), 0.21, cw);
 
-        boolean following = u.equals(f.following(viewer));
-        boolean allowed = f.option(u, Friends.Option.COMPASS);
-        button(0, 0.12, cw, "Boussole : " + (following ? "Oui" : "Non"),
-                "<gray>Une barre en haut de l'écran t'indique sa direction et sa distance.\n"
-                        + (allowed ? "<green>" + n + " l'autorise." : "<yellow>" + n + " ne l'autorise pas encore : on le lui demandera."), () -> {
-                    if (u.equals(f.following(viewer))) {
-                        f.stopFollowing(viewer, true);
-                    } else {
-                        bar(f.follow(viewer, u));
-                    }
-                    render();
-                });
+        boolean shown = f.option(u, Friends.Option.LOCATOR);
+        fitText(0, 0.12, 0.02, shown ? "<gray>Sur ta barre de localisation : <green>oui" : "<gray>Sur ta barre de localisation : <yellow>il se cache", 0.17, cw);
         TextDisplay[] peace = new TextDisplay[1];
         peace[0] = button(0, -0.01, cw, peaceLabel(f.peace(viewer.getUniqueId(), u)),
                 "<gray>Oui : vos coups (épée, flèches, potions) ne se touchent plus.\n<gray>" + n + " est prévenu quand tu changes ce réglage.", () -> {

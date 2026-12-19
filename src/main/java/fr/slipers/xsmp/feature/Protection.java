@@ -103,10 +103,6 @@ public final class Protection implements Listener {
         }
     }
 
-    public boolean isShuttingDown() {
-        return shuttingDown;
-    }
-
     private void protect(Player player) {
         int ticks = (shutdownSeconds() + SHUTDOWN_MARGIN_SECONDS) * 20;
         player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, AMPLIFIER, false, false, true));

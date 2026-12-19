@@ -601,23 +601,6 @@ public final class TopLuck implements Listener {
                 + " (" + stats.count(ore) + " pour " + stats.base(ore) + " blocs minés)";
     }
 
-    /** Moyenne du serveur (en %) pour chaque minerai, sur les joueurs ayant assez miné. */
-    public Map<Ore, Double> averages(List<Stats> all) {
-        Map<Ore, Double> result = new EnumMap<>(Ore.class);
-        for (Ore ore : Ore.values()) {
-            long found = 0;
-            long base = 0;
-            for (Stats s : all) {
-                if (s.base(ore) >= minBlocks()) {
-                    found += s.count(ore);
-                    base += s.base(ore);
-                }
-            }
-            result.put(ore, base == 0 ? 0 : found * 100.0 / base);
-        }
-        return result;
-    }
-
     // ───────────────────────── Suivi en direct ─────────────────────────
 
     /** Position d'un bloc en un seul nombre (x et z sur 26 bits, y sur 12). */

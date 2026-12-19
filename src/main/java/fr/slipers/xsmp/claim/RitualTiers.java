@@ -30,10 +30,6 @@ public final class RitualTiers {
             return amount + " × " + ClaimManager.itemName(item);
         }
 
-        /** « Étoile » ou « Palier 3 » */
-        public String stageName() {
-            return star() ? "Étoile" : "Palier " + stage;
-        }
     }
 
     private RitualTiers() {

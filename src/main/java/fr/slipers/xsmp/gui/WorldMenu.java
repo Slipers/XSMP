@@ -101,6 +101,10 @@ abstract class WorldMenu {
     private double cy;
     private float lastYaw;
     private float lastPitch;
+    /** Ticks pendant lesquels on ignore les grands écarts (son jeu n'a peut-être pas encore reçu le regard recentré). */
+    private int recentered;
+    /** Éléments changés par le survol, à envoyer tout de suite avec la flèche (voir look). */
+    private final List<Display> dirty = new ArrayList<>();
     private long lastClick;
 
     protected WorldMenu(XSMPPlugin plugin, Player viewer, NamespacedKey tag, Location eye, double room, double size,
@@ -300,22 +304,50 @@ abstract class WorldMenu {
 
     final void tick() {
         reserve();
-        Location now = viewer.getLocation();
-        float dyaw = wrap(now.getYaw() - lastYaw);
-        float dpitch = now.getPitch() - lastPitch;
-        lastYaw = now.getYaw();
-        lastPitch = now.getPitch();
-        if (dyaw == 0 && dpitch == 0) {
-            return;
+        if (recentered > 0) {
+            recentered--;
         }
-        // 70° de souris = la hauteur de l'écran (une fois le menu calé sur l'écran), à 100 %
-        double perDegree = HEIGHT / 70.0 * speed;
-        cx = Math.max(-WIDTH / 2, Math.min(WIDTH / 2, cx + dyaw * perDegree));
-        cy = Math.max(-HEIGHT / 2, Math.min(HEIGHT / 2, cy - dpitch * perDegree));
-        if (cursor != null && cursor.isValid()) {
-            cursor.teleport(at(cx, cy, CURSOR_Z, textYaw));
+        look(false);
+    }
+
+    /**
+     * Fait suivre la souris à la flèche, comme un vrai curseur : un geste lent est précis, un geste rapide va plus loin
+     * (accélération). {@code now} : appelé dès l'arrivée du mouvement (entre deux ticks) ; la flèche et le survol
+     * partent alors tout de suite chez lui, sans attendre la fin du tick suivant.
+     */
+    final void look(boolean now) {
+        Location loc = viewer.getLocation();
+        float dyaw = wrap(loc.getYaw() - lastYaw);
+        float dpitch = loc.getPitch() - lastPitch;
+        lastYaw = loc.getYaw();
+        lastPitch = loc.getPitch();
+        if (recentered > 0 && Math.abs(dpitch) > 30) {
+            return; // regard d'avant le recentrage : pas un vrai geste
         }
-        hover(false);
+        if (dyaw != 0 || dpitch != 0) {
+            // 45° de souris (geste lent) = la hauteur de l'écran à 100 % ; jusqu'à 2,2 fois plus loin si c'est rapide
+            double accel = 1 + Math.min(Math.hypot(dyaw, dpitch), 12) / 10;
+            double perDegree = HEIGHT / 45.0 * speed * accel;
+            cx = Math.max(-WIDTH / 2, Math.min(WIDTH / 2, cx + dyaw * perDegree));
+            cy = Math.max(-HEIGHT / 2, Math.min(HEIGHT / 2, cy - dpitch * perDegree));
+            if (cursor != null && cursor.isValid()) {
+                cursor.teleport(at(cx, cy, CURSOR_Z, textYaw));
+            }
+            hover(false);
+            if (now) {
+                Camera.flush(cursor);
+                for (Display d : dirty) {
+                    Camera.flush(d);
+                }
+            }
+            dirty.clear();
+        }
+        // Le jeu bloque le regard à ±90° : avant d'y arriver, on le recentre (invisible, la caméra est ailleurs)
+        if (Math.abs(loc.getPitch()) > 55) {
+            viewer.setRotation(loc.getYaw(), 0);
+            lastPitch = 0;
+            recentered = 5;
+        }
     }
 
     private static float wrap(float angle) {
@@ -420,15 +452,18 @@ abstract class WorldMenu {
         }
         if (tipLine != null && tipLine.isValid()) {
             retext(tipLine, found != null && found.tip != null ? found.tip : tipDefault);
+            dirty.add(tipLine);
         }
     }
 
     private void style(Hot h, boolean on) {
         if (h.fill != null && h.fill.isValid()) {
             h.fill.setBackgroundColor(on ? h.hover : h.normal);
+            dirty.add(h.fill);
         }
         if (h.frame != null && h.frame.isValid()) {
             h.frame.setBackgroundColor(on ? WHITE : h.frameColor);
+            dirty.add(h.frame);
         }
     }
 

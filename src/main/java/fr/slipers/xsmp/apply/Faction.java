@@ -71,11 +71,6 @@ public final class Faction {
         }
     }
 
-    public void nextColor(boolean backwards) {
-        int i = COLORS.indexOf(color);
-        color = COLORS.get(Math.floorMod(i + (backwards ? -1 : 1), COLORS.size()));
-    }
-
     public Material wool() {
         return WOOLS.get(Math.max(0, COLORS.indexOf(color)));
     }

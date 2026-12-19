@@ -69,8 +69,8 @@ public final class PlayerCommands implements Listener {
                 "<0-255>", "xsmp.knockback", new KnockbackCommand()));
         add(new Entry("disguise", List.of("diguise", "deguisement", "deguise"), Material.ZOMBIE_HEAD, "Se déguiser en monstre ou en joueur (admins)",
                 "<monstre|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
-        add(new Entry("ami", List.of("amis", "friend", "friends"), Material.POPPY, "Tes amis : demandes, liste, boussole, paix",
-                "[ajouter|accepter|refuser|retirer|liste|paix|boussole] [joueur]", "xsmp.friends", new FriendCommand(plugin)));
+        add(new Entry("ami", List.of("amis", "friend", "friends"), Material.POPPY, "Tes amis : demandes, liste, paix, barre de localisation",
+                "[ajouter|accepter|refuser|retirer|liste|paix|localisation] [joueur]", "xsmp.friends", new FriendCommand(plugin)));
         add(new Entry("msg", List.of("tell", "w", "m", "mp", "whisper"), Material.PAPER, "Message privé à un joueur",
                 "<joueur> <message>", "xsmp.msg", plugin.messages().msg()));
         add(new Entry("r", List.of("reply", "rep"), Material.PAPER, "Répondre au dernier message privé",

@@ -18,11 +18,11 @@ import java.util.UUID;
 
 /**
  * /ami : sans argument, l'onglet Amis du menu plein écran (ou la liste dans le chat) ; sinon
- * ajouter, accepter, refuser, retirer, liste, paix, boussole.
+ * ajouter, accepter, refuser, retirer, liste, paix, localisation.
  */
 public final class FriendCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("ajouter", "accepter", "refuser", "retirer", "liste", "paix", "boussole");
+    private static final List<String> SUBS = List.of("ajouter", "accepter", "refuser", "retirer", "liste", "paix", "localisation");
 
     private final XSMPPlugin plugin;
 
@@ -71,7 +71,7 @@ public final class FriendCommand implements TabExecutor {
                         + (now ? "<green>vos coups ne se touchent plus." : "<yellow>vos coups comptent à nouveau."));
                 return null;
             });
-            case "boussole", "compass" -> compass(p, label, args);
+            case "localisation", "barre", "boussole", "compass" -> locator(p, label, args);
             default -> usage(label, String.join("|", SUBS));
         };
         if (error != null) {
@@ -80,29 +80,22 @@ public final class FriendCommand implements TabExecutor {
         return true;
     }
 
-    private String compass(Player p, String label, String[] args) {
-        if (args.length < 2) {
-            return usage(label, "boussole <ami|stop|autoriser|interdire>");
-        }
-        switch (args[1].toLowerCase(Locale.ROOT)) {
-            case "stop", "off", "arreter" -> {
-                friends().stopFollowing(p, true);
-                return null;
-            }
-            case "autoriser", "allow" -> {
-                friends().setOption(p, Friends.Option.COMPASS, true);
-                Text.send(p, "<prefix><green>Tes amis peuvent maintenant te suivre avec la boussole d'ami.");
-                return null;
-            }
-            case "interdire", "deny" -> {
-                friends().setOption(p, Friends.Option.COMPASS, false);
-                Text.send(p, "<prefix><gray>Plus personne ne peut te suivre avec la boussole d'ami.");
-                return null;
+    /** Se montrer ou non sur la barre de localisation de ses amis. */
+    private String locator(Player p, String label, String[] args) {
+        String arg = args.length < 2 ? "" : args[1].toLowerCase(Locale.ROOT);
+        switch (arg) {
+            case "autoriser", "allow", "on", "oui" -> friends().setOption(p, Friends.Option.LOCATOR, true);
+            case "interdire", "deny", "off", "non" -> friends().setOption(p, Friends.Option.LOCATOR, false);
+            case "" -> {
             }
             default -> {
-                return withId(args[1], id -> friends().follow(p, id));
+                return usage(label, "localisation [autoriser|interdire]");
             }
         }
+        Text.send(p, friends().option(p.getUniqueId(), Friends.Option.LOCATOR)
+                ? "<prefix><" + Friends.COLOR + ">♥ <gray>Tes amis te voient sur leur barre de localisation. <click:run_command:'/ami localisation interdire'><dark_gray>[Me cacher]</dark_gray></click>"
+                : "<prefix><gray>Tu es caché de la barre de localisation de tes amis. <click:run_command:'/ami localisation autoriser'><green>[Me montrer]</green></click>");
+        return null;
     }
 
     private static String usage(String label, String rest) {
@@ -160,10 +153,7 @@ public final class FriendCommand implements TabExecutor {
             }
             case "accepter", "accept", "oui", "refuser", "deny", "non" ->
                     friends().incoming(p.getUniqueId()).forEach(u -> names.add(friends().nameOf(u)));
-            case "boussole", "compass" -> {
-                names.addAll(List.of("stop", "autoriser", "interdire"));
-                friends().friends(p).forEach(u -> names.add(friends().nameOf(u)));
-            }
+            case "localisation", "barre", "boussole", "compass" -> names.addAll(List.of("autoriser", "interdire"));
             default -> friends().friends(p).forEach(u -> names.add(friends().nameOf(u)));
         }
         return XsmpCommand.filter(names, args[1]);
