@@ -1,6 +1,6 @@
 # XSMP
 
-Plugin **Paper 26.3** pour un SMP vanilla entre potes : horaires d'ouverture gérés en jeu, whitelist maison, rappels avant fermeture, redémarrages propres, mises à jour automatiques depuis GitHub, rangs avec badges, chat avec emojis, et quelques commandes pratiques.
+Plugin **Paper 26.4.1** (marche aussi en 26.3) pour un SMP vanilla entre potes : horaires d'ouverture gérés en jeu, whitelist maison, rappels avant fermeture, redémarrages propres, mises à jour automatiques depuis GitHub, rangs avec badges, chat avec emojis, et quelques commandes pratiques.
 
 ![Badges et emojis](design/apercu-rangs.png)
 

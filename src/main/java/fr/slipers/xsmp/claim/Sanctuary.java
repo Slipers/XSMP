@@ -33,8 +33,9 @@ public final class Sanctuary {
 
     public static final NamespacedKey KEY = new NamespacedKey("xsmp", "sanctuaire");
     private static final String PACK = "xsmp_sanctuaire";
-    /** Format des datapacks de Minecraft 26.3. */
-    private static final int DATA_FORMAT = 121;
+    /** Formats de datapack acceptés : de Minecraft 26.3 (121) à 26.4.1 (129). */
+    private static final int MIN_FORMAT = 121;
+    private static final int MAX_FORMAT = 129;
     private static final Material[] FLOWERS = {Material.WILDFLOWERS, Material.WILDFLOWERS, Material.WILDFLOWERS, Material.DANDELION,
             Material.DANDELION, Material.ORANGE_TULIP, Material.TORCHFLOWER, Material.FIREFLY_BUSH, Material.FIREFLY_BUSH};
 
@@ -63,7 +64,7 @@ public final class Sanctuary {
         }
         File dir = new File(root, "datapacks/" + PACK);
         String meta = "{\n  \"pack\": {\n    \"description\": \"XSMP : biome Sanctuaire du Géomètre (autour des autels)\",\n    \"min_format\": "
-                + DATA_FORMAT + ",\n    \"max_format\": " + DATA_FORMAT + "\n  }\n}\n";
+                + MIN_FORMAT + ",\n    \"max_format\": " + MAX_FORMAT + "\n  }\n}\n";
         try (InputStream in = plugin.getResource("sanctuaire/biome.json")) {
             if (in == null) {
                 plugin.getLogger().warning("Sanctuaire : biome.json absent du plugin.");

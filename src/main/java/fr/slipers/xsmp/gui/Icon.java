@@ -24,7 +24,7 @@ public final class Icon {
     private static final Key ITEMS = Key.key("minecraft", "items");
     private static final Key BLOCKS = Key.key("minecraft", "blocks");
     private static final Key GUI = Key.key("minecraft", "gui");
-    /** Textures d'objets et de blocs du jeu (26.3), pour choisir la bonne pour un Material. */
+    /** Textures d'objets et de blocs du jeu (26.4.1), pour choisir la bonne pour un Material. */
     private static volatile Set<String> sprites;
 
     public static final Icon NONE = new Icon(Component.empty());
