@@ -46,6 +46,7 @@ public final class DataStore {
     /** Notifications Discord activées (null = réglages par défaut). */
     private volatile java.util.Set<String> discordEvents;
     private volatile boolean quietJoins;
+    private volatile boolean cleanupEvery10;
     /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
     private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
@@ -116,6 +117,7 @@ public final class DataStore {
         }
 
         quietJoins = yaml.getBoolean("migrations.quiet-joins", false);
+        cleanupEvery10 = yaml.getBoolean("migrations.cleanup-10-min", false);
 
         if (fresh) {
             save();
@@ -153,6 +155,7 @@ public final class DataStore {
             yaml.set("discord-events", discordEvents.stream().sorted().toList());
         }
         yaml.set("migrations.quiet-joins", quietJoins);
+        yaml.set("migrations.cleanup-10-min", cleanupEvery10);
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -253,7 +256,6 @@ public final class DataStore {
         this.deathsImported = value;
     }
 
-    /** Notifications Discord activées depuis le GUI, ou null si jamais modifiées (réglages par défaut). */
     /** Les annonces de connexion ont déjà été coupées une fois (1.8.1) : ensuite, c'est l'admin qui décide. */
     public boolean quietJoins() {
         return quietJoins;
@@ -263,6 +265,16 @@ public final class DataStore {
         quietJoins = true;
     }
 
+    /** Le nettoyage du sol est déjà passé une fois à « toutes les 10 minutes » (1.9.0). */
+    public boolean cleanupEvery10() {
+        return cleanupEvery10;
+    }
+
+    public void setCleanupEvery10() {
+        cleanupEvery10 = true;
+    }
+
+    /** Notifications Discord activées depuis le GUI, ou null si jamais modifiées (réglages par défaut). */
     public java.util.Set<String> discordEvents() {
         return discordEvents;
     }

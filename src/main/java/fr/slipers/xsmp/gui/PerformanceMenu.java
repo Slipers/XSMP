@@ -83,7 +83,7 @@ public final class PerformanceMenu extends Screen {
 
         // ── Nettoyage du sol ──
         List<String> cleanTip = new ArrayList<>(List.of(
-                "<gray>Quand trop d'objets traînent au sol, ils", "<gray>sont supprimés après un compte à rebours",
+                "<gray>Toutes les " + perf.cleanupCheckMinutes() + " min, les objets au sol", "<gray>sont supprimés après un compte à rebours",
                 "<gray>annoncé (sauf ceux lâchés il y a moins", "<gray>d'une minute et les objets renommés).",
                 "", "<gray>Au sol en ce moment : <white>" + Performance.groundEntities()));
         if (perf.lastCleanupAt() > 0) {
@@ -91,10 +91,10 @@ public final class PerformanceMenu extends Screen {
                     + " (" + perf.lastCleanupCount() + " supprimés)");
         }
         configToggle(Icon.of(Material.BRUSH), "<white>Nettoyage du sol", KEY + "cleanup.enabled", true, cleanTip, null);
-        configNumber(Icon.of(Material.CHEST), "<white>Seuil d'objets", List.of("<gray>Nombre d'objets et d'orbes d'XP au sol", "<gray>qui déclenche le nettoyage."),
-                KEY + "cleanup.threshold", 600, 50, 100_000, 50, "", null);
-        configNumber(Icon.of(Material.CLOCK), "<white>Vérification", List.of("<gray>Tous les combien on compte", "<gray>les objets au sol."),
-                KEY + "cleanup.check-minutes", 5, 1, 120, 1, " min", null);
+        configNumber(Icon.of(Material.CHEST), "<white>Seuil d'objets", List.of("<gray>Nombre d'objets et d'orbes d'XP au sol", "<gray>qu'il faut pour nettoyer (0 : à chaque fois)."),
+                KEY + "cleanup.threshold", 0, 0, 100_000, 50, "", null);
+        configNumber(Icon.of(Material.CLOCK), "<white>Intervalle", List.of("<gray>Tous les combien le sol", "<gray>est nettoyé."),
+                KEY + "cleanup.check-minutes", 10, 1, 120, 1, " min", null);
         button(Icon.of(Material.LAVA_BUCKET), perf.cleanupRunning() ? "<gold>Nettoyage en cours..." : "<#ff7a59>Nettoyer maintenant", List.of(
                 "<gray>Lance le compte à rebours (" + perf.cleanupWarning() + " s)", "<gray>puis vide le sol, quel que soit le seuil."), () -> {
             if (perf.startCleanup()) {

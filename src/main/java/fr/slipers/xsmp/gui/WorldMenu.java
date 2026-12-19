@@ -325,9 +325,10 @@ abstract class WorldMenu {
             return; // regard d'avant le recentrage : pas un vrai geste
         }
         if (dyaw != 0 || dpitch != 0) {
-            // 45° de souris (geste lent) = la hauteur de l'écran à 100 % ; jusqu'à 2,2 fois plus loin si c'est rapide
-            double accel = 1 + Math.min(Math.hypot(dyaw, dpitch), 12) / 10;
-            double perDegree = HEIGHT / 45.0 * speed * accel;
+            // À 100 % : un geste lent de 90° traverse la hauteur de l'écran (précis pour viser un bouton), un geste
+            // rapide va jusqu'à 2 fois plus loin, comme le curseur de l'ordinateur
+            double accel = 1 + Math.min(Math.hypot(dyaw, dpitch), 15) / 15;
+            double perDegree = HEIGHT / 90.0 * speed * accel;
             cx = Math.max(-WIDTH / 2, Math.min(WIDTH / 2, cx + dyaw * perDegree));
             cy = Math.max(-HEIGHT / 2, Math.min(HEIGHT / 2, cy - dpitch * perDegree));
             if (cursor != null && cursor.isValid()) {

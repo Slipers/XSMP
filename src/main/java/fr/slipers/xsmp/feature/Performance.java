@@ -124,11 +124,11 @@ public final class Performance implements Listener {
     }
 
     public int cleanupCheckMinutes() {
-        return integer("cleanup.check-minutes", 5, 1, 120);
+        return integer("cleanup.check-minutes", 10, 1, 120);
     }
 
     public int cleanupThreshold() {
-        return integer("cleanup.threshold", 600, 50, 100_000);
+        return integer("cleanup.threshold", 0, 0, 100_000);
     }
 
     public int cleanupWarning() {
@@ -233,7 +233,7 @@ public final class Performance implements Listener {
         }
         if (cleanupEnabled() && countdown < 0 && System.currentTimeMillis() >= nextCleanupCheck) {
             nextCleanupCheck = System.currentTimeMillis() + cleanupCheckMinutes() * 60_000L;
-            if (groundEntities() >= cleanupThreshold()) {
+            if (groundEntities() >= Math.max(1, cleanupThreshold())) { // 0 : à chaque fois, s'il y a quelque chose au sol
                 startCleanup();
             }
         }

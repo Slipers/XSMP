@@ -386,9 +386,9 @@ performance:
   cleanup:
     # Nettoyage des objets et orbes d'XP au sol, annoncé par un compte à rebours
     enabled: true
-    # Vérifie toutes les check-minutes ; nettoie si au moins threshold objets + orbes traînent au sol
-    check-minutes: 5
-    threshold: 600
+    # Toutes les check-minutes : nettoie si au moins threshold objets + orbes traînent au sol (0 = à chaque fois)
+    check-minutes: 10
+    threshold: 0
     warning-seconds: 30
     # Les objets lâchés il y a moins de spare-seconds (et les objets renommés) sont gardés
     spare-seconds: 60

@@ -104,6 +104,7 @@ public final class XSMPPlugin extends JavaPlugin {
         data.load();
         discord = new DiscordNotifier(this);
         quietJoinsOnce();
+        cleanupEvery10Once();
         discord.start();
         backups = new BackupManager(this);
         access = new AccessManager(this);
@@ -428,6 +429,25 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         data.save();
         getLogger().info("Annonces de connexion et de déconnexion coupées (chat et Discord). À rallumer dans /xsmp -> Réglages.");
+    }
+
+    /**
+     * Passage à la 1.9.0 : le nettoyage du sol se fait toutes les 10 minutes. Un serveur resté sur les anciens réglages
+     * par défaut (vérification toutes les 5 min, seuil de 600) passe une seule fois aux nouveaux ; des réglages
+     * modifiés par un admin restent tels quels.
+     */
+    private void cleanupEvery10Once() {
+        if (data.cleanupEvery10()) {
+            return;
+        }
+        if (getConfig().getInt("performance.cleanup.check-minutes", 5) == 5 && getConfig().getInt("performance.cleanup.threshold", 600) == 600) {
+            getConfig().set("performance.cleanup.check-minutes", 10);
+            getConfig().set("performance.cleanup.threshold", 0);
+            saveConfig();
+            getLogger().info("Nettoyage du sol : désormais toutes les 10 minutes (/xsmp -> Serveur -> Performances & RAM).");
+        }
+        data.setCleanupEvery10();
+        data.save();
     }
 
     /** Fichier jar du plugin (pour l'installation à chaud). */
