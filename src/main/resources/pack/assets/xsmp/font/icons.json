@@ -7,6 +7,7 @@
     {"type": "bitmap", "file": "xsmp:font/badge/prepa.png", "height": 11, "ascent": 8, "chars": ["\ue003"]},
     {"type": "bitmap", "file": "xsmp:font/badge/minorant.png", "height": 11, "ascent": 8, "chars": ["\ue004"]},
     {"type": "bitmap", "file": "xsmp:font/badge/void.png", "height": 11, "ascent": 8, "chars": ["\ue008"]},
+    {"type": "bitmap", "file": "xsmp:font/ui/cursor.png", "height": 16, "ascent": 7, "chars": ["\ue200"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/smile.png", "height": 9, "ascent": 8, "chars": ["\ue100"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/joy.png", "height": 9, "ascent": 8, "chars": ["\ue101"]},
     {"type": "bitmap", "file": "xsmp:font/emoji/sob.png", "height": 9, "ascent": 8, "chars": ["\ue102"]},

@@ -381,6 +381,16 @@ final class GitHubMapSync {
                 me.addProperty("at", st.seen);
                 index.add("me", me);
             }
+            com.google.gson.JsonArray friendsJson = new com.google.gson.JsonArray();
+            for (ExploredMap.Marker m : map.friendMarkers(uuid)) {
+                JsonObject f = new JsonObject();
+                f.addProperty("name", m.name());
+                f.addProperty("world", m.world());
+                f.addProperty("x", Math.round(m.x()));
+                f.addProperty("z", Math.round(m.z()));
+                friendsJson.add(f);
+            }
+            index.add("friends", friendsJson);
             index.addProperty("chunks", ex.chunks());
             index.addProperty("every", intervalMinutes());
             String digest = hex(sha256(index.toString()));

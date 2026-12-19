@@ -82,6 +82,26 @@ commands:
     usage: /<command> <monstre|joueur|off>
     aliases: [diguise, deguisement, deguise]
     permission: xsmp.disguise
+  ami:
+    description: Tes amis - demandes, liste, boussole d'ami, paix entre amis
+    usage: /<command> [ajouter|accepter|refuser|retirer|liste|paix|boussole] [joueur]
+    aliases: [amis, friend, friends]
+    permission: xsmp.friends
+  msg:
+    description: Envoie un message privé à un joueur
+    usage: /<command> <joueur> <message>
+    aliases: [tell, w, m, mp, whisper]
+    permission: xsmp.msg
+  r:
+    description: Répond au dernier message privé
+    usage: /<command> <message>
+    aliases: [reply, rep]
+    permission: xsmp.msg
+  ignorer:
+    description: Ne plus recevoir les messages privés ni les demandes d'ami d'un joueur
+    usage: /<command> [joueur]
+    aliases: [ignore]
+    permission: xsmp.msg
   sus:
     description: Test de suspicion de triche sur un joueur (vitesse, vol, combat, minage, x-ray)
     usage: /<command> <joueur> [secondes] | stop <joueur>
@@ -175,6 +195,12 @@ permissions:
   xsmp.disguise:
     description: Peut utiliser /disguise (se déguiser en monstre ou en joueur)
     default: op
+  xsmp.friends:
+    description: Peut avoir des amis (/ami)
+    default: true
+  xsmp.msg:
+    description: Peut envoyer des messages privés (/msg, /r, /ignorer)
+    default: true
   xsmp.sus:
     description: Peut lancer /sus (test de suspicion de triche)
     default: op

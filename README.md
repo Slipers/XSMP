@@ -199,6 +199,22 @@ Chaque joueur a **sa propre carte** dans le navigateur, qui ne montre **que les 
 ### Menus vanilla (façon Donut SMP)
 Tous les menus (`/xsmp`, `/parametres`, `/profile`, `/homes`, `/claim`, le formulaire de candidature...) sont des **dialogues du jeu** et plus des coffres : titre, texte, boutons avec icônes sur deux colonnes, infos au survol, champs de texte, curseurs et cases à cocher. Rien à installer côté joueur (le pack de ressources n'est pas nécessaire pour les menus).
 
+### Menu plein écran des joueurs (`/parametres`, `/ami`, `/profile`)
+Les menus des joueurs s'affichent **en plein écran, dans le monde** : une barre en haut avec les onglets (**Profil**, **Amis**, **Inventaires**, **Noël** pendant la période, **Paramètres**), des colonnes et des boutons façon Minecraft, et une **flèche** qu'on bouge à la souris. Clic pour choisir, molette pour changer d'onglet, accroupi pour fermer.
+- La première fois, on règle la **taille du menu** pour qu'il remplisse l'écran ; la vitesse de la flèche se règle dans l'onglet Paramètres.
+- Pour écrire un nom (profil) : un clic sur le champ, puis on tape dans le chat (<kbd>T</kbd>) et Entrée : le message ne part pas dans le chat, il arrive dans le champ.
+- Pas d'évasion possible : le menu ne s'ouvre ni en l'air, ni dans l'eau ou la lave, ni sur une monture, ni dans les 5 s après un coup ; le moindre dégât le ferme (et le recul s'applique normalement).
+- Pendant le menu, les barres du haut (vocabulaire, redémarrage, rituel, boss, raids) sont cachées, puis reviennent.
+- S'il ne peut pas s'ouvrir (pas posé au sol...), l'ancien menu s'ouvre à la place ; `/parametres classique` l'ouvre aussi.
+
+### Amis et messages privés (`/ami`, `/msg`)
+- **Demandes d'ami** : `/ami ajouter <joueur>` (accepter / refuser en un clic dans le chat), `/ami retirer`, `/ami liste` ; ou tout depuis l'onglet **Amis** (`/ami` seul). 50 amis max, gardés dans `plugins/XSMP/amis.yml`.
+- **Connexion d'un ami** : un petit message (et un son) visible par toi seul, coupable dans l'onglet Amis ; à ta connexion, la liste de tes amis en ligne et tes demandes en attente.
+- **Messages privés** : `/msg <joueur> <message>` (`/tell`, `/w`, `/mp`), `/r` pour répondre, `/ignorer <joueur>` pour ne plus rien recevoir de quelqu'un (ni message, ni demande d'ami). Le son suit « Son des mentions ».
+- **Pas de dégâts entre amis** (`/ami paix <ami>`, coupé par défaut) : épée, flèches et potions nocives ne touchent plus cet ami ; il est prévenu.
+- **Boussole d'ami** (`/ami boussole <ami>`) : une barre en haut de l'écran donne sa direction et sa distance (ou « dans le Nether », « hors ligne »), seulement s'il l'autorise (`/ami boussole autoriser`).
+- **♥ dans la liste Tab** à côté de tes amis (vu par toi seul), tes amis sur ta **carte web** s'ils l'acceptent, et `/stats <ami>` même quand il est hors ligne.
+
 ### Paramètres des joueurs (`/parametres`)
 Chaque joueur règle ce qu'il voit et entend, gardé dans `plugins/XSMP/parametres.yml` :
 - **Chat** : son des mentions, messages de mort et d'AFK (et de connexion, si le serveur les annonce).
@@ -209,7 +225,7 @@ Chaque joueur règle ce qu'il voit et entend, gardé dans `plugins/XSMP/parametr
 ### Profils d'inventaire (`/profile`, admins et `xsmp.profile`)
 Plusieurs inventaires pour la même personne : un pour jouer, un pour construire, un pour modérer...
 - Un profil garde **inventaire, armure, main secondaire, coffre de l'Ender, XP, vie, faim, effets, mode de jeu et position**.
-- `/profile` ouvre le menu : créer (vide ou copie de l'état actuel), utiliser, sauvegarder, renommer, changer l'icône (objet en main), supprimer. `/profile <nom>` change directement, `/profile sauver` sauvegarde.
+- `/profile` ouvre l'onglet **Inventaires** du menu plein écran : créer (vide ou copie de l'état actuel), utiliser, sauvegarder, renommer, changer l'icône (objet en main), supprimer. `/profile <nom>` change directement, `/profile sauver` sauvegarde.
 - Changer de profil **sauvegarde d'abord** celui en cours, sur disque, avant de charger l'autre : rien n'est perdu (en cas d'erreur, rien ne change).
 - **Téléportation** à la position du profil : réglable par joueur (par défaut `profiles.teleport`). Max 10 profils (`profiles.max`). Fichiers dans `plugins/XSMP/profils/`.
 
@@ -240,7 +256,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 |---|---|
 | `/coords [joueur]` | Partage ta position dans le chat (ou en privé). Clic pour copier, conversion Nether ↔ Overworld au survol. |
 | `/playtime [joueur\|top]` | Temps de jeu (statistique vanilla) et classement. |
-| `/stats [joueur]` | Survie d'un joueur **en ligne** : jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, distance. Sans pseudo : les tiennes, avec les noms des autres joueurs à cliquer. Les diamants minés ne sont visibles que par soi-même et les admins, le temps de jeu suit `/parametres`, et un joueur en vanish est « pas en ligne ». |
+| `/stats [joueur]` | Survie d'un joueur **en ligne** (ou d'un ami, même hors ligne) : jour sur le SMP, temps de jeu, morts et place au classement, joueurs et monstres tués, blocs minés, distance. Sans pseudo : les tiennes, avec les noms des autres joueurs à cliquer. Les diamants minés ne sont visibles que par soi-même et les admins, le temps de jeu suit `/parametres`, et un joueur en vanish est « pas en ligne ». |
 | `/noel` | Compte à rebours de Noël et du Nouvel An, et état de ton cadeau du jour (pendant la période de Noël). |
 | `/seen <joueur>` | Dernière connexion d'un joueur. |
 | `/afk` | Passe en AFK. Il y a aussi une détection automatique après 5 min : tag `[AFK]` dans la tab list, et les joueurs AFK **ne bloquent pas la nuit**. |
@@ -254,7 +270,10 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/disguise <monstre\|joueur>` (`/deguisement`) | Se **déguiser** en monstre hostile (tu es caché aux autres, un monstre sans IA te suit et frappe avec toi ; les coups qu'il reçoit sont pour toi ; tu reçois son équipement) ou en **joueur** (son skin, son pseudo au-dessus de la tête, dans le Tab et le chat, son rang, et une copie de son stuff s'il est déjà venu). `/disguise off` : redevenir toi, avec ton inventaire d'avant (gardé dans `plugins/XSMP/deguisements.yml`, rendu même après un crash). Mourir déguisé ne fait rien tomber. Permission `xsmp.disguise` (ops par défaut). |
 | `/kb <0-255>` (`/knockback`, `/recul`) | Met **Recul** à ce niveau sur l'objet tenu (main vide : donne un bâton) ; `/kb 0` l'enlève. La victime est projetée aussi loin que le terrain chargé le permet (environ 170 blocs avec une distance de vue de 10) et de plus en plus haut selon le niveau, sans dégâts de chute à l'atterrissage. Dans les mains de quelqu'un sans la permission, l'arme redevient Recul II. Permission `xsmp.knockback` (ops par défaut). |
 | `/sus <joueur> [durée]` | **Test de suspicion de triche** : observe le joueur sans le prévenir (60 s par défaut, de 10 s à 10 min, `/sus stop <joueur>` pour arrêter) puis fait un rapport : vitesse, vol / flottement, portée et angle des coups, clics par seconde, vitesse de minage, blocs cassés de trop loin, filons cachés (x-ray) et score TopLuck, avec un verdict. Ce sont des indices (le lag peut fausser), pas une preuve. Permission `xsmp.sus` (ops par défaut). |
-| `/parametres` (`/settings`, `/options`) | Menu des paramètres du joueur : chat, notifications, affichage, confidentialité. |
+| `/parametres` (`/settings`, `/options`) | Menu plein écran du joueur : profil, amis, inventaires, paramètres (chat, notifications, affichage, confidentialité). |
+| `/ami [ajouter\|accepter\|refuser\|retirer\|liste\|paix\|boussole] [joueur]` (`/amis`, `/friend`) | Tes amis : sans argument, l'onglet Amis du menu. |
+| `/msg <joueur> <message>` (`/tell`, `/w`, `/mp`), `/r <message>` | Messages privés ; `/r` répond au dernier. |
+| `/ignorer [joueur]` (`/ignore`) | Ne plus recevoir les messages privés ni les demandes d'ami d'un joueur (sans nom : la liste). |
 | `/profile [nom\|sauver\|liste]` (`/profil`) | Profils d'inventaire (admins et permission `xsmp.profile`). |
 | `/carte [nouveau]` (`/map`) | Lien vers ta carte web personnelle (seulement ce que tu as exploré). |
 | `/claim [selection\|suivi\|discussion\|livre\|bords]` (`/territoire`) | Ton territoire (faction ou perso) : crédits, suivi de ta demande (avancement, discussion avec les admins), sélection au Compas du Géomètre, distance et direction de l'autel intact, les paliers du rituel, le Passage du Compas, le livre du rituel, les bords du chunk. |

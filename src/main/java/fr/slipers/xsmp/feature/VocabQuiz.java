@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.feature;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -548,7 +549,7 @@ public final class VocabQuiz implements Listener {
             bar = BossBar.bossBar(barTitle(r, answerSeconds()), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (!candidate(p) && plugin.settings().get(p, PlayerSettings.Setting.VOCAB)) {
-                    p.showBossBar(bar);
+                    BossBars.show(p, bar);
                 }
             }
         }
@@ -629,7 +630,7 @@ public final class VocabQuiz implements Listener {
 
     private void hideBar() {
         if (bar != null) {
-            Bukkit.getServer().hideBossBar(bar);
+            BossBars.hideEverywhere(bar);
             bar = null;
         }
     }
@@ -856,7 +857,7 @@ public final class VocabQuiz implements Listener {
             if (r != null && player.isOnline() && plugin.settings().get(player, PlayerSettings.Setting.VOCAB)) {
                 sendQuestion(player, r);
                 if (bar != null && !candidate(player)) {
-                    player.showBossBar(bar);
+                    BossBars.show(player, bar);
                 }
             }
         }, 40L);

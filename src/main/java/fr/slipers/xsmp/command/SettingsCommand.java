@@ -12,7 +12,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * /parametres : le menu des paramètres de jeu du joueur (chat, notifications, affichage, confidentialité).
+ * /parametres : les paramètres de jeu du joueur (chat, notifications, affichage, confidentialité), en plein écran ;
+ * /parametres classique pour l'ancien menu (il s'ouvre aussi tout seul quand le plein écran n'est pas possible).
  */
 public final class SettingsCommand implements TabExecutor {
 
@@ -28,12 +29,21 @@ public final class SettingsCommand implements TabExecutor {
             Text.send(sender, "<prefix><red>Commande réservée aux joueurs.");
             return true;
         }
-        new PlayerSettingsMenu(plugin, player, null).open();
+        String sub = args.length > 0 ? args[0].toLowerCase(java.util.Locale.ROOT) : "";
+        switch (sub) {
+            case "classique", "classic", "ancien" -> new PlayerSettingsMenu(plugin, player, null).open();
+            case "profil", "noel" -> plugin.worldMenus().openOrClassic(player, sub);
+            case "nouveau", "new" -> plugin.worldMenus().openOrClassic(player, args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "");
+            default -> plugin.worldMenus().openOrClassic(player, "parametres");
+        }
         return true;
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        if (args.length == 1) {
+            return List.of("classique", "profil", "noel").stream().filter(s -> s.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))).toList();
+        }
         return List.of();
     }
 }

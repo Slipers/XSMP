@@ -102,6 +102,16 @@
       for (let y = oy; y < H; y += step) { ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
       ctx.stroke();
     }
+    for (const f of (data.friends || [])) {
+      if (f.world !== world) continue;
+      const fx = (f.x - cx) * scale + W / 2;
+      const fy = (f.z - cz) * scale + H / 2;
+      ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff6b81'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText('\u2665 ' + f.name, fx, fy - 11);
+      ctx.fillStyle = '#ffffff'; ctx.fillText('\u2665 ' + f.name, fx, fy - 11);
+    }
     const me = data.me;
     if (me && me.world === world) {
       const px = (me.x - cx) * scale + W / 2;

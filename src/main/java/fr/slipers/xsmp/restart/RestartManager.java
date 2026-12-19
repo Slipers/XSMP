@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.restart;
 
 import fr.slipers.xsmp.Perms;
+import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.discord.DiscordEvent;
 import fr.slipers.xsmp.discord.DiscordNotifier;
@@ -161,9 +162,7 @@ public final class RestartManager implements Listener {
             task = null;
         }
         if (bar != null) {
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                p.hideBossBar(bar);
-            }
+            BossBars.hideEverywhere(bar);
             bar = null;
         }
         endAt = null;
@@ -185,7 +184,7 @@ public final class RestartManager implements Listener {
         if (bar == null && remaining > 0 && remaining <= barFrom && plugin.getConfig().getBoolean("restart.bossbar", true)) {
             bar = BossBar.bossBar(bossBarName(remaining), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
             for (Player p : Text.audience()) {
-                p.showBossBar(bar);
+                BossBars.show(p, bar);
             }
         }
         if (bar != null) {
@@ -359,7 +358,7 @@ public final class RestartManager implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         if (bar != null) {
-            event.getPlayer().showBossBar(bar);
+            BossBars.show(event.getPlayer(), bar);
         }
     }
 }

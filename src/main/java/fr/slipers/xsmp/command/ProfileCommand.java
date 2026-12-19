@@ -1,7 +1,6 @@
 package fr.slipers.xsmp.command;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.gui.ProfilesMenu;
 import fr.slipers.xsmp.profile.ProfileManager;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.command.Command;
@@ -37,7 +36,7 @@ public final class ProfileCommand implements TabExecutor {
             return true;
         }
         if (args.length == 0) {
-            new ProfilesMenu(plugin, player).open();
+            plugin.worldMenus().openOrClassic(player, "inventaires");
             return true;
         }
         String arg = String.join(" ", args).strip();

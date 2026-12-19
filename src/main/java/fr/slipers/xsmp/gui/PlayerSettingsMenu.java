@@ -18,7 +18,7 @@ import java.util.List;
 public final class PlayerSettingsMenu extends Screen {
 
     /** Une catégorie de paramètres et ses interrupteurs. */
-    private enum Group {
+    enum Group {
         CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, morts, AFK."),
         NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture."),
         DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées et heure à l'écran."),
@@ -37,10 +37,10 @@ public final class PlayerSettingsMenu extends Screen {
         }
     }
 
-    private record Option(Setting setting, Group group, Material icon, String name, List<String> description) {
+    record Option(Setting setting, Group group, Material icon, String name, List<String> description) {
     }
 
-    private static final List<Option> OPTIONS = List.of(
+    static final List<Option> OPTIONS = List.of(
             new Option(Setting.MENTION_SOUND, Group.CHAT, Material.NOTE_BLOCK, "Son des mentions",
                     List.of("<gray>Un son quand quelqu'un écrit", "<gray>@ton pseudo dans le chat.")),
             new Option(Setting.JOIN_QUIT, Group.CHAT, Material.OAK_DOOR, "Connexions",
@@ -84,6 +84,10 @@ public final class PlayerSettingsMenu extends Screen {
 
     /** « Connexions » ne sert à rien tant que le serveur n'annonce pas les connexions. */
     private boolean useful(Option option) {
+        return useful(plugin, option);
+    }
+
+    static boolean useful(XSMPPlugin plugin, Option option) {
         if (option.setting == Setting.SNOW) {
             return plugin.christmas().active() && plugin.getConfig().getBoolean("christmas.snow", true);
         }
@@ -126,6 +130,12 @@ public final class PlayerSettingsMenu extends Screen {
                     "", "<gray>Profil actif : <white>" + Text.escape(plugin.profiles().activeName(viewer)), "", "<yellow>▸ Clic pour ouvrir"),
                     () -> new ProfilesMenu(plugin, viewer).open());
         }
+        button(Icon.of(Material.AMETHYST_SHARD), "<#ff8c55>✨ Menu plein écran", List.of(
+                "<gray>Le même menu en plein écran, avec un", "<gray>curseur : onglets Profil, Noël et", "<gray>Paramètres.",
+                "", "<dark_gray>C'est celui de /parametres", "", "<yellow>▸ Clic pour l'ouvrir"), () -> {
+            close();
+            plugin.worldMenus().openOrClassic(viewer, "parametres");
+        });
         if (viewer.hasPermission(Perms.ADMIN)) {
             boolean on = plugin.pickup().enabled(viewer);
             toggle(Icon.of(Material.HOPPER), "<#c8d6e5>Ramassage", on, List.of(

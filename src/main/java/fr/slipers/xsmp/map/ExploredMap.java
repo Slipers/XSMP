@@ -89,6 +89,10 @@ public final class ExploredMap implements Listener {
     private record Painted(int cx, int cz, int[] argb) {
     }
 
+    /** Un ami sur la carte d'un joueur. */
+    record Marker(String name, String world, double x, double z) {
+    }
+
     record Pos(String world, double x, double z, float yaw) {
     }
 
@@ -151,6 +155,8 @@ public final class ExploredMap implements Listener {
     private final Map<UUID, String> tokens = new ConcurrentHashMap<>();
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
     private final Map<UUID, Pos> positions = new ConcurrentHashMap<>();
+    /** Pour chaque joueur, ses amis visibles sur sa carte (recalculé toutes les 5 s, lu par le serveur web). */
+    private volatile Map<UUID, List<Marker>> friendMarkers = Map.of();
     private volatile List<MapWorld> worlds = List.of();
     private volatile String httpError;
 
@@ -596,6 +602,20 @@ public final class ExploredMap implements Listener {
             Location l = p.getLocation();
             positions.put(p.getUniqueId(), new Pos(world, l.getX(), l.getZ(), l.getYaw()));
         }
+        fr.slipers.xsmp.social.Friends friends = plugin.friends();
+        Map<UUID, List<Marker>> markers = new HashMap<>();
+        if (friends != null) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                Pos pos = positions.get(p.getUniqueId());
+                if (pos == null || !friends.onFriendsMaps(p)) {
+                    continue;
+                }
+                for (UUID owner : friends.friendIds(p.getUniqueId())) {
+                    markers.computeIfAbsent(owner, k -> new ArrayList<>()).add(new Marker(p.getName(), pos.world(), pos.x(), pos.z()));
+                }
+            }
+        }
+        friendMarkers = Map.copyOf(markers);
         for (ChunkRef ref : List.copyOf(modified)) {
             World w = worldOf(ref.world());
             if (w != null && w.isChunkLoaded(ref.x(), ref.z())) {
@@ -1135,8 +1155,24 @@ public final class ExploredMap implements Listener {
             sb.append("{\"world\":").append(json(pos.world())).append(",\"x\":").append(Math.round(pos.x() * 10) / 10.0)
                     .append(",\"z\":").append(Math.round(pos.z() * 10) / 10.0).append(",\"yaw\":").append(Math.round(pos.yaw())).append('}');
         }
+        sb.append(",\"friends\":[");
+        boolean firstFriend = true;
+        for (Marker m : friendMarkers(owner)) {
+            if (!firstFriend) {
+                sb.append(',');
+            }
+            firstFriend = false;
+            sb.append("{\"name\":").append(json(m.name())).append(",\"world\":").append(json(m.world()))
+                    .append(",\"x\":").append(Math.round(m.x())).append(",\"z\":").append(Math.round(m.z())).append('}');
+        }
+        sb.append(']');
         sb.append(",\"chunks\":").append(ex.chunks()).append('}');
         return sb.toString();
+    }
+
+    /** Amis visibles sur la carte de ce joueur. */
+    List<Marker> friendMarkers(UUID owner) {
+        return friendMarkers.getOrDefault(owner, List.of());
     }
 
     static String json(String s) {

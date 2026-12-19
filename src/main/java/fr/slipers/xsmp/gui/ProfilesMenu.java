@@ -72,7 +72,7 @@ public final class ProfilesMenu extends Screen {
                 "<dark_gray>Coupé : tu restes où tu es."), value -> pm.setTeleport(viewer, value));
     }
 
-    private static List<String> details(Profile pr, boolean active) {
+    static List<String> details(Profile pr, boolean active) {
         List<String> lines = new ArrayList<>();
         lines.add("<" + GREEN + "><bold>" + Text.escape(pr.name()) + (active ? " <reset><dark_gray>(actif)" : ""));
         ProfileState s = pr.state();

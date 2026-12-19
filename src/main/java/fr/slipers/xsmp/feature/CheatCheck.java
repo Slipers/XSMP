@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.feature;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Durations;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.bossbar.BossBar;
@@ -158,7 +159,7 @@ public final class CheatCheck implements Listener {
         s.last = target.getLocation();
         sessions.put(target.getUniqueId(), s);
         if (by instanceof Player p) {
-            p.showBossBar(bar);
+            BossBars.show(p, bar);
         }
         s.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(s), 20L, 20L);
         Text.send(by, "<prefix><gray>Test de <white>" + Text.escape(target.getName()) + "</white> lancé pour <white>" + Durations.formatLong(seconds)
@@ -188,7 +189,7 @@ public final class CheatCheck implements Listener {
     private void hideBar(Session s) {
         Player by = s.by == null ? null : Bukkit.getPlayer(s.by);
         if (by != null) {
-            by.hideBossBar(s.bar);
+            BossBars.hide(by, s.bar);
         }
     }
 

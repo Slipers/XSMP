@@ -69,6 +69,14 @@ public final class PlayerCommands implements Listener {
                 "<0-255>", "xsmp.knockback", new KnockbackCommand()));
         add(new Entry("disguise", List.of("diguise", "deguisement", "deguise"), Material.ZOMBIE_HEAD, "Se déguiser en monstre ou en joueur (admins)",
                 "<monstre|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
+        add(new Entry("ami", List.of("amis", "friend", "friends"), Material.POPPY, "Tes amis : demandes, liste, boussole, paix",
+                "[ajouter|accepter|refuser|retirer|liste|paix|boussole] [joueur]", "xsmp.friends", new FriendCommand(plugin)));
+        add(new Entry("msg", List.of("tell", "w", "m", "mp", "whisper"), Material.PAPER, "Message privé à un joueur",
+                "<joueur> <message>", "xsmp.msg", plugin.messages().msg()));
+        add(new Entry("r", List.of("reply", "rep"), Material.PAPER, "Répondre au dernier message privé",
+                "<message>", "xsmp.msg", plugin.messages().reply()));
+        add(new Entry("ignorer", List.of("ignore"), Material.BARRIER, "Ne plus recevoir les messages ni les demandes d'ami d'un joueur",
+                "[joueur]", "xsmp.msg", plugin.messages().ignore()));
         add(new Entry("sus", List.of("suspect", "anticheat"), Material.SPYGLASS, "Test de suspicion de triche sur un joueur (admins)",
                 "<joueur> [secondes]", "xsmp.sus", new SusCommand(plugin)));
         add(new Entry("vocab", List.of("vocabulaire", "quiz"), Material.WRITABLE_BOOK, "Jeu de vocabulaire : question en cours, classement",

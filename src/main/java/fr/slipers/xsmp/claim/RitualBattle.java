@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.claim;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.title.Title;
@@ -479,7 +480,7 @@ final class RitualBattle implements Listener {
             for (Player p : viewers()) {
                 now.add(p.getUniqueId());
                 if (shown.add(p.getUniqueId())) {
-                    p.showBossBar(bar);
+                    BossBars.show(p, bar);
                 }
             }
             for (Iterator<UUID> it = shown.iterator(); it.hasNext(); ) {
@@ -487,7 +488,7 @@ final class RitualBattle implements Listener {
                 if (!now.contains(u)) {
                     Player p = Bukkit.getPlayer(u);
                     if (p != null) {
-                        p.hideBossBar(bar);
+                        BossBars.hide(p, bar);
                     }
                     it.remove();
                 }
@@ -532,7 +533,7 @@ final class RitualBattle implements Listener {
             for (UUID u : shown) {
                 Player p = Bukkit.getPlayer(u);
                 if (p != null) {
-                    p.hideBossBar(bar);
+                    BossBars.hide(p, bar);
                 }
             }
             shown.clear();

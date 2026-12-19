@@ -1165,7 +1165,7 @@ public final class XsmpCommand implements TabExecutor {
         return List.of();
     }
 
-    static List<String> filter(List<String> options, String prefix) {
+    public static List<String> filter(List<String> options, String prefix) {
         String p = prefix.toLowerCase(Locale.ROOT);
         return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(p)).toList();
     }

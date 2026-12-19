@@ -71,6 +71,9 @@ public final class XSMPPlugin extends JavaPlugin {
     private AdminPickup pickup;
     private WebEditor webEditor;
     private fr.slipers.xsmp.feature.PlayerSettings settings;
+    private fr.slipers.xsmp.gui.WorldMenus worldMenus;
+    private fr.slipers.xsmp.social.Friends friends;
+    private fr.slipers.xsmp.social.PrivateMessages messages;
     private fr.slipers.xsmp.profile.ProfileManager profiles;
     private fr.slipers.xsmp.inventory.InventoryManager inventories;
     private fr.slipers.xsmp.home.HomeManager homes;
@@ -110,6 +113,9 @@ public final class XSMPPlugin extends JavaPlugin {
         deaths = new DeathTracker(this);
         ranks = new RankManager(this);
         afk = new AfkManager(this);
+        friends = new fr.slipers.xsmp.social.Friends(this);
+        friends.load();
+        messages = new fr.slipers.xsmp.social.PrivateMessages(this);
         commands = new PlayerCommands(this);
         tablist = new TabListManager(this);
         vanish = new VanishManager(this);
@@ -132,6 +138,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pickup = new AdminPickup(this);
         webEditor = new WebEditor(this);
         settings = new fr.slipers.xsmp.feature.PlayerSettings(this);
+        worldMenus = new fr.slipers.xsmp.gui.WorldMenus(this);
         settings.load();
         profiles = new fr.slipers.xsmp.profile.ProfileManager(this);
         inventories = new fr.slipers.xsmp.inventory.InventoryManager(this);
@@ -156,6 +163,9 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(afk, this);
         pm.registerEvents(restart, this);
         pm.registerEvents(christmas, this);
+        pm.registerEvents(worldMenus, this);
+        pm.registerEvents(friends, this);
+        pm.registerEvents(messages, this);
         pm.registerEvents(new DeathListener(this), this);
         pm.registerEvents(commands, this);
         pm.registerEvents(discord, this);
@@ -217,6 +227,8 @@ public final class XSMPPlugin extends JavaPlugin {
         vocab.start();
         applications.start();
         settings.start();
+        worldMenus.start();
+        friends.start();
         performance.start();
         chunkLimit.start();
         map.start();
@@ -274,6 +286,12 @@ public final class XSMPPlugin extends JavaPlugin {
             compass.shutdown();
         }
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
+        if (friends != null) {
+            friends.shutdown();
+        }
+        if (worldMenus != null) {
+            worldMenus.shutdown();
+        }
         fr.slipers.xsmp.gui.Screen.closeAll();
         if (disguises != null) {
             disguises.shutdown();
@@ -515,6 +533,18 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public AdminPickup pickup() {
         return pickup;
+    }
+
+    public fr.slipers.xsmp.gui.WorldMenus worldMenus() {
+        return worldMenus;
+    }
+
+    public fr.slipers.xsmp.social.Friends friends() {
+        return friends;
+    }
+
+    public fr.slipers.xsmp.social.PrivateMessages messages() {
+        return messages;
     }
 
     public fr.slipers.xsmp.feature.PlayerSettings settings() {
