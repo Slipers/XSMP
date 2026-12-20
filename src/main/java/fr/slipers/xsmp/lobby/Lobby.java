@@ -5,6 +5,7 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.gui.MenuScene;
 import fr.slipers.xsmp.util.Text;
 import fr.slipers.xsmp.util.VoidGenerator;
+import fr.slipers.xsmp.util.VoidWorlds;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -66,6 +67,10 @@ public final class Lobby implements Listener {
             this.environment = environment;
             this.theme = theme;
         }
+
+        String worldName() {
+            return VoidWorlds.name(world, SERIES);
+        }
     }
 
     /**
@@ -79,6 +84,12 @@ public final class Lobby implements Listener {
     private static final Set<String> ALLOWED = Set.of("msg", "tell", "w", "m", "r", "reply", "ami", "amis", "friend", "friends",
             "ignore", "ignorer", "lobby", "hub", "serveur", "serveurs", "smp", "server", "servers", "reglement", "help", "list",
             "duel", "duels", "defi", "defier", "1v1", "quitter", "menu");
+
+    /**
+     * Série des mondes du lobby (voir {@link VoidWorlds}) : toujours créés vides depuis la 2.1.2. Ceux d'avant, sans
+     * numéro, ont pu garder du terrain naturel : ils ne servent plus.
+     */
+    private static final int SERIES = 2;
 
     private final XSMPPlugin plugin;
     private final Map<UUID, Scene> scenes = new ConcurrentHashMap<>();
@@ -99,9 +110,12 @@ public final class Lobby implements Listener {
             Bukkit.setWhitelist(false);
             plugin.getLogger().info("Lobby : whitelist de Minecraft coupée (white-list=false), tout le monde doit pouvoir entrer au lobby.");
         }
+        java.util.List<String> bases = java.util.Arrays.stream(Scene.values()).map(s -> s.world).toList();
         for (Scene s : Scene.values()) {
             setup(world(s), s);
         }
+        VoidWorlds.retire(plugin, bases, SERIES, name -> {
+        });
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 40L, 20L);
         hush = Bukkit.getScheduler().runTaskTimer(plugin, this::hush, 20L, 2L);
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -133,9 +147,9 @@ public final class Lobby implements Listener {
     // ───────────────────────────── Mondes ─────────────────────────────
 
     private World world(Scene s) {
-        World w = Bukkit.getWorld(s.world);
+        World w = Bukkit.getWorld(s.worldName());
         if (w == null) {
-            w = new WorldCreator(s.world).generator(new VoidGenerator()).environment(s.environment).generateStructures(false).createWorld();
+            w = new WorldCreator(s.worldName()).generator(new VoidGenerator()).environment(s.environment).generateStructures(false).createWorld();
             if (w == null) {
                 return Bukkit.getWorlds().getFirst();
             }
@@ -276,7 +290,7 @@ public final class Lobby implements Listener {
         Scene s = scenes.getOrDefault(p.getUniqueId(), Scene.CAVE);
         Integer slot = slots.get(p.getUniqueId());
         // Toujours à sa place dans son décor (jamais dans une arène ou ailleurs)
-        if (slot == null || !p.getWorld().getName().equals(s.world) || p.getLocation().distanceSquared(spot(s, slot)) > 9) {
+        if (slot == null || !p.getWorld().getName().equals(s.worldName()) || p.getLocation().distanceSquared(spot(s, slot)) > 9) {
             arrive(p, true);
             return;
         }

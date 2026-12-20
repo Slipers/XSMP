@@ -371,6 +371,9 @@ public final class Network implements Listener, PluginMessageListener {
 
     /** Envoi au proxy, par ce joueur s'il est là, sinon par n'importe qui ; personne : mis en attente. */
     public void send(String type, JsonObject body, Player via) {
+        if (!plugin.isEnabled()) {
+            return; // le serveur s'arrête : Paper refuse tout envoi, et l'erreur couperait le reste de la fermeture
+        }
         Player carrier = via != null && via.isOnline() ? via : Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
         if (carrier == null) {
             synchronized (outbox) {

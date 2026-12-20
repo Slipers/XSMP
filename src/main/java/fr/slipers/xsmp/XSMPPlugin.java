@@ -196,6 +196,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(vanish, this);
         pm.registerEvents(settings, this);
         if (!smp) {
+            pm.registerEvents(new fr.slipers.xsmp.util.VoidWorlds(this), this);
             lobby = new fr.slipers.xsmp.lobby.Lobby(this);
             pm.registerEvents(lobby, this);
         } else {

@@ -2,6 +2,7 @@ package fr.slipers.xsmp.duel;
 
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.VoidGenerator;
+import fr.slipers.xsmp.util.VoidWorlds;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRules;
@@ -81,18 +82,15 @@ public final class Arenas implements Listener {
 
     public void start() {
         // Les arènes repartent toujours de rien : le jeu enregistre quand même ces mondes à l'arrêt du serveur, et un
-        // reste d'une ancienne version (décor, terrain) se retrouverait sur les trappes
-        for (World.Environment env : List.of(World.Environment.NORMAL, World.Environment.NETHER, World.Environment.THE_END)) {
-            String name = ArenaTheme.at(env, 0).worldName();
-            if (Bukkit.getWorld(name) == null) {
-                for (File dir : storage(name)) {
-                    if (dir.isDirectory()) {
-                        deleteFolder(dir);
-                        plugin.getLogger().info("Arènes : ancien monde effacé (" + dir.getPath() + ").");
-                    }
-                }
+        // reste d'une ancienne version (décor, terrain) se retrouverait sur les trappes. Après une mise à jour à chaud,
+        // les mondes de l'ancienne version sont encore ouverts : on en prend de tout neufs, et les anciens sont fermés
+        ArenaTheme.series = VoidWorlds.freeSeries(ArenaTheme.WORLDS);
+        for (String base : ArenaTheme.WORLDS) {
+            for (int n = 1; n <= Math.max(9, ArenaTheme.series); n++) {
+                erase(VoidWorlds.name(base, n));
             }
         }
+        VoidWorlds.retire(plugin, ArenaTheme.WORLDS, ArenaTheme.series, this::erase);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
         // Les 3 mondes des arènes sont créés au démarrage, un par seconde : créer un monde fige le serveur un instant,
         // mieux vaut que ce soit avant que les joueurs arrivent qu'au début d'un duel
@@ -107,6 +105,19 @@ public final class Arenas implements Listener {
     public void shutdown() {
         if (task != null) {
             task.cancel();
+        }
+    }
+
+    /** Efface ce monde d'arènes du disque, s'il n'est pas ouvert. */
+    private void erase(String name) {
+        if (Bukkit.getWorld(name) != null) {
+            return;
+        }
+        for (File dir : storage(name)) {
+            if (dir.isDirectory()) {
+                deleteFolder(dir);
+                plugin.getLogger().info("Arènes : ancien monde effacé (" + dir.getPath() + ").");
+            }
         }
     }
 

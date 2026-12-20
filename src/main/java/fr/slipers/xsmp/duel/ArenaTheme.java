@@ -194,12 +194,17 @@ public final class ArenaTheme {
         return null;
     }
 
+    /** Les mondes des arènes, sans leur numéro de série (voir {@link fr.slipers.xsmp.util.VoidWorlds}). */
+    static final List<String> WORLDS = List.of("xsmp_arenes", "xsmp_arenes_nether", "xsmp_arenes_end");
+    /** Série en cours : choisie au démarrage, jamais celle d'un monde déjà ouvert. */
+    static volatile int series = 2;
+
     public String worldName() {
-        return switch (environment) {
-            case NETHER -> "xsmp_arenes_nether";
-            case THE_END -> "xsmp_arenes_end";
-            default -> "xsmp_arenes";
-        };
+        return fr.slipers.xsmp.util.VoidWorlds.name(WORLDS.get(switch (environment) {
+            case NETHER -> 1;
+            case THE_END -> 2;
+            default -> 0;
+        }), series);
     }
 
     /** Début de la zone de ce thème dans son monde. */
