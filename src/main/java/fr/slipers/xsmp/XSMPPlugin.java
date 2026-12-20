@@ -60,6 +60,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private TopLuck topLuck;
     private MobCaps mobs;
     private DeathChests deathChests;
+    private fr.slipers.xsmp.feature.CombatTag combat;
     private VanishManager vanish;
     private fr.slipers.xsmp.feature.Disguises disguises;
     private Protection protection;
@@ -150,6 +151,7 @@ public final class XSMPPlugin extends JavaPlugin {
         topLuck.load();
         mobs = new MobCaps(this);
         deathChests = new DeathChests(this);
+        combat = new fr.slipers.xsmp.feature.CombatTag(this);
         vocab = new VocabQuiz(this);
         vocab.load();
         applications = new ApplicationManager(this);
@@ -207,6 +209,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(topLuck, this);
         pm.registerEvents(mobs, this);
         pm.registerEvents(deathChests, this);
+        pm.registerEvents(combat, this);
         pm.registerEvents(disguises, this);
         pm.registerEvents(protection, this);
         pm.registerEvents(cheatCheck, this);
@@ -267,6 +270,7 @@ public final class XSMPPlugin extends JavaPlugin {
             disguises.start();
             mobs.start();
             deathChests.start();
+            combat.start();
             topLuck.start();
             vocab.start();
             applications.start();
@@ -397,6 +401,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (deathChests != null) {
             deathChests.shutdown();
+        }
+        if (combat != null) {
+            combat.shutdown();
         }
         if (tablist != null) {
             tablist.shutdown();
@@ -813,5 +820,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public DeathChests deathChests() {
         return deathChests;
+    }
+
+    /** Anti-déco combat (actif au SMP seulement). */
+    public fr.slipers.xsmp.feature.CombatTag combat() {
+        return combat;
     }
 }

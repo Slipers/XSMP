@@ -39,8 +39,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Le lobby du réseau. Chaque joueur qui arrive est posé seul, loin des autres, dans l'un des trois décors (grotte
- * luxuriante, Nether ou End, tiré au hasard à chaque connexion), et le menu plein écran du lobby s'ouvre : il ne peut
+ * Le lobby du réseau. Chaque joueur qui arrive est posé seul, loin des autres, dans l'un des décors (grotte
+ * luxuriante, Nether, End, Deep Dark ou désert, tiré au hasard à chaque connexion), et le menu plein écran du lobby s'ouvre : il ne peut
  * pas le quitter. Les mondes du lobby sont vides et ne contiennent que les joueurs (jamais d'arène : elles auront leur
  * propre monde), donc personne ne peut apparaître dans une arène.
  * <p>
@@ -54,7 +54,8 @@ public final class Lobby implements Listener {
         CAVE("xsmp_lobby", World.Environment.NORMAL, MenuScene.Theme.LUSH),
         NETHER("xsmp_lobby_nether", World.Environment.NETHER, MenuScene.Theme.NETHER),
         END("xsmp_lobby_end", World.Environment.THE_END, MenuScene.Theme.END),
-        DEEP_DARK("xsmp_lobby_sculk", World.Environment.NORMAL, MenuScene.Theme.DEEP_DARK);
+        DEEP_DARK("xsmp_lobby_sculk", World.Environment.NORMAL, MenuScene.Theme.DEEP_DARK),
+        DESERT("xsmp_lobby_desert", World.Environment.NORMAL, MenuScene.Theme.DESERT);
 
         final String world;
         final World.Environment environment;

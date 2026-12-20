@@ -264,6 +264,9 @@ public final class Network implements Listener, PluginMessageListener {
     }
 
     private void leaving(Player p) {
+        if (plugin.combat() != null) {
+            plugin.combat().forget(p); // départ voulu par XSMP (ou autorisé) : pas une déconnexion en combat
+        }
         if (beforeLeave != null) {
             try {
                 beforeLeave.accept(p);
@@ -275,6 +278,9 @@ public final class Network implements Listener, PluginMessageListener {
 
     /** Envoie un joueur sur un serveur (nom, « @lobby » ou « @survie »). */
     public void connect(Player p, String target) {
+        if (plugin.combat() != null && plugin.combat().refuse(p)) {
+            return; // en plein combat : changer de serveur serait une fuite
+        }
         leaving(p);
         JsonObject b = new JsonObject();
         b.addProperty("player", p.getUniqueId().toString());

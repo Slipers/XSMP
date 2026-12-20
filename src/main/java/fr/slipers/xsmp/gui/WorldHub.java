@@ -60,7 +60,7 @@ final class WorldHub extends WorldMenu {
     // Tout est opaque sauf le voile : voir WorldMenu.rect
     private static final Color BAR = Color.fromARGB(255, 38, 38, 40);
     /** Grand panneau sombre (onglet Amis), avec son liseré clair. */
-    private static final Color PANEL = Color.fromARGB(255, 31, 31, 33);
+    private static final Color PANEL = Color.fromARGB(255, 24, 24, 26);
     private static final Color PANEL_EDGE = Color.fromARGB(255, 96, 96, 100);
     private static final Color TILE_EDGE = Color.fromARGB(255, 16, 16, 16);
     /** Logo : X rose, SMP bleu glacé (comme le logo du serveur). */

@@ -192,7 +192,7 @@ public final class WorldMenus implements Listener {
 
     /** Ouvre le menu sur cet onglet (ou y passe s'il est déjà ouvert). Renvoie la raison si ce n'est pas possible ici. */
     String open(Player p, WorldHub.Tab tab) {
-        return open(p, tab, MenuScene.Theme.LUSH);
+        return open(p, tab, plugin.settings().get(p, PlayerSettings.Setting.MENU_DESERT) ? MenuScene.Theme.DESERT : MenuScene.Theme.LUSH);
     }
 
     /** Menu du lobby (onglet Jouer), dans le décor tiré au sort à la connexion. Renvoie la raison si impossible. */
@@ -296,6 +296,9 @@ public final class WorldMenus implements Listener {
         Long hurt = lastHurt.get(p.getUniqueId());
         if (hurt != null && System.currentTimeMillis() - hurt < 5000) {
             return "Tu viens de prendre un coup : attends quelques secondes.";
+        }
+        if (plugin.combat() != null && plugin.combat().inCombat(p)) {
+            return "Tu es en plein combat : attends encore " + plugin.combat().remaining(p) + " s.";
         }
         Double saved = p.getPersistentDataContainer().get(sizeKey, PersistentDataType.DOUBLE);
         double size = saved == null ? WorldMenu.BASE_SIZE : saved;

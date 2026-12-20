@@ -197,6 +197,20 @@ death-chest:
   # false : seul le mort (et les admins, Maj + casser) peut l'ouvrir. Explosions et entonnoirs ne le touchent jamais.
   public: true
 
+combat-log:
+  # Anti-déco combat (SMP seulement) : un coup donné ou reçu d'un joueur (main, arc, potion, TNT, loup...) met les deux
+  # en combat pendant "seconds" secondes (compte à rebours en bas de l'écran). Se déconnecter pendant ce temps tue le
+  # joueur : son stuff part dans son coffre de mort, l'adversaire compte comme son tueur. Une expulsion, l'arrêt du
+  # serveur ou un envoi au lobby par XSMP (fermeture, redémarrage) ne comptent pas, ni les duels.
+  # Réglable dans /xsmp -> Monde -> Coffres de mort.
+  enabled: true
+  seconds: 15
+  # Commandes refusées en combat (ce serait une façon de fuir). Le menu plein écran et les changements de serveur par
+  # le menu sont aussi refusés.
+  blocked-commands: [home, maison, homes, maisons, listhomes, lobby, hub, serveur, smp, survie, servers, serveurs,
+    profile, profil, profils, profiles, parametres, parametre, settings, options, reglages, afk, duel, duels, defi,
+    defier, 1v1, ami, amis, friend, friends, noel, noël, christmas]
+
 protection:
   # Invincible = Résistance V (aucun dégât, sauf le vide et /kill). Réglable dans /xsmp -> Monde -> Connexion & arrêt.
   shutdown:

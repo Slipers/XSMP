@@ -425,7 +425,8 @@ public final class CategoryMenu extends Screen {
                 "<gray>À la mort, le stuff est rangé dans un", "<gray>coffre qui se vide si on tarde trop.", "",
                 deathChests.enabled() ? "<green>● Activé" : "<red>● Désactivé",
                 "<gray>Zone : <white>" + deathChests.radiusChunks() + " chunks</white> <dark_gray>• <gray>Délai : <white>" + deathChests.graceMinutes() + " min",
-                "<gray>En attente : <white>" + waiting + " coffre" + (waiting > 1 ? "s" : ""), "",
+                "<gray>En attente : <white>" + waiting + " coffre" + (waiting > 1 ? "s" : ""),
+                "<gray>Anti-déco combat : " + (plugin.combat().enabled() ? "<green>activé <dark_gray>(" + plugin.combat().seconds() + " s)" : "<red>désactivé"), "",
                 "<yellow>▸ Clic pour régler"), () -> new DeathChestMenu(plugin, viewer, 0).open());
     }
 

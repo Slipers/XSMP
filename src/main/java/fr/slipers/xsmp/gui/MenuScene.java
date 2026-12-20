@@ -9,8 +9,8 @@ import java.util.Map;
 
 /**
  * Les décors du menu plein écran. La grotte ({@link LushCave}) est toujours creusée de la même façon ; seul son
- * habillage change : mousse et azalées (SMP et lobby), Nether, End ou Deep Dark du Warden (lobby, tiré au sort à
- * chaque connexion).
+ * habillage change : mousse et azalées, ou désert (au choix sur le SMP, réglage Affichage → « Décor désert »), Nether,
+ * End ou Deep Dark du Warden (au lobby, l'un des cinq est tiré au sort à chaque connexion).
  */
 public final class MenuScene {
 
@@ -29,7 +29,10 @@ public final class MenuScene {
                 new Arrival(Sound.BLOCK_END_PORTAL_FRAME_FILL, 0.8f, 0.9f, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.6f, 0.7f)),
         DEEP_DARK(deepDark(), new Sound[]{Sound.BLOCK_SCULK_SENSOR_CLICKING, Sound.BLOCK_SCULK_SPREAD,
                 Sound.BLOCK_SCULK_CATALYST_BLOOM, Sound.BLOCK_SCULK_CHARGE},
-                new Arrival(Sound.BLOCK_SCULK_CATALYST_BLOOM, 1f, 0.9f, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 0.25f, 0.8f));
+                new Arrival(Sound.BLOCK_SCULK_CATALYST_BLOOM, 1f, 0.9f, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 0.25f, 0.8f)),
+        DESERT(desert(), new Sound[]{Sound.BLOCK_SAND_IDLE, Sound.BLOCK_DRY_GRASS_AMBIENT, Sound.BLOCK_DEADBUSH_IDLE,
+                Sound.BLOCK_SAND_STEP},
+                new Arrival(Sound.BLOCK_SAND_FALL, 0.8f, 0.9f, Sound.BLOCK_DRY_GRASS_AMBIENT, 0.9f, 1.0f));
 
         /** Petit son à l'arrivée dans le lobby : deux sons du décor, le second un peu après. */
         public record Arrival(Sound first, float firstVolume, float firstPitch, Sound second, float secondVolume, float secondPitch) {
@@ -108,6 +111,31 @@ public final class MenuScene {
         m.put("cave_vines_plant", "cave_air");
         m.put("spore_blossom", "soul_lantern[hanging=true]");
         m.put("hanging_roots", "sculk_vein[up=true]");
+        m.put("glow_lichen", "cave_air");
+        return Map.copyOf(m);
+    }
+
+    /** Une grotte de grès : sable, strates de terre cuite, cactus, buissons morts, lanternes et une petite oasis. */
+    private static Map<String, String> desert() {
+        Map<String, String> m = new HashMap<>();
+        m.put("stone", "sandstone");
+        m.put("moss_block", "sand");
+        m.put("clay", "smooth_sandstone");
+        m.put("rooted_dirt", "orange_terracotta");
+        m.put("tuff", "cut_sandstone");
+        m.put("azalea_leaves", "smooth_sandstone");
+        m.put("flowering_azalea_leaves", "chiseled_sandstone");
+        // L'eau de la mare reste : c'est l'oasis
+        m.put("moss_carpet", "cave_air");
+        m.put("short_grass", "short_dry_grass");
+        m.put("azalea", "dead_bush");
+        m.put("flowering_azalea", "cactus");
+        m.put("small_dripleaf", "tall_dry_grass");
+        m.put("big_dripleaf", "cactus");
+        m.put("cave_vines", "cave_air");
+        m.put("cave_vines_plant", "cave_air");
+        m.put("spore_blossom", "lantern[hanging=true]");
+        m.put("hanging_roots", "cave_air");
         m.put("glow_lichen", "cave_air");
         return Map.copyOf(m);
     }

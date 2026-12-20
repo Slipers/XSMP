@@ -80,6 +80,11 @@ public final class DeathChestMenu extends Screen {
                 List.of("<gray>L'XP lâchée à la mort est gardée dans", "<gray>le coffre et rendue à l'ouverture."), null);
         configToggle(Icon.of(Material.RECOVERY_COMPASS), "<white>Coordonnées du coffre", "death-coords.enabled", true,
                 List.of("<gray>Le joueur reçoit les coordonnées de sa", "<gray>mort et de son coffre (et la distance).", "<gray>Désactivé : il doit le retrouver tout seul."), null);
+        configToggle(Icon.of(Material.IRON_SWORD), "<white>Anti-déco combat", "combat-log.enabled", true,
+                List.of("<gray>Se déconnecter en plein combat contre", "<gray>un joueur = mort : le stuff part dans", "<gray>le coffre de mort. En combat : pas de",
+                        "<gray>/home, de /lobby, de menu ni de duel."), null);
+        configNumber(Icon.of(Material.CLOCK), "<white>Durée du combat", List.of("<gray>Temps après le dernier coup donné", "<gray>ou reçu d'un joueur."),
+                "combat-log.seconds", plugin.combat().seconds(), 5, 60, 5, " s", null);
 
         // ── Coffres en attente ──
         List<DeathChest> all = new ArrayList<>(chests.all());

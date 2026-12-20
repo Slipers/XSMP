@@ -21,7 +21,7 @@ public final class PlayerSettingsMenu extends Screen {
     enum Group {
         CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, morts, AFK."),
         NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture."),
-        DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées, heure, animation du menu."),
+        DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées, heure, décor du menu."),
         PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu.");
 
         final String label;
@@ -61,6 +61,8 @@ public final class PlayerSettingsMenu extends Screen {
                     List.of("<gray>Des flocons tombent autour de toi", "<gray>quand tu es dehors (période de Noël).")),
             new Option(Setting.MENU_INTRO, Group.DISPLAY, Material.MOSS_BLOCK, "Animation du menu",
                     List.of("<gray>La descente dans la grotte quand", "<gray>tu ouvres le menu (/parametres).", "<gray>Coupée : il s'ouvre tout de suite.")),
+            new Option(Setting.MENU_DESERT, Group.DISPLAY, Material.SAND, "Décor désert",
+                    List.of("<gray>Le menu (/parametres) s'ouvre dans", "<gray>une grotte de grès avec son oasis,", "<gray>au lieu de la grotte luxuriante.")),
             new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
                     List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
             new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",
@@ -90,6 +92,10 @@ public final class PlayerSettingsMenu extends Screen {
     }
 
     static boolean useful(XSMPPlugin plugin, Option option) {
+        if (option.setting == Setting.MENU_DESERT) {
+            // Au lobby, le décor est tiré au sort à chaque connexion
+            return !plugin.isLobby();
+        }
         if (option.setting == Setting.SNOW) {
             return plugin.christmas().active() && plugin.getConfig().getBoolean("christmas.snow", true);
         }

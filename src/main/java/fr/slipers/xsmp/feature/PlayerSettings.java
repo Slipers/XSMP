@@ -44,6 +44,7 @@ public final class PlayerSettings implements Listener {
         CLOCK("display.clock", false),
         SNOW("display.snow", true),
         MENU_INTRO("display.menu-intro", true),
+        MENU_DESERT("display.menu-desert", false),
         SEEN("privacy.seen", true),
         PLAYTIME("privacy.playtime", true);
 
@@ -231,7 +232,8 @@ public final class PlayerSettings implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             boolean coords = get(p, Setting.COORDS);
             boolean clock = get(p, Setting.CLOCK);
-            if ((!coords && !clock) || plugin.applications().isWaiting(p)) {
+            // En combat, le bas de l'écran montre le compte à rebours
+            if ((!coords && !clock) || plugin.applications().isWaiting(p) || plugin.combat() != null && plugin.combat().inCombat(p)) {
                 continue;
             }
             p.sendActionBar(Text.mm(hudLine(p, coords, clock)));
