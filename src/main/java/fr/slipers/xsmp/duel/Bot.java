@@ -154,15 +154,26 @@ final class Bot {
         return ResolvableProfile.resolvableProfile().skinPatch(s -> s.body(Key.key("entity/player/wide/" + level.skin))).build();
     }
 
-    /** Un coup de bras (vu aussi dans le ralenti du coup final). */
     private void swing() {
         body.swingMainHand();
-        if (match != null) {
-            match.tape.swing(id);
+    }
+
+    private int shownHp = -1;
+
+    /** Ses cœurs sous son nom, comme ceux des joueurs (score sous le pseudo). */
+    private void showHearts() {
+        if (!duels.heartsShown()) {
+            return;
+        }
+        int hp = (int) Math.ceil(body.getHealth() + body.getAbsorptionAmount());
+        if (hp != shownHp) {
+            shownHp = hp;
+            body.setDescription(Text.mm("<white>" + hp + " <red>❤"));
         }
     }
 
     void remove() {
+        shownHp = -1;
         if (body != null) {
             duels.botBodies.remove(body.getUniqueId());
             body.remove();
@@ -211,6 +222,7 @@ final class Bot {
     /** Pendant le 3, 2, 1 : il regarde l'adversaire, sans bouger. */
     void wait(Player target) {
         ticks++;
+        showHearts();
         stayAwake();
         if (present() && target != null) {
             aim(target.getLocation().toVector().add(new Vector(0, 1.3, 0)), 12);
@@ -253,6 +265,7 @@ final class Bot {
             return; // son tronçon n'est pas encore actif : l'élan s'ajouterait sans aucun freinage
         }
         ticks++;
+        showHearts();
         stayAwake();
         jump = false;
         if (match.kit.regen() && ticks % 80 == 0) {

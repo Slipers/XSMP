@@ -92,10 +92,9 @@ public final class Match {
     private long roundSeed;
     private int round;
     private final List<Cinematic> cinematics = new ArrayList<>();
-    /** Les derniers instants du combat, pour le ralenti du coup final ; le ralenti en cours. */
-    final Replay.Tape tape = new Replay.Tape();
-    private Replay replay;
-    private boolean replayPending;
+    /** Le coup final au ralenti en cours ; le dernier joueur à terre de la manche (pour son corps). */
+    private FinalBlow finale;
+    private FinalBlow.Fall fall;
     private final Set<UUID> arrived = new HashSet<>();
 
     Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
@@ -444,7 +443,7 @@ public final class Match {
             return;
         }
         round++;
-        tape.clear();
+        fall = null;
         roundSeed = ThreadLocalRandom.current().nextLong();
         alive.clear();
         hits.clear();
@@ -541,7 +540,7 @@ public final class Match {
         if (!alive.remove(victim)) {
             return;
         }
-        tape.kill(victim, killer != null ? killer : duels.lastAttacker(victim));
+        fall = fallOf(victim, killer != null ? killer : duels.lastAttacker(victim));
         Player v = Bukkit.getPlayer(victim);
         String how = killer != null && !killer.equals(victim) ? "<gray> par <white>" + Text.escape(name(killer)) : "";
         for (Player p : members()) {
@@ -570,6 +569,22 @@ public final class Match {
         checkRound();
     }
 
+    /** Le joueur à terre tel qu'il était (avant de passer spectateur), pour son corps au ralenti. */
+    private FinalBlow.Fall fallOf(UUID victim, UUID killer) {
+        try {
+            LivingEntity body = isBot(victim) ? bot.body() : Bukkit.getPlayer(victim);
+            if (body == null || !body.isValid() || arena == null || body.getWorld() != arena.world()) {
+                return null;
+            }
+            LivingEntity by = killer == null ? null : isBot(killer) ? bot.body() : Bukkit.getPlayer(killer);
+            io.papermc.paper.datacomponent.item.ResolvableProfile profile = body instanceof Player p
+                    ? io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(p.getPlayerProfile()) : Bot.skin(bot.level);
+            return FinalBlow.Fall.of(body, profile, Text.mm("<white>" + Text.escape(name(victim))), by == null ? null : by.getLocation());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private void checkRound() {
         if (state != State.FIGHT && state != State.FREEZE) {
             return;
@@ -596,23 +611,17 @@ public final class Match {
             }
         }
         if (over) {
-            // Le ralenti du coup final, puis la fin (feux d'artifice) ; on enregistre encore un peu après le coup
-            replayPending = true;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                replayPending = false;
-                if (state != State.ROUND_END) {
-                    return; // forfait entre-temps : déjà fini
+            // Le coup final au ralenti, tout de suite, puis la fin (feux d'artifice)
+            FinalBlow.Fall down = fall;
+            fall = null;
+            finale = new FinalBlow(plugin, this);
+            boolean slow = plugin.getConfig().getBoolean("duels.ralenti", true) && !duels.othersPlaying(this);
+            finale.start(down, slow, () -> {
+                finale = null;
+                if (state == State.ROUND_END) {
+                    duels.finish(this, team); // sinon : forfait entre-temps, déjà fini
                 }
-                replay = Replay.of(plugin, this, tape, () -> {
-                    replay = null;
-                    duels.finish(this, team);
-                });
-                if (replay != null) {
-                    replay.start();
-                } else {
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> duels.finish(this, team), 18L);
-                }
-            }, 12L);
+            });
         } else {
             // Une seconde après : tout le monde est projeté en l'air et reposé sur sa trappe (l'arène se remet à neuf
             // pendant le vol), puis la manche suivante commence
@@ -663,9 +672,6 @@ public final class Match {
 
     /** Un joueur s'en va (déconnexion, retour au SMP) : à terre, et forfait si son équipe n'a plus personne. */
     void leave(UUID id) {
-        if (replay != null) {
-            replay.release(id);
-        }
         if (!has(id) || state == State.ENDED) {
             return;
         }
@@ -689,11 +695,9 @@ public final class Match {
 
     void hit(UUID attacker, UUID victim, double damage) {
         dealt.merge(attacker, damage, Double::sum);
-        tape.hurt(victim);
         if (kit == Kit.BOXING && fighting(attacker)) {
             int n = hits.merge(attacker, 1, Integer::sum);
             if (n >= BOXING_HITS) {
-                tape.kill(victim, attacker);
                 for (UUID id : teams.get(team(victim))) {
                     alive.remove(id);
                 }
@@ -787,9 +791,6 @@ public final class Match {
                 if (bot != null && fighting(bot.id)) {
                     botTick();
                 }
-                if (state == State.FIGHT) {
-                    tape.record(this);
-                }
                 if (kit == Kit.BOXING && stateTicks % 5 == 0) {
                     for (Player p : members()) {
                         p.sendActionBar(Text.mm(boxingBar()));
@@ -797,9 +798,6 @@ public final class Match {
                 }
             }
             case ROUND_END -> {
-                if (replayPending) {
-                    tape.record(this); // juste après le coup final : le vainqueur, pour la fin du ralenti
-                }
                 if (relaunchAt >= 0 && stateTicks - relaunchAt > Cinematic.RELAUNCH + 40) {
                     relaunchAt = -1; // quelqu'un n'est pas retombé (déconnecté...) : on y va
                     stopCinematics();
@@ -887,16 +885,9 @@ public final class Match {
     void stopCinematics() {
         cinematics.forEach(Cinematic::stop);
         cinematics.clear();
-        if (replay != null) {
-            replay.stop();
-            replay = null;
-        }
-    }
-
-    /** Ce spectateur ne regarde plus : il quitte le ralenti s'il y en a un. */
-    void release(UUID id) {
-        if (replay != null) {
-            replay.release(id);
+        if (finale != null) {
+            finale.stop();
+            finale = null;
         }
     }
 

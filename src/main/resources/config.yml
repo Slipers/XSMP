@@ -549,6 +549,11 @@ duels:
   # À trois dans une file 2 contre 2 depuis ce temps (secondes) : un bot complète
   # (rien ne compte, ni ELO ni stats). 0 = jamais.
   bot-2v2-secondes: 30
+  # Le coup final au ralenti, au moment même du coup (le serveur ralentit ~3 s).
+  # Seulement quand aucun autre duel ne se joue : sinon le corps tombe à vitesse normale.
+  ralenti: true
+  # Les points de vie sous le pseudo des joueurs (et sous le nom des bots), sur le lobby.
+  coeurs-au-dessus-de-la-tete: true
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

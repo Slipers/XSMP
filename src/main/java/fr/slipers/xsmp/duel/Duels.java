@@ -296,7 +296,13 @@ public final class Duels implements Listener {
     }
 
     public void start() {
+        FinalBlow.recover();
         if (lobby) {
+            try {
+                showHearts();
+            } catch (Exception e) {
+                plugin.getLogger().warning("Cœurs sous le pseudo impossibles : " + e.getMessage());
+            }
             load();
             ArenaPack.load(plugin);
             arenas.start();
@@ -568,6 +574,7 @@ public final class Duels implements Listener {
         return c == null || c.isEmpty();
     }
 
+    private static final String HEARTS = "xsmp_coeurs";
     private static final String EMPTY_KIT = "Ton kit perso est vide : compose-le d'abord (au lobby, Jouer → Duels → Kit perso).";
 
     public int queueSize() {
@@ -1742,7 +1749,6 @@ public final class Duels implements Listener {
         Match m = bySpectator.remove(id);
         if (m != null) {
             m.spectators.remove(id);
-            m.release(id);
         }
         Player p = Bukkit.getPlayer(id);
         String origin = spectatorOrigin.remove(id);
@@ -2406,32 +2412,50 @@ public final class Duels implements Listener {
         m.eliminate(id, by != null ? by : lastAttacker(id));
     }
 
-    /** Coups de bras et explosions, pour le ralenti du coup final. */
-    @EventHandler(ignoreCancelled = true)
-    public void onSwing(io.papermc.paper.event.player.PlayerArmSwingEvent event) {
-        Match m = lobby ? byPlayer.get(event.getPlayer().getUniqueId()) : null;
-        if (m != null && m.fighting(event.getPlayer().getUniqueId())) {
-            m.tape.swing(event.getPlayer().getUniqueId());
+    /** Le corps du perdant au ralenti ne laisse rien tomber. */
+    @EventHandler
+    public void onCorpse(org.bukkit.event.entity.EntityDeathEvent event) {
+        if (event.getEntity().getScoreboardTags().contains(FinalBlow.TAG)) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
         }
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onExplode(org.bukkit.event.entity.EntityExplodeEvent event) {
-        boom(event.getLocation());
+    /** Vrai si un autre duel est en cours : le ralenti du coup final le ralentirait aussi. */
+    boolean othersPlaying(Match m) {
+        for (Match o : matches) {
+            if (o != m && o.state != Match.State.WAITING && o.state != Match.State.VOTING && o.state != Match.State.ENDED) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onBlockExplode(org.bukkit.event.block.BlockExplodeEvent event) {
-        boom(event.getBlock().getLocation().add(0.5, 0.5, 0.5));
+    /** Les cœurs sous le pseudo des joueurs (et sous le nom des bots). */
+    boolean heartsShown() {
+        return lobby && plugin.getConfig().getBoolean("duels.coeurs-au-dessus-de-la-tete", true);
     }
 
-    private void boom(Location at) {
-        if (!lobby) {
+    private void showHearts() {
+        org.bukkit.scoreboard.Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        org.bukkit.scoreboard.Objective o = board.getObjective(HEARTS);
+        if (!heartsShown()) {
+            if (o != null) {
+                o.unregister();
+            }
             return;
         }
-        for (Match m : matches) {
-            if (m.arena != null && m.state == Match.State.FIGHT && m.arena.inside(at)) {
-                m.tape.boom(at);
+        if (o == null) {
+            o = board.registerNewObjective(HEARTS, org.bukkit.scoreboard.Criteria.HEALTH,
+                    net.kyori.adventure.text.Component.text("❤", net.kyori.adventure.text.format.NamedTextColor.RED), org.bukkit.scoreboard.RenderType.INTEGER);
+        }
+        o.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.BELOW_NAME);
+        // Les joueurs déjà là : le jeu ne remet leur score à jour qu'au prochain changement de vie
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            try {
+                o.getScore(p.getName()).setScore((int) Math.ceil(p.getHealth() + p.getAbsorptionAmount()));
+            } catch (Exception ignored) {
+                // score en lecture seule : il viendra au prochain changement
             }
         }
     }
