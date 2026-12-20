@@ -1,10 +1,17 @@
 package fr.slipers.xsmp.duel;
 
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
+import org.bukkit.DyeColor;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Banner;
 import org.bukkit.block.Block;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
 import org.bukkit.block.data.BlockData;
 
 import java.util.ArrayList;
@@ -35,15 +42,28 @@ public final class Arena {
     private static final int PAD = 15;
     private static final int SUMO_PAD = 4;
     private static final double SUMO_R = 7.5;
-    private static final int[] ALL_LANES = {-4, 0, 4};
 
     final ArenaTheme theme;
+    /** Modèle embarqué utilisé (null : arène générée par le code, ou plateforme de sumo). */
+    private final ArenaTheme.Model map;
+    /** Zone de combat, de part et d'autre du centre. */
+    final int halfX;
+    final int halfZ;
+    /** Motifs des bannières du modèle. */
+    private final Map<Pos, List<Pattern>> banners = new HashMap<>();
     final boolean sumo;
     final World world;
     final int cx;
     final int cz;
+    /** Rayon et hauteur du tour de présentation (calculés une fois, voir Cinematic). */
+    double[] tour;
     boolean busy;
     boolean ready;
+    /** Dernière fois qu'elle a servi. */
+    long used;
+    /** Blocs posés et à poser pendant sa construction (0 : le plan se prépare encore). */
+    int built;
+    int toBuild;
     /** Blocs changés par les joueurs pendant le duel (à vider en fin de duel). */
     final Set<Pos> touched = new HashSet<>();
     private Map<Pos, BlockData> plan;
@@ -53,6 +73,10 @@ public final class Arena {
 
     Arena(ArenaTheme theme, boolean sumo, World world, int cx, int cz) {
         this.theme = theme;
+        ArenaTheme.Model m = theme.model(sumo);
+        this.map = m != null && m.sumo() == sumo ? m : null;
+        this.halfX = map == null ? R : map.halfX();
+        this.halfZ = map == null ? R : map.halfZ();
         this.sumo = sumo;
         this.world = world;
         this.cx = cx;
@@ -61,6 +85,11 @@ public final class Arena {
 
     public ArenaTheme theme() {
         return theme;
+    }
+
+    /** Où en est sa construction, de 0 à 1. */
+    double progress() {
+        return ready ? 1 : toBuild == 0 ? 0 : Math.min(1, built / (double) toBuild);
     }
 
     public boolean sumo() {
@@ -74,12 +103,30 @@ public final class Arena {
     // ───────────────────────────── Géométrie ─────────────────────────────
 
     private int padDist() {
-        return sumo ? SUMO_PAD : PAD;
+        return map != null ? map.pad() : sumo ? SUMO_PAD : PAD;
     }
 
-    /** Couloirs (décalage en x) des joueurs d'une équipe. */
-    public static int[] lanes(int teamSize) {
-        return teamSize >= 2 ? new int[]{-4, 4} : new int[]{0};
+    /** Demi-côté de tout ce qui est construit (décor compris). */
+    int reach() {
+        return map == null ? R : map.reach();
+    }
+
+    /** Ampleur du survol de la caméra (voir {@link ArenaTheme.Model}). */
+    double camera() {
+        return map == null ? 1 : map.camera();
+    }
+
+    /** Couloirs (décalage en x) des joueurs d'une équipe. Au Canyon, un échafaudage occupe un des côtés de chaque départ. */
+    public int[] lanes(int side, int teamSize) {
+        if (teamSize < 2) {
+            return new int[]{0};
+        }
+        return theme == ArenaTheme.CANYON ? new int[]{-4 * facing(side), 0} : new int[]{-4, 4};
+    }
+
+    /** Tous les couloirs de ce côté (un ascenseur chacun). */
+    private int[] allLanes(int side) {
+        return sumo ? new int[]{0} : theme == ArenaTheme.CANYON ? lanes(side, 2) : new int[]{-4, 0, 4};
     }
 
     public int padX(int lane) {
@@ -124,11 +171,16 @@ public final class Arena {
     }
 
     public boolean inside(Location l) {
-        return l.getWorld() == world && Math.abs(l.getX() - (cx + 0.5)) < R + 6 && Math.abs(l.getZ() - (cz + 0.5)) < R + 6;
+        return l.getWorld() == world && Math.abs(l.getX() - (cx + 0.5)) < halfX + 6 && Math.abs(l.getZ() - (cz + 0.5)) < halfZ + 6;
     }
 
     public boolean insideBlock(int x, int z) {
-        return Math.abs(x - cx) <= R + 4 && Math.abs(z - cz) <= R + 4;
+        return Math.abs(x - cx) <= halfX + 4 && Math.abs(z - cz) <= halfZ + 4;
+    }
+
+    /** Hors de la zone de combat (avec cette marge) ? */
+    boolean beyond(Location l, double margin) {
+        return Math.abs(l.getX() - (cx + 0.5)) > halfX + margin || Math.abs(l.getZ() - (cz + 0.5)) > halfZ + margin;
     }
 
     /** Sous cette hauteur, on est tombé (sumo : de la plateforme ; sinon : du monde). */
@@ -143,15 +195,26 @@ public final class Arena {
         }
         WorldBorder b = Bukkit.createWorldBorder();
         b.setCenter(cx + 0.5, cz + 0.5);
-        b.setSize(2 * R + 1);
+        // Les cartes ont leurs propres barrières : le mur bleu reste hors de vue
+        b.setSize(map != null && map.caged() ? 2 * Math.max(halfX, halfZ) + 33 : 2 * R + 1);
         b.setWarningDistance(0);
         b.setDamageAmount(0);
         return b;
     }
 
+    /** Motifs des bannières, une fois les blocs posés. */
+    void dress() {
+        banners.forEach((pos, patterns) -> {
+            if (world.getBlockAt(pos.x(), pos.y(), pos.z()).getState() instanceof Banner b) {
+                b.setPatterns(patterns);
+                b.update(false, false);
+            }
+        });
+    }
+
     // ───────────────────────────── Plan ─────────────────────────────
 
-    Map<Pos, BlockData> plan() {
+    synchronized Map<Pos, BlockData> plan() {
         if (plan == null) {
             plan = new Draft(this).build();
         }
@@ -209,11 +272,13 @@ public final class Arena {
         }
 
         Map<Pos, BlockData> build() {
-            boolean model = !a.sumo && a.theme.model() != null && model(a.theme.model());
-            if (a.sumo) {
+            boolean model = a.map != null && model(a.map);
+            if (model) {
+                if (!a.map.caged()) {
+                    modelCage();
+                }
+            } else if (a.sumo) {
                 sumoPlatform();
-            } else if (model) {
-                modelCage();
             } else {
                 floor();
                 rim();
@@ -222,7 +287,7 @@ public final class Arena {
                 cage();
             }
             for (int side = 0; side <= 1; side++) {
-                for (int lane : a.sumo ? new int[]{0} : ALL_LANES) {
+                for (int lane : a.allLanes(side)) {
                     shaft(lane, side == 0 ? -a.padDist() : a.padDist());
                 }
             }
@@ -241,12 +306,12 @@ public final class Arena {
         private int wallTop;
 
         /**
-         * Pose le modèle {@code arenes/<nom>.txt} : son 2e étage est le sol (posé sur y = FLOOR), son centre au centre de
-         * l'arène. Faux s'il manque ou s'il est illisible (l'arène est alors générée comme les autres).
+         * Pose le modèle {@code arenes/<nom>.txt}. La ligne « origin » donne son bloc posé au centre du sol de l'arène ; sans
+         * elle, son 2e étage est le sol (posé sur y = FLOOR) et son milieu va au centre de l'arène. Faux s'il manque ou s'il est illisible (l'arène est alors générée comme les autres).
          */
-        private boolean model(String name) {
-            String res = "arenes/" + name + ".txt";
-            try (java.io.InputStream in = Arena.class.getClassLoader().getResourceAsStream(res)) {
+        private boolean model(ArenaTheme.Model source) {
+            String res = source.file();
+            try (java.io.InputStream in = source.open()) {
                 if (in == null) {
                     Bukkit.getLogger().warning("[XSMP] Arène : modèle introuvable (" + res + ").");
                     return false;
@@ -260,14 +325,26 @@ public final class Arena {
                 int sx = Integer.parseInt(size[1]);
                 int sy = Integer.parseInt(size[2]);
                 int sz = Integer.parseInt(size[3]);
+                int ox = sx / 2;
+                int oy = 1;
+                int oz = sz / 2;
+                if (lines.get(i).startsWith("origin ")) {
+                    String[] o = lines.get(i++).split(" ");
+                    ox = Integer.parseInt(o[1]);
+                    oy = Integer.parseInt(o[2]);
+                    oz = Integer.parseInt(o[3]);
+                }
+                for (; lines.get(i).startsWith("banner "); i++) {
+                    String[] b = lines.get(i).split(" ");
+                    a.banners.put(new Pos(a.cx + Integer.parseInt(b[1]) - ox, FLOOR + Integer.parseInt(b[2]) - oy, a.cz + Integer.parseInt(b[3]) - oz),
+                            patterns(b[4]));
+                }
                 int n = Integer.parseInt(lines.get(i++).split(" ")[1]);
                 List<String> palette = new ArrayList<>();
                 for (int k = 0; k < n; k++) {
-                    palette.add(lines.get(i++).trim());
+                    palette.add(known(lines.get(i++).trim(), source.pack() != null));
                 }
                 i++; // « data »
-                int ox = sx / 2;
-                int oz = sz / 2;
                 int cell = 0;
                 for (; i < lines.size(); i++) {
                     for (String run : lines.get(i).trim().split(" ")) {
@@ -286,7 +363,7 @@ public final class Arena {
                             if (block.equals("minecraft:air")) {
                                 continue;
                             }
-                            int y = FLOOR - 1 + ry;
+                            int y = FLOOR + ry - oy;
                             set(rx - ox, y, rz - oz, block);
                             if (wall && ry >= 2) {
                                 wallTop = Math.max(wallTop, y);
@@ -306,8 +383,35 @@ public final class Arena {
                 Bukkit.getLogger().warning("[XSMP] Arène : modèle " + res + " illisible (" + e.getMessage() + ").");
                 out.clear();
                 walls.clear();
+                a.banners.clear();
                 return false;
             }
+        }
+
+        /** Un bloc d'une map ajoutée que cette version du jeu ne connaît pas (ou plus) : de l'air, plutôt que pas de map du tout. */
+        private static String known(String block, boolean added) {
+            if (added) {
+                try {
+                    data(block);
+                } catch (IllegalArgumentException e) {
+                    Bukkit.getLogger().warning("[XSMP] Arène : bloc inconnu « " + block + " », laissé vide.");
+                    return "minecraft:air";
+                }
+            }
+            return block;
+        }
+
+        /** « motif:couleur,motif:couleur ». */
+        private static List<Pattern> patterns(String s) {
+            List<Pattern> list = new ArrayList<>();
+            for (String one : s.split(",")) {
+                String[] kv = one.split(":");
+                PatternType type = RegistryAccess.registryAccess().getRegistry(RegistryKey.BANNER_PATTERN).get(NamespacedKey.minecraft(kv[0]));
+                if (type != null) {
+                    list.add(new Pattern(DyeColor.valueOf(kv[1].toUpperCase(java.util.Locale.ROOT)), type));
+                }
+            }
+            return list;
         }
 
         /** Mur invisible au-dessus des murs du modèle : on ne passe pas par-dessus, même d'un bond ou d'une charge de vent. */
@@ -325,7 +429,7 @@ public final class Arena {
         private void clearPads() {
             for (int side = 0; side <= 1; side++) {
                 int pz = side == 0 ? -a.padDist() : a.padDist();
-                for (int lane : ALL_LANES) {
+                for (int lane : a.allLanes(side)) {
                     for (int dx = -2; dx <= 2; dx++) {
                         for (int dz = -2; dz <= 2; dz++) {
                             for (int y = SURFACE; y <= SURFACE + 3; y++) {
@@ -354,40 +458,40 @@ public final class Arena {
         private String top(int x, int z) {
             double p = patch(a.cx + x, a.cz + z, a.theme.ordinal());
             double n = noise(a.cx + x, a.cz + z, 99);
-            return switch (look) {
-                case PLAINS -> p < 0.08 ? "coarse_dirt" : p < 0.16 ? "moss_block" : n < 0.03 ? "rooted_dirt" : "grass_block";
-                case DESERT, OASIS -> p < 0.12 ? "sandstone" : p < 0.22 ? "smooth_sandstone" : n < 0.04 ? "cut_sandstone" : "sand";
-                case MESA -> p < 0.2 ? "terracotta" : p < 0.35 ? "orange_terracotta" : p < 0.45 ? "coarse_dirt" : "red_sand";
-                case OCEAN -> (Math.floorMod(x, 6) == 3 && Math.floorMod(z, 6) == 3) ? "sea_lantern"
+            return switch (look.toString()) {
+                default -> p < 0.08 ? "coarse_dirt" : p < 0.16 ? "moss_block" : n < 0.03 ? "rooted_dirt" : "grass_block";
+                case "DESERT", "OASIS", "COLOSSEUM" -> p < 0.12 ? "sandstone" : p < 0.22 ? "smooth_sandstone" : n < 0.04 ? "cut_sandstone" : "sand";
+                case "MESA", "CANYON" -> p < 0.2 ? "terracotta" : p < 0.35 ? "orange_terracotta" : p < 0.45 ? "coarse_dirt" : "red_sand";
+                case "OCEAN" -> (Math.floorMod(x, 6) == 3 && Math.floorMod(z, 6) == 3) ? "sea_lantern"
                         : p < 0.2 ? "dark_prismarine" : p < 0.6 ? "prismarine_bricks" : "prismarine";
-                case ICE -> p < 0.12 ? "blue_ice" : p < 0.45 ? "packed_ice" : n < 0.05 ? "ice" : "snow_block";
-                case MUSHROOM -> p < 0.12 ? "podzol" : n < 0.03 ? "moss_block" : "mycelium";
-                case NETHER -> n < 0.02 ? "glowstone" : p < 0.18 ? "blackstone" : p < 0.4 ? "crimson_nylium" : p < 0.5 ? "soul_soil" : n < 0.06 ? "nether_wart_block" : "netherrack";
-                case END -> (Math.abs(x) <= 1 || Math.abs(z) <= 1) ? "purpur_block" : p < 0.35 ? "end_stone_bricks" : "end_stone";
+                case "ICE" -> p < 0.12 ? "blue_ice" : p < 0.45 ? "packed_ice" : n < 0.05 ? "ice" : "snow_block";
+                case "MUSHROOM" -> p < 0.12 ? "podzol" : n < 0.03 ? "moss_block" : "mycelium";
+                case "NETHER" -> n < 0.02 ? "glowstone" : p < 0.18 ? "blackstone" : p < 0.4 ? "crimson_nylium" : p < 0.5 ? "soul_soil" : n < 0.06 ? "nether_wart_block" : "netherrack";
+                case "END" -> (Math.abs(x) <= 1 || Math.abs(z) <= 1) ? "purpur_block" : p < 0.35 ? "end_stone_bricks" : "end_stone";
             };
         }
 
         private String sub(int x, int z) {
-            return switch (look) {
-                case PLAINS, MUSHROOM -> "dirt";
-                case DESERT, OASIS -> "sandstone";
-                case MESA -> "terracotta";
-                case OCEAN -> "prismarine";
-                case ICE -> "packed_ice";
-                case NETHER -> "netherrack";
-                case END -> "end_stone";
+            return switch (look.toString()) {
+                default -> "dirt";
+                case "DESERT", "OASIS", "COLOSSEUM" -> "sandstone";
+                case "MESA", "CANYON" -> "terracotta";
+                case "OCEAN" -> "prismarine";
+                case "ICE" -> "packed_ice";
+                case "NETHER" -> "netherrack";
+                case "END" -> "end_stone";
             };
         }
 
         private String base() {
-            return switch (look) {
-                case PLAINS, MUSHROOM -> "stone";
-                case DESERT, OASIS -> "sandstone";
-                case MESA -> "red_sandstone";
-                case OCEAN -> "dark_prismarine";
-                case ICE -> "packed_ice";
-                case NETHER -> "blackstone";
-                case END -> "end_stone";
+            return switch (look.toString()) {
+                default -> "stone";
+                case "DESERT", "OASIS", "COLOSSEUM" -> "sandstone";
+                case "MESA", "CANYON" -> "red_sandstone";
+                case "OCEAN" -> "dark_prismarine";
+                case "ICE" -> "packed_ice";
+                case "NETHER" -> "blackstone";
+                case "END" -> "end_stone";
             };
         }
 
@@ -414,40 +518,40 @@ public final class Arena {
 
         private String rimBlock(int y, int x, int z) {
             double n = noise(a.cx + x, a.cz + z + y * 7, 5);
-            return switch (look) {
-                case PLAINS -> n < 0.35 ? "mossy_stone_bricks" : n < 0.45 ? "cracked_stone_bricks" : "stone_bricks";
-                case DESERT, OASIS -> y == SURFACE ? "cut_sandstone" : "sandstone";
-                case MESA -> y == SURFACE ? "cut_red_sandstone" : (y % 2 == 0 ? "orange_terracotta" : "red_terracotta");
-                case OCEAN -> y == SURFACE ? "dark_prismarine" : "prismarine_bricks";
-                case ICE -> n < 0.5 ? "packed_ice" : "snow_block";
-                case MUSHROOM -> y == SURFACE ? "mushroom_stem" : "stone_bricks";
-                case NETHER -> n < 0.08 ? "gilded_blackstone" : n < 0.4 ? "cracked_polished_blackstone_bricks" : "polished_blackstone_bricks";
-                case END -> y == SURFACE ? "purpur_block" : "end_stone_bricks";
+            return switch (look.toString()) {
+                default -> n < 0.35 ? "mossy_stone_bricks" : n < 0.45 ? "cracked_stone_bricks" : "stone_bricks";
+                case "DESERT", "OASIS", "COLOSSEUM" -> y == SURFACE ? "cut_sandstone" : "sandstone";
+                case "MESA", "CANYON" -> y == SURFACE ? "cut_red_sandstone" : (y % 2 == 0 ? "orange_terracotta" : "red_terracotta");
+                case "OCEAN" -> y == SURFACE ? "dark_prismarine" : "prismarine_bricks";
+                case "ICE" -> n < 0.5 ? "packed_ice" : "snow_block";
+                case "MUSHROOM" -> y == SURFACE ? "mushroom_stem" : "stone_bricks";
+                case "NETHER" -> n < 0.08 ? "gilded_blackstone" : n < 0.4 ? "cracked_polished_blackstone_bricks" : "polished_blackstone_bricks";
+                case "END" -> y == SURFACE ? "purpur_block" : "end_stone_bricks";
             };
         }
 
         private String rimPost() {
-            return switch (look) {
-                case PLAINS -> "oak_log";
-                case DESERT, OASIS -> "chiseled_sandstone";
-                case MESA -> "chiseled_red_sandstone";
-                case OCEAN -> "prismarine_bricks";
-                case ICE -> "blue_ice";
-                case MUSHROOM -> "mushroom_stem";
-                case NETHER -> "crimson_stem";
-                case END -> "purpur_pillar";
+            return switch (look.toString()) {
+                default -> "oak_log";
+                case "DESERT", "OASIS", "COLOSSEUM" -> "chiseled_sandstone";
+                case "MESA", "CANYON" -> "chiseled_red_sandstone";
+                case "OCEAN" -> "prismarine_bricks";
+                case "ICE" -> "blue_ice";
+                case "MUSHROOM" -> "mushroom_stem";
+                case "NETHER" -> "crimson_stem";
+                case "END" -> "purpur_pillar";
             };
         }
 
         private String rimCap() {
-            return switch (look) {
-                case PLAINS -> "lantern";
-                case DESERT, MESA, OASIS -> "torch";
-                case OCEAN -> "sea_lantern";
-                case ICE -> "snow[layers=2]";
-                case MUSHROOM -> "red_mushroom_block";
-                case NETHER -> "shroomlight";
-                case END -> "end_rod[facing=up]";
+            return switch (look.toString()) {
+                default -> "lantern";
+                case "DESERT", "MESA", "OASIS", "COLOSSEUM", "CANYON" -> "torch";
+                case "OCEAN" -> "sea_lantern";
+                case "ICE" -> "snow[layers=2]";
+                case "MUSHROOM" -> "red_mushroom_block";
+                case "NETHER" -> "shroomlight";
+                case "END" -> "end_rod[facing=up]";
             };
         }
 
@@ -510,8 +614,8 @@ public final class Arena {
         private void prop(int x, int z) {
             int kind = random.nextInt(3);
             int y = SURFACE;
-            switch (look) {
-                case PLAINS -> {
+            switch (look.toString()) {
+                case "PLAINS", "DOJO" -> {
                     if (kind == 0) {
                         tree(x, z, random.nextBoolean() ? "oak" : "birch");
                     } else if (kind == 1) {
@@ -520,7 +624,7 @@ public final class Arena {
                         blob(x, y, z, 1.4, "azalea_leaves[persistent=true]", "flowering_azalea_leaves[persistent=true]");
                     }
                 }
-                case DESERT, OASIS -> {
+                case "DESERT", "OASIS", "COLOSSEUM" -> {
                     if (kind == 0) {
                         pillar(x, z, 4 + random.nextInt(3), "sandstone", "chiseled_sandstone", "cut_sandstone");
                     } else if (kind == 1) {
@@ -529,14 +633,14 @@ public final class Arena {
                         blob(x, y - 1, z, 2.3, "sand");
                     }
                 }
-                case MESA -> {
+                case "MESA", "CANYON" -> {
                     if (kind == 2) {
                         blob(x, y, z, 1.6, "terracotta", "red_terracotta", "brown_terracotta");
                     } else {
                         hoodoo(x, z, 4 + random.nextInt(4));
                     }
                 }
-                case OCEAN -> {
+                case "OCEAN" -> {
                     if (kind == 0) {
                         pillar(x, z, 3 + random.nextInt(3), "prismarine_bricks", "dark_prismarine", "sea_lantern");
                     } else if (kind == 1) {
@@ -545,14 +649,14 @@ public final class Arena {
                         coral(x, z);
                     }
                 }
-                case ICE -> {
+                case "ICE" -> {
                     if (kind == 2) {
                         blob(x, y, z, 1.6, "snow_block");
                     } else {
                         spike(x, z, 5 + random.nextInt(4));
                     }
                 }
-                case MUSHROOM -> {
+                case "MUSHROOM" -> {
                     if (kind == 0) {
                         redMushroom(x, z);
                     } else if (kind == 1) {
@@ -561,7 +665,7 @@ public final class Arena {
                         blob(x, y, z, 1.3, "brown_mushroom_block", "mushroom_stem");
                     }
                 }
-                case NETHER -> {
+                case "NETHER" -> {
                     if (kind == 0) {
                         pillar(x, z, 4 + random.nextInt(4), "basalt[axis=y]", "polished_basalt[axis=y]", "basalt[axis=y]");
                     } else if (kind == 1) {
@@ -570,7 +674,7 @@ public final class Arena {
                         blob(x, y, z, 1.5, "blackstone", "blackstone", "glowstone");
                     }
                 }
-                case END -> {
+                case "END" -> {
                     if (kind == 0) {
                         obsidianPillar(x, z);
                     } else if (kind == 1) {
@@ -775,12 +879,12 @@ public final class Arena {
                         continue;
                     }
                     double n = noise(a.cx + x, a.cz + z, 1234);
-                    String d = switch (look) {
-                        case PLAINS -> n < 0.12 ? "short_grass" : n < 0.135 ? "poppy" : n < 0.15 ? "dandelion" : n < 0.16 ? "cornflower" : n < 0.17 ? "oxeye_daisy" : null;
-                        case DESERT, MESA, OASIS -> n < 0.035 ? "dead_bush" : null;
-                        case ICE -> n < 0.15 ? "snow[layers=1]" : null;
-                        case MUSHROOM -> n < 0.04 ? "red_mushroom" : n < 0.08 ? "brown_mushroom" : null;
-                        case NETHER -> n < 0.05 ? "crimson_roots" : n < 0.07 ? "crimson_fungus" : n < 0.1 ? "nether_sprouts" : null;
+                    String d = switch (look.toString()) {
+                        case "PLAINS", "DOJO" -> n < 0.12 ? "short_grass" : n < 0.135 ? "poppy" : n < 0.15 ? "dandelion" : n < 0.16 ? "cornflower" : n < 0.17 ? "oxeye_daisy" : null;
+                        case "DESERT", "MESA", "OASIS", "COLOSSEUM", "CANYON" -> n < 0.035 ? "dead_bush" : null;
+                        case "ICE" -> n < 0.15 ? "snow[layers=1]" : null;
+                        case "MUSHROOM" -> n < 0.04 ? "red_mushroom" : n < 0.08 ? "brown_mushroom" : null;
+                        case "NETHER" -> n < 0.05 ? "crimson_roots" : n < 0.07 ? "crimson_fungus" : n < 0.1 ? "nether_sprouts" : null;
                         default -> null;
                     };
                     BlockData below = out.get(new Pos(a.cx + x, FLOOR, a.cz + z));

@@ -47,6 +47,7 @@ public final class DataStore {
     private volatile java.util.Set<String> discordEvents;
     private volatile boolean quietJoins;
     private volatile boolean cleanupEvery10;
+    private volatile boolean duelMaps;
     /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
     private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
@@ -118,6 +119,7 @@ public final class DataStore {
 
         quietJoins = yaml.getBoolean("migrations.quiet-joins", false);
         cleanupEvery10 = yaml.getBoolean("migrations.cleanup-10-min", false);
+        duelMaps = yaml.getBoolean("migrations.duel-maps", false);
 
         if (fresh) {
             save();
@@ -156,6 +158,7 @@ public final class DataStore {
         }
         yaml.set("migrations.quiet-joins", quietJoins);
         yaml.set("migrations.cleanup-10-min", cleanupEvery10);
+        yaml.set("migrations.duel-maps", duelMaps);
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -272,6 +275,15 @@ public final class DataStore {
 
     public void setCleanupEvery10() {
         cleanupEvery10 = true;
+    }
+
+    /** Le Dojo, le Colisée et le Canyon ont déjà été ajoutés une fois aux arènes des duels. */
+    public boolean duelMaps() {
+        return duelMaps;
+    }
+
+    public void setDuelMaps() {
+        duelMaps = true;
     }
 
     /** Notifications Discord activées depuis le GUI, ou null si jamais modifiées (réglages par défaut). */

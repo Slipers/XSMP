@@ -57,7 +57,7 @@ public final class SurvivalStats {
      */
     public static Survival ofOffline(XSMPPlugin plugin, OfflinePlayer player) {
         UUID uuid = player.getUniqueId();
-        File root = Bukkit.getWorlds().getFirst().getWorldFolder();
+        File root = fr.slipers.xsmp.util.LevelFolder.get();
         File file = new File(root, "players/stats/" + uuid + ".json");
         if (!file.isFile()) {
             file = new File(root, "stats/" + uuid + ".json");

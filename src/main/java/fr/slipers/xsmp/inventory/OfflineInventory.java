@@ -1,8 +1,7 @@
 package fr.slipers.xsmp.inventory;
 
+import fr.slipers.xsmp.util.LevelFolder;
 import fr.slipers.xsmp.util.Nbt;
-import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
@@ -27,9 +26,9 @@ public final class OfflineInventory {
 
     /** Fichier de sauvegarde du joueur, ou null s'il n'est jamais venu. */
     public static File file(UUID id) {
-        World world = Bukkit.getWorlds().getFirst();
+        File root = LevelFolder.get();
         for (String dir : new String[]{"players/data", "playerdata"}) {
-            File f = new File(world.getWorldFolder(), dir + "/" + id + ".dat");
+            File f = new File(root, dir + "/" + id + ".dat");
             if (f.isFile()) {
                 return f;
             }

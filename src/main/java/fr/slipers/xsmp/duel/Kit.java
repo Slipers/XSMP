@@ -34,11 +34,16 @@ public enum Kit {
     SUMO("sumo", "Sumo", Group.FUN, Material.SLIME_BALL, "Pousse l'autre hors de la plateforme. Pas de dégâts."),
     BOXING("boxe", "Boxe", Group.FUN, Material.LEATHER, "Le premier à 100 coups gagne. Pas de dégâts."),
     RANDOM("hasard", "Stuff au hasard", Group.FUN, Material.ENDER_EYE, "Un stuff tiré au sort à chaque manche, le même pour tous."),
+    SPEAR("lance", "Lance", Group.TECHNICAL, Material.DIAMOND_SPEAR, "Lance à ruée et bouclier : frappe de loin, fonce sur l'autre."),
+    SOUP("soupe", "Soupe", Group.CLASSIC, Material.MUSHROOM_STEW, "Clic droit sur une soupe : 3,5 cœurs d'un coup. Pas de régénération."),
+    WEB("toiles", "Toiles", Group.SURVIVAL, Material.COBWEB, "Toiles d'araignée, seau d'eau et perles : piège l'autre."),
+    /** Le kit qu'un joueur compose lui-même ({@link CustomKit}) : les deux adversaires se battent avec. */
+    CUSTOM("perso", "Kit perso", Group.OWN, Material.SMITHING_TABLE, "Le kit que tu composes toi-même : ton adversaire se bat avec le même."),
     /** Duel à enjeu : chacun se bat avec une copie de son inventaire du SMP (jamais dans les listes de kits). */
     STAKE("stuff", "Stuff du SMP", Group.FUN, Material.NETHERITE_CHESTPLATE, "Ton inventaire du SMP (une copie) et une mise : le gagnant prend tout.");
 
     public enum Group {
-        CLASSIC("Classiques"), SURVIVAL("Survie"), TECHNICAL("Techniques"), FUN("Fun");
+        CLASSIC("Classiques"), SURVIVAL("Survie"), TECHNICAL("Techniques"), FUN("Fun"), OWN("À toi");
 
         public final String label;
 
@@ -67,7 +72,7 @@ public enum Kit {
 
     /** Poser et casser des blocs (seulement ceux posés pendant le duel). */
     public boolean build() {
-        return this == UHC || this == CRYSTAL || this == STAKE;
+        return this == UHC || this == CRYSTAL || this == WEB || this == CUSTOM || this == STAKE;
     }
 
     /** Le kit des duels à enjeu (le stuff du SMP). */
@@ -75,7 +80,19 @@ public enum Kit {
         return this == STAKE;
     }
 
-    /** Les kits qu'on choisit (menus, file d'attente, classement) : tous sauf celui des duels à enjeu. */
+    /** Le kit composé par le joueur. */
+    public boolean custom() {
+        return this == CUSTOM;
+    }
+
+    /** Les kits de la file d'attente et du classement : les mêmes pour tout le monde. */
+    public static java.util.List<Kit> ranked() {
+        java.util.List<Kit> list = playable();
+        list.remove(CUSTOM);
+        return list;
+    }
+
+    /** Les kits qu'on choisit (menus, défis, bots) : tous sauf celui des duels à enjeu. */
     public static java.util.List<Kit> playable() {
         java.util.List<Kit> list = new java.util.ArrayList<>(java.util.List.of(values()));
         list.remove(STAKE);
@@ -84,7 +101,7 @@ public enum Kit {
 
     /** Régénération naturelle de la vie. */
     public boolean regen() {
-        return this != UHC;
+        return this != UHC && this != SOUP;
     }
 
     /** Pas de dégâts, seulement le recul (sumo, boxe). */
@@ -94,12 +111,12 @@ public enum Kit {
 
     /** Possible en 2 contre 2. */
     public boolean teams() {
-        return this != SUMO && this != BOXING && this != STAKE;
+        return this != SUMO && this != BOXING && this != CUSTOM && this != STAKE;
     }
 
     /** Rangement modifiable dans l'éditeur de kit. */
     public boolean editable() {
-        return this != SUMO && this != BOXING && this != RANDOM && this != STAKE;
+        return this != SUMO && this != BOXING && this != RANDOM && this != CUSTOM && this != STAKE;
     }
 
     public static Kit parse(String s) {
@@ -122,6 +139,10 @@ public enum Kit {
             case "mace", "vent" -> MACE;
             case "boxing" -> BOXING;
             case "random", "aleatoire" -> RANDOM;
+            case "spear", "lances" -> SPEAR;
+            case "soup", "soupes" -> SOUP;
+            case "web", "cobweb", "toile" -> WEB;
+            case "custom", "personnalise", "monkit" -> CUSTOM;
             default -> null;
         };
     }
@@ -215,7 +236,33 @@ public enum Kit {
                 // Rien : à mains nues
             }
             case BOXING -> c[0] = item(Material.DIAMOND_SWORD, 1);
+            case SPEAR -> {
+                armor(c, "DIAMOND", ench(Enchantment.PROTECTION, 1));
+                c[0] = item(Material.DIAMOND_SPEAR, 1, ench(Enchantment.SHARPNESS, 2), ench(Enchantment.LUNGE, 2));
+                c[1] = item(Material.GOLDEN_APPLE, 5);
+                c[2] = item(Material.WIND_CHARGE, 8);
+                c[OFFHAND] = item(Material.SHIELD, 1);
+            }
+            case SOUP -> {
+                armor(c, "IRON");
+                c[0] = item(Material.DIAMOND_SWORD, 1, ench(Enchantment.SHARPNESS, 1));
+                for (int i = 1; i <= 26; i++) {
+                    c[i] = item(Material.MUSHROOM_STEW, 1);
+                }
+            }
+            case WEB -> {
+                armor(c, "DIAMOND", ench(Enchantment.PROTECTION, 2));
+                c[0] = item(Material.DIAMOND_SWORD, 1, ench(Enchantment.SHARPNESS, 2));
+                c[1] = item(Material.COBWEB, 24);
+                c[2] = item(Material.GOLDEN_APPLE, 6);
+                c[3] = item(Material.ENDER_PEARL, 4);
+                c[4] = item(Material.WATER_BUCKET, 1);
+                c[9] = item(Material.WATER_BUCKET, 1);
+            }
             case RANDOM -> randomKit(c, new Random(seed));
+            case CUSTOM, STAKE -> {
+                // Propre à chaque joueur : voir Match
+            }
         }
         return c;
     }
@@ -373,6 +420,7 @@ public enum Kit {
             case SURVIVAL -> "#ffcf5c";
             case TECHNICAL -> "#ff5c9e";
             case FUN -> "#7ee07e";
+            case OWN -> "#c79bff";
         };
         return "<" + color + ">" + Text.escape(label) + "</" + color + ">";
     }

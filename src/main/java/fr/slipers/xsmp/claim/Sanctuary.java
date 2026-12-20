@@ -1,5 +1,6 @@
 package fr.slipers.xsmp.claim;
 
+import fr.slipers.xsmp.util.LevelFolder;
 import fr.slipers.xsmp.XSMPPlugin;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
@@ -57,7 +58,7 @@ public final class Sanctuary {
 
     /** Écrit (ou met à jour) le datapack dans le monde principal. Rend vrai s'il a changé : il sera actif au prochain démarrage. */
     static boolean install(XSMPPlugin plugin) {
-        File root = levelFolder();
+        File root = LevelFolder.find();
         if (root == null) {
             plugin.getLogger().warning("Sanctuaire : dossier du monde principal introuvable, biome non installé.");
             return false;
@@ -90,17 +91,6 @@ public final class Sanctuary {
         }
         Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
         return true;
-    }
-
-    /** Le dossier du monde principal (celui qui contient level.dat et datapacks/). */
-    private static File levelFolder() {
-        File f = Bukkit.getWorlds().getFirst().getWorldFolder().getAbsoluteFile();
-        for (int i = 0; i < 6 && f != null; i++, f = f.getParentFile()) {
-            if (new File(f, "level.dat").isFile()) {
-                return f;
-            }
-        }
-        return null;
     }
 
     /**

@@ -148,6 +148,7 @@ public final class Stakes implements Listener {
         boolean syncing;
         /** Ouverte au lobby, sur une copie des inventaires du SMP. */
         boolean lobby;
+        MapPick map = MapPick.RANDOM;
 
         Trade(Player a, Player b, int rounds) {
             who[0] = a.getUniqueId();
@@ -219,7 +220,7 @@ public final class Stakes implements Listener {
      * Lobby : la fenêtre de mise sur une copie de l'inventaire du SMP de chacun (mise dans son inventaire le temps de
      * l'échange). Ce qui est misé sera retiré de son inventaire du SMP ; le reste sert pour le duel.
      */
-    public String openLobby(Player a, Player b, int rounds, ItemStack[] la, ItemStack[] lb) {
+    public String openLobby(Player a, Player b, int rounds, ItemStack[] la, ItemStack[] lb, MapPick map) {
         if (!lobby) {
             return "La mise au lobby ne se fait qu'au lobby.";
         }
@@ -228,6 +229,7 @@ public final class Stakes implements Listener {
         }
         Trade t = new Trade(a, b, rounds);
         t.lobby = true;
+        t.map = map;
         for (int side = 0; side < 2; side++) {
             View v = new View(t, side);
             v.inventory = Bukkit.createInventory(v, SIZE, Text.mm("<dark_gray>Mise contre " + Text.escape(t.names[1 - side])));
@@ -240,7 +242,7 @@ public final class Stakes implements Listener {
         Player[] players = {a, b};
         for (int side = 0; side < 2; side++) {
             Player p = players[side];
-            plugin.worldMenus().forceClose(p);
+            plugin.lobby().hold(p);
             ItemStack[] items = new ItemStack[Kit.SIZE];
             for (int i = 0; i < Math.min(copies[side].length, Kit.SIZE); i++) {
                 ItemStack it = copies[side][i];
@@ -473,6 +475,9 @@ public final class Stakes implements Listener {
                         plugin.lobby().comeBack(p);
                     }
                 }
+                if (plugin.duels() != null && plugin.isEnabled()) {
+                    plugin.duels().smpHome(t.who[0], t.who[1]);
+                }
             });
             return;
         }
@@ -619,7 +624,7 @@ public final class Stakes implements Listener {
                 plugin.lobby().comeBack(p);
             }
         }
-        d.startSmpMatch(a, b, t.rounds, la, lb, id, potText);
+        d.startSmpMatch(a, b, t.rounds, la, lb, id, potText, t.map);
     }
 
     private static ItemStack[] copy(ItemStack[] items) {

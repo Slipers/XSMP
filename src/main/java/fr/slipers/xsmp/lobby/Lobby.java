@@ -4,6 +4,7 @@ import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.gui.MenuScene;
 import fr.slipers.xsmp.util.Text;
+import fr.slipers.xsmp.util.VoidGenerator;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -27,7 +28,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
-import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Locale;
@@ -68,8 +68,11 @@ public final class Lobby implements Listener {
         }
     }
 
-    /** Loin du centre (dans l'End, le centre a le portail et le dragon), et chaque joueur à 512 blocs du suivant. */
-    private static final int ORIGIN = 4096;
+    /**
+     * Loin du centre (dans l'End, le centre a le portail et le dragon), et chaque joueur à 512 blocs du suivant. Pas à
+     * 4096, l'ancienne place : d'anciennes versions y ont laissé du terrain naturel, où l'on se retrouvait dans un mur.
+     */
+    private static final int ORIGIN = 40960;
     private static final int SPACING = 512;
     private static final double Y = 100;
     /** Commandes permises à tous au lobby ; les autres (celles du SMP) sont réservées aux admins. */
@@ -129,9 +132,6 @@ public final class Lobby implements Listener {
 
     // ───────────────────────────── Mondes ─────────────────────────────
 
-    private static final class VoidGenerator extends ChunkGenerator {
-    }
-
     private World world(Scene s) {
         World w = Bukkit.getWorld(s.world);
         if (w == null) {
@@ -147,7 +147,7 @@ public final class Lobby implements Listener {
     private static void setup(World w, Scene s) {
         w.setDifficulty(Difficulty.PEACEFUL);
         w.setSpawnLocation(new Location(w, ORIGIN + 0.5, Y, ORIGIN + 0.5));
-        w.setAutoSave(false);
+        w.setAutoSave(true); // sans enregistrement, le jeu ne décharge jamais un tronçon : la mémoire se remplit
         w.setGameRule(GameRules.ADVANCE_TIME, false);
         w.setGameRule(GameRules.ADVANCE_WEATHER, false);
         w.setGameRule(GameRules.SPAWN_MOBS, false);
@@ -270,6 +270,9 @@ public final class Lobby implements Listener {
             }
             loading.remove(p.getUniqueId());
         }
+        if (!surrounded(p)) {
+            return;
+        }
         Scene s = scenes.getOrDefault(p.getUniqueId(), Scene.CAVE);
         Integer slot = slots.get(p.getUniqueId());
         // Toujours à sa place dans son décor (jamais dans une arène ou ailleurs)
@@ -286,6 +289,32 @@ public final class Lobby implements Listener {
         } else if (welcomed.add(p.getUniqueId())) {
             welcome(p, s.theme.arrival);
         }
+    }
+
+    /** Depuis quand on attend les tronçons autour de lui. */
+    private final Map<UUID, Long> waiting = new ConcurrentHashMap<>();
+
+    /**
+     * Son jeu a-t-il reçu tout ce qui entoure le menu ? Sinon il ignorerait le décor (des blocs montrés à lui seul) et la
+     * caméra : il resterait dans le vide. On réessaie tout seul, 8 s au plus.
+     */
+    private boolean surrounded(Player p) {
+        UUID id = p.getUniqueId();
+        int cx = p.getLocation().getBlockX() >> 4;
+        int cz = p.getLocation().getBlockZ() >> 4;
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            for (int z = cz - 2; z <= cz + 2; z++) {
+                if (!p.isChunkSent(org.bukkit.Chunk.getChunkKey(x, z))) {
+                    long now = System.currentTimeMillis();
+                    if (now - waiting.computeIfAbsent(id, k -> now) < 8000) {
+                        Bukkit.getScheduler().runTaskLater(plugin, () -> open(p), 2L);
+                        return false;
+                    }
+                }
+            }
+        }
+        waiting.remove(id);
+        return true;
     }
 
     /** Joueurs qui ont déjà eu le son d'arrivée depuis leur connexion. */
@@ -312,7 +341,29 @@ public final class Lobby implements Listener {
 
     /** Retour à sa place dans son décor (après un duel, l'éditeur de kit...), menu rouvert. */
     public void comeBack(Player p) {
+        comeBack(p, false);
+    }
+
+    /** {@code dark} : l'écran reste noir pendant le voyage, puis la caméra descend jusqu'au menu. */
+    public void comeBack(Player p, boolean dark) {
         arrive(p, true);
+        if (dark) {
+            plugin.worldMenus().blackout(p);
+        }
+    }
+
+    /** Menu fermé pour une fenêtre (la mise d'un duel) : il reste à sa place, immobile dans le vide, sur fond noir. */
+    public void hold(Player p) {
+        Location at = spot(scenes.getOrDefault(p.getUniqueId(), Scene.CAVE), slots.getOrDefault(p.getUniqueId(), 0));
+        plugin.worldMenus().leaveInPlace(p);
+        p.teleport(at);
+        p.setGameMode(GameMode.ADVENTURE);
+        p.setVelocity(new org.bukkit.util.Vector());
+        p.setAllowFlight(true);
+        p.setFlying(true);
+        p.setFlySpeed(0f);
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS,
+                org.bukkit.potion.PotionEffect.INFINITE_DURATION, 0, true, false, false)); // retiré par arrive()
     }
 
     /** Le menu du lobby ne se ferme pas (sauf pour aller jouer). */
@@ -339,6 +390,7 @@ public final class Lobby implements Listener {
         scenes.remove(id);
         slots.remove(id);
         loading.remove(id);
+        waiting.remove(id);
         packReady.remove(id);
         welcomed.remove(id);
     }
@@ -347,7 +399,7 @@ public final class Lobby implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player p && !busy(p)) {
+        if (event.getEntity() instanceof Player p && (!busy(p) || plugin.stakes() != null && plugin.stakes().trading(p))) {
             event.setCancelled(true);
         }
     }

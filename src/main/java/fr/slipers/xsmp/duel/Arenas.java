@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.duel;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.util.VoidGenerator;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRules;
@@ -27,7 +28,6 @@ import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.generator.BiomeProvider;
-import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
@@ -43,6 +43,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -54,7 +55,17 @@ import java.util.stream.Stream;
 public final class Arenas implements Listener {
 
     private static final int OPS_PER_TICK = 4000;
+    /** Pas plus de ce temps par tick à poser des blocs (en ns) : les autres duels ne doivent rien sentir. */
+    private static final long TIME_PER_TICK = 15_000_000L;
     private static final int SPACING = 160;
+    /** Entre deux exemplaires d'une grande carte (on ne voit pas l'autre à l'horizon). */
+    private static final int WIDE_SPACING = 480;
+
+    /** Les plateformes de sumo, à l'écart : une arène reprend la place d'une autre oubliée, qui doit être la même. */
+    private static final int SUMO_Z = 2048;
+
+    /** Arènes libres gardées prêtes ; au-delà, la plus ancienne est oubliée (elle se reconstruit en quelques instants). */
+    private static final int KEEP_READY = 2;
 
     private final XSMPPlugin plugin;
     private final List<Arena> all = new ArrayList<>();
@@ -106,6 +117,10 @@ public final class Arenas implements Listener {
         if (!Bukkit.getWorlds().isEmpty()) {
             File main = Bukkit.getWorlds().getFirst().getWorldFolder();
             list.add(new File(main, "dimensions" + File.separator + "minecraft" + File.separator + name));
+            // Les derniers Paper donnent directement world/dimensions/minecraft/overworld : le nôtre est juste à côté
+            if (main.getParentFile() != null && main.getParentFile().getName().equals("minecraft")) {
+                list.add(new File(main.getParentFile(), name));
+            }
         }
         return list;
     }
@@ -129,7 +144,7 @@ public final class Arenas implements Listener {
 
     // ───────────────────────────── Mondes ─────────────────────────────
 
-    private static final class Void extends ChunkGenerator {
+    private static final class Void extends VoidGenerator {
         @Override
         public BiomeProvider getDefaultBiomeProvider(@NotNull WorldInfo info) {
             return new BiomeProvider() {
@@ -162,7 +177,7 @@ public final class Arenas implements Listener {
             return null;
         }
         w.setDifficulty(Difficulty.NORMAL);
-        w.setAutoSave(false);
+        w.setAutoSave(true); // sans enregistrement, le jeu ne décharge jamais un tronçon : la mémoire se remplit
         w.setSpawnLocation(new Location(w, 0, Arena.SURFACE, 0));
         w.setGameRule(GameRules.ADVANCE_TIME, false);
         w.setGameRule(GameRules.ADVANCE_WEATHER, false);
@@ -201,39 +216,84 @@ public final class Arenas implements Listener {
 
     // ───────────────────────────── Arènes ─────────────────────────────
 
-    /** Une arène libre de ce thème, prête (construite au besoin) : {@code ready} est appelé quand on peut y aller. */
-    public void acquire(ArenaTheme theme, boolean sumo, Consumer<Arena> ready) {
+    /**
+     * Une arène libre de ce thème, prête (construite au besoin) : {@code ready} est appelé quand on peut y aller. Renvoie
+     * celle qui se prépare (null si c'est impossible), pour suivre son avancement.
+     */
+    public Arena acquire(ArenaTheme theme, boolean sumo, Consumer<Arena> ready) {
         for (Arena a : all) {
             if (a.theme == theme && a.sumo == sumo && !a.busy && a.ready) {
                 a.busy = true;
                 Bukkit.getScheduler().runTask(plugin, () -> ready.accept(a));
-                return;
+                return a;
             }
         }
         World w = world(theme);
         if (w == null) {
             ready.accept(null);
-            return;
+            return null;
         }
-        int n = (int) all.stream().filter(a -> a.theme == theme).count();
-        Arena a = new Arena(theme, sumo, w, theme.baseX() + n * SPACING, 0);
+        // La première place libre de ce thème (une arène oubliée laisse la sienne)
+        ArenaTheme.Model model = theme.model(sumo);
+        int step = model != null && model.caged() ? WIDE_SPACING : SPACING;
+        int x = theme.baseX();
+        while (taken(theme, sumo, x, step)) {
+            x += step;
+        }
+        Arena a = new Arena(theme, sumo, w, x, sumo ? SUMO_Z : 0);
         a.busy = true;
         all.add(a);
-        keepLoaded(a);
-        jobs.add(new Job(a, a.plan().entrySet().iterator(), () -> {
-            a.ready = true;
-            ready.accept(a);
+        // Le plan et les tronçons se préparent à côté : une grande carte figerait le serveur une demi-seconde
+        CompletableFuture<?> plan = CompletableFuture.supplyAsync(a::plan);
+        CompletableFuture.allOf(keepLoaded(a), plan).whenComplete((ok, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
+            if (ex != null) {
+                plugin.getLogger().warning("Arène " + theme.label + " : " + ex);
+                all.remove(a);
+                ready.accept(null);
+                return;
+            }
+            a.toBuild = a.plan().size();
+            jobs.add(new Job(a, a.plan().entrySet().iterator(), () -> {
+                a.dress();
+                a.ready = true;
+                ready.accept(a);
+            }));
         }));
+        return a;
     }
 
-    /** Garde chargés les tronçons de l'arène (le monde ne s'enregistre pas : sinon, ils repartiraient vides). */
-    private void keepLoaded(Arena a) {
-        int r = Arena.R + 8;
-        for (int x = (a.cx - r) >> 4; x <= (a.cx + r) >> 4; x++) {
-            for (int z = (a.cz - r) >> 4; z <= (a.cz + r) >> 4; z++) {
-                a.world.addPluginChunkTicket(x, z, plugin);
+    /** Une arène de ce thème est-elle à moins de {@code step} blocs de cette place ? */
+    private boolean taken(ArenaTheme theme, boolean sumo, int x, int step) {
+        return all.stream().anyMatch(a -> a.theme == theme && a.sumo == sumo && Math.abs(a.cx - x) < step);
+    }
+
+    /** Trop d'arènes libres : les plus anciennement utilisées rendent leur mémoire et leurs tronçons. */
+    private void trim() {
+        List<Arena> idle = new ArrayList<>(all.stream().filter(a -> a.ready && !a.busy).sorted(Comparator.comparingLong(a -> a.used)).toList());
+        while (idle.size() > KEEP_READY) {
+            Arena a = idle.removeFirst();
+            all.remove(a);
+            int r = a.reach() + 8;
+            for (int x = (a.cx - r) >> 4; x <= (a.cx + r) >> 4; x++) {
+                for (int z = (a.cz - r) >> 4; z <= (a.cz + r) >> 4; z++) {
+                    a.world.removePluginChunkTicket(x, z, plugin);
+                }
             }
         }
+    }
+
+    /** Garde chargés les tronçons de l'arène, tant qu'elle est prête. */
+    private CompletableFuture<?> keepLoaded(Arena a) {
+        List<CompletableFuture<?>> chunks = new ArrayList<>();
+        int r = a.reach() + 8;
+        for (int x = (a.cx - r) >> 4; x <= (a.cx + r) >> 4; x++) {
+            for (int z = (a.cz - r) >> 4; z <= (a.cz + r) >> 4; z++) {
+                int cx = x;
+                int cz = z;
+                chunks.add(a.world.getChunkAtAsync(cx, cz).thenAccept(c -> a.world.addPluginChunkTicket(cx, cz, plugin)));
+            }
+        }
+        return CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new));
     }
 
     /** Fin du duel : on enlève ce que les joueurs ont ajouté, les entités restées là, puis on repose le plan. */
@@ -243,13 +303,17 @@ public final class Arenas implements Listener {
         }
         resetNow(a);
         Map<Arena.Pos, BlockData> plan = a.plan();
-        jobs.add(new Job(a, plan.entrySet().iterator(), () -> a.busy = false));
+        jobs.add(new Job(a, plan.entrySet().iterator(), () -> {
+            a.busy = false;
+            a.used = System.nanoTime();
+            trim();
+        }));
     }
 
     /** Entre deux manches : blocs posés retirés tout de suite, arène refaite (sans attendre). */
     public void resetNow(Arena a) {
         for (Entity e : a.world.getEntities()) {
-            if (!(e instanceof Player) && a.inside(e.getLocation()) && !(e instanceof org.bukkit.entity.Display)) {
+            if (!(e instanceof Player) && !e.getScoreboardTags().contains(Bot.TAG) && a.inside(e.getLocation()) && !(e instanceof org.bukkit.entity.Display)) {
                 e.remove();
             }
         }
@@ -292,13 +356,18 @@ public final class Arenas implements Listener {
 
     private void tick() {
         int budget = OPS_PER_TICK;
+        long end = System.nanoTime() + TIME_PER_TICK;
         while (budget > 0 && !jobs.isEmpty()) {
             Job job = jobs.peek();
             while (budget > 0 && job.ops().hasNext()) {
                 Map.Entry<Arena.Pos, BlockData> e = job.ops().next();
                 Arena.Pos p = e.getKey();
                 job.arena().world.getBlockAt(p.x(), p.y(), p.z()).setBlockData(e.getValue(), false);
+                job.arena().built++;
                 budget--;
+                if ((budget & 63) == 0 && System.nanoTime() > end) {
+                    budget = 0;
+                }
             }
             if (!job.ops().hasNext()) {
                 jobs.poll();
@@ -324,8 +393,13 @@ public final class Arenas implements Listener {
     /** Ce bloc fait-il partie de ce que les joueurs ont posé (cassable) ? */
     public boolean placed(Block b) {
         Arena a = arenaAt(b);
-        return a != null && a.touched.contains(new Arena.Pos(b.getX(), b.getY(), b.getZ()))
-                && !a.plan().containsKey(new Arena.Pos(b.getX(), b.getY(), b.getZ()));
+        Arena.Pos pos = new Arena.Pos(b.getX(), b.getY(), b.getZ());
+        if (a == null || !a.touched.contains(pos)) {
+            return false;
+        }
+        // Posé à la place d'une herbe ou d'un vide du plan : cassable aussi
+        BlockData d = a.plan().get(pos);
+        return d == null || d.getMaterial() != b.getType();
     }
 
     @EventHandler(ignoreCancelled = true)

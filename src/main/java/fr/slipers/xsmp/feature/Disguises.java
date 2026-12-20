@@ -562,7 +562,8 @@ public final class Disguises implements Listener {
     @EventHandler
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         for (Entity e : event.getEntities()) {
-            if (e.getPersistentDataContainer().has(tag)) {
+            // Ceux d'aujourd'hui ne s'enregistrent jamais : un déguisement mis pendant le chargement de la zone reste
+            if (e.isPersistent() && e.getPersistentDataContainer().has(tag)) {
                 e.remove();
             }
         }

@@ -529,12 +529,17 @@ claims:
 
 # ── Duels (réseau avec lobby) ─────────────────────────────────────
 duels:
-  # Arènes en rotation. Par défaut : plaine (générée par XSMP) et oasis (arène de
-  # désert fermée, d'après « AxePVP Arena » de NoobGamerz125, licence MIT).
+  # Maps proposées (choix, vote et tirage au sort). Par défaut : plaine (générée par
+  # XSMP), oasis (arène de désert fermée, d'après « AxePVP Arena » de NoobGamerz125,
+  # licence MIT), dojo (le ring au sumo, la cour sinon), colisee et canyon
+  # (tout sauf le sumo).
   # Autres décors générés : desert, mesa, aquatique, glace, champignons, nether, end.
   arenes:
     - plaine
     - oasis
+    - dojo
+    - colisee
+    - canyon
   # Duels à enjeu (/duel enjeu <joueur>) : on se bat au lobby avec une copie de
   # son inventaire du SMP (rien n'est perdu), et le gagnant prend les deux mises.
   enjeu:

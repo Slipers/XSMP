@@ -2,8 +2,11 @@ package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.duel.ArenaTheme;
+import fr.slipers.xsmp.duel.BotLevel;
 import fr.slipers.xsmp.duel.Duels;
 import fr.slipers.xsmp.duel.Kit;
+import fr.slipers.xsmp.duel.MapPick;
 import fr.slipers.xsmp.duel.Match;
 import fr.slipers.xsmp.duel.Tier;
 import fr.slipers.xsmp.feature.Christmas;
@@ -23,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
 
 import java.util.ArrayList;
@@ -65,19 +69,19 @@ final class WorldHub extends WorldMenu {
     private static final Color TILE_EDGE = Color.fromARGB(255, 16, 16, 16);
     /** Logo : X rose, SMP bleu glacé (comme le logo du serveur). */
     private static final String LOGO = "<bold><#ff5c9e>X</#ff5c9e><#9edcff>SMP</#9edcff>";
-    private static final Color FRAME = Color.fromARGB(255, 0, 0, 0);
-    private static final Color BTN = Color.fromARGB(255, 112, 112, 112);
-    private static final Color BTN_HOVER = Color.fromARGB(255, 124, 124, 124);
+    static final Color FRAME = Color.fromARGB(255, 0, 0, 0);
+    static final Color BTN = Color.fromARGB(255, 112, 112, 112);
+    static final Color BTN_HOVER = Color.fromARGB(255, 124, 124, 124);
     private static final Color BTN_LIGHT = Color.fromARGB(255, 165, 165, 165);
     private static final Color BTN_DARK = Color.fromARGB(255, 78, 78, 78);
-    private static final Color DARK = Color.fromARGB(255, 28, 28, 28);
-    private static final Color DARK_HOVER = Color.fromARGB(255, 44, 44, 44);
+    static final Color DARK = Color.fromARGB(255, 28, 28, 28);
+    static final Color DARK_HOVER = Color.fromARGB(255, 44, 44, 44);
     private static final Color SEPARATOR = Color.fromARGB(255, 92, 92, 96);
     private static final Color TAB_HOVER = Color.fromARGB(255, 70, 70, 74);
 
     private static final double LABEL = 0.24;
     private static final double HEADER = 0.3;
-    private static final double BH = 0.1;
+    static final double BH = 0.1;
 
     private Tab tab;
     /** Onglet Amis : l'ami choisi, la page de la liste, « Retirer » en attente de confirmation. */
@@ -87,6 +91,12 @@ final class WorldHub extends WorldMenu {
     /** Onglet Inventaires : le profil choisi, « Supprimer » en attente de confirmation. */
     private String profileId;
     private boolean confirmDelete;
+    /** Bandeau de mon défi envoyé : son texte et les secondes affichées (voir {@link #animate}). */
+    private TextDisplay challengeLine;
+    private long challengeLeft;
+    /** Vote de la map : le temps qui reste (voir {@link #animate}). */
+    private TextDisplay voteLine;
+    private int voteLeft;
 
     WorldHub(XSMPPlugin plugin, Player viewer, NamespacedKey tag, Location eye, double room, double size, double speed,
              boolean calibrate, Tab tab) {
@@ -133,12 +143,20 @@ final class WorldHub extends WorldMenu {
 
     @Override
     protected void scroll(int direction) {
+        if (mapRowsHidden > 0) {
+            scrollMaps(direction);
+            return;
+        }
         List<Tab> list = tabs();
         show(list.get(Math.floorMod(list.indexOf(tab) + direction, list.size())));
     }
 
     @Override
     protected void draw() {
+        challengeLine = null;
+        voteLine = null;
+        mapRowsHidden = 0;
+        mapsShown = false;
         // Pas de voile : le décor (grotte, Nether, End, Deep Dark) reste bien visible derrière le menu
         topBar();
         switch (tab) {
@@ -150,21 +168,28 @@ final class WorldHub extends WorldMenu {
             case CHRISTMAS -> christmas();
             case SETTINGS -> settings();
         }
-        tipLine(0, tab == Tab.PLAY ? -1.0 : -0.94, 0.21, plugin.isLobby() ? LOBBY_HINT : HINT);
+        if (mapRowsHidden == 0) {
+            mapRow = -1; // la liste des maps n'est plus à l'écran
+        }
+        if (!mapsShown) {
+            mapOrder = null;
+        }
+        tipLine(0, tab == Tab.PLAY ? -1.0 : -0.94, 0.21, mapRowsHidden > 0 ? MAPS_HINT : plugin.isLobby() ? LOBBY_HINT : HINT);
     }
 
     private static final String LOBBY_HINT = "<gray>Molette : changer d'onglet   <dark_gray>·</dark_gray>   <gray>Clic : choisir";
+    private static final String MAPS_HINT = "<gray>Molette : voir les autres maps   <dark_gray>·</dark_gray>   <gray>Clic : choisir";
     private static final String HINT = "<gray>Accroupis-toi pour fermer   <dark_gray>·</dark_gray>   <gray>Molette : changer d'onglet";
 
     // ───────────────────────────── Éléments ─────────────────────────────
 
     /** Bouton gris façon Minecraft (cadre blanc au survol). Renvoie son texte, pour le changer sans tout redessiner. */
-    private TextDisplay button(double x, double y, double w, String label, String tip, Runnable action) {
+    TextDisplay button(double x, double y, double w, String label, String tip, Runnable action) {
         return button(x, y, w, BH, LABEL, label, tip, action);
     }
 
     /** Bouton gris de hauteur {@code h}, texte d'échelle {@code textScale}. */
-    private TextDisplay button(double x, double y, double w, double h, double textScale, String label, String tip, Runnable action) {
+    TextDisplay button(double x, double y, double w, double h, double textScale, String label, String tip, Runnable action) {
         hot(x, y, w, h, BTN, BTN_HOVER, FRAME, tip, action);
         double e = h * 0.08;
         rect(x, y + h / 2 - e / 2, w, e, 0.012, BTN_LIGHT);
@@ -202,11 +227,11 @@ final class WorldHub extends WorldMenu {
         fitText(x, y + 0.003, 0.02, label, LABEL, w - 0.06);
     }
 
-    private void header(double x, double y, String label) {
+    void header(double x, double y, String label) {
         text(x, y, 0.02, "<white><bold>" + label, HEADER);
     }
 
-    private void separator(double x, double top, double bottom) {
+    void separator(double x, double top, double bottom) {
         rect(x, (top + bottom) / 2, 0.006, top - bottom, 0.002, SEPARATOR);
     }
 
@@ -309,8 +334,18 @@ final class WorldHub extends WorldMenu {
     private static final Color SMP_GOLD = Color.fromARGB(255, 214, 168, 64);
     private static final Color SMP_OFF = Color.fromARGB(255, 22, 22, 22);
 
-    /** Menu des duels dans Jouer : 0 le carrousel, 1 le kit, 2 les manches, 3 classé / non classé / un joueur, 4 qui défier. */
+    /** Repère de la tuile « Training » : les duels contre un bot. */
+    private static final Object TRAINING_TILE = new Object();
+    private static final Color TRAINING_BLUE = Color.fromARGB(255, 70, 130, 226);
+    private static final Color LOADING_PINK = Color.fromARGB(255, 255, 92, 158);
+    private static final Color OWN_PURPLE = Color.fromARGB(255, 160, 110, 224);
+
+    /** Les étapes dans Jouer : 0 le carrousel, 1 le kit, 2 les manches, 3 la map, 4 classé / non classé / défier (Training : le bot), 5 qui défier. */
     private int duelStep;
+    /** Étapes de Training (contre un bot) au lieu de celles des duels. */
+    private boolean training;
+    /** L'atelier du kit perso, quand il est ouvert (par-dessus les étapes). */
+    private KitWorkshop workshop;
     private int duelPage;
 
     private boolean duelsHere() {
@@ -324,7 +359,7 @@ final class WorldHub extends WorldMenu {
 
     /**
      * Onglet Jouer : les serveurs et les duels en losanges (carrousel). Au lobby, les duels s'y jouent aussi : le menu
-     * en 3 étapes, la file d'attente, le compte à rebours et le résultat d'un duel s'affichent ici.
+     * par étapes, la file d'attente, le compte à rebours et le résultat d'un duel s'affichent ici.
      */
     private void play() {
         Duels d = duelsHere() ? plugin.duels() : null;
@@ -334,7 +369,7 @@ final class WorldHub extends WorldMenu {
         }
         UUID me = viewer.getUniqueId();
         Match m = d.match(me);
-        if (m != null && (m.state() == Match.State.WAITING || m.state() == Match.State.COUNTDOWN)) {
+        if (m != null && (m.state() == Match.State.WAITING || m.state() == Match.State.VOTING || m.state() == Match.State.COUNTDOWN)) {
             panel(-0.06, WIDTH - 0.2, 1.56);
             duelStarting(d, m);
             return;
@@ -364,7 +399,9 @@ final class WorldHub extends WorldMenu {
             net.servers().stream().filter(s -> !s.lobby()).forEach(list::add);
         }
         if (d != null) {
-            list.add(Math.min(1, list.size()), DUELS_TILE); // juste après le SMP
+            int at = Math.min(1, list.size()); // juste après le SMP
+            list.add(at, DUELS_TILE);
+            list.add(at + 1, TRAINING_TILE);
         }
         if (banner) {
             logo(0.5, 0.62);
@@ -378,15 +415,21 @@ final class WorldHub extends WorldMenu {
         }
         serverIndex = Math.max(0, Math.min(serverIndex, list.size() - 1));
         double ty = -0.1;
-        for (int off = -2; off <= 2; off++) {
-            int i = serverIndex + off;
-            if (i < 0 || i >= list.size()) {
+        // Juste après un clic : chaque tuile glisse de son ancienne place à la nouvelle
+        int slide = slideFrom < 0 ? 0 : serverIndex - slideFrom;
+        slideFrom = -1;
+        for (int i = 0; i < list.size(); i++) {
+            int off = i - serverIndex;
+            int before = off + slide;
+            if (Math.abs(off) > 2 && Math.abs(before) > 2) {
                 continue;
             }
+            boolean leaving = Math.abs(off) > 2; // elle sort : encore là le temps de disparaître
+            int at = leaving ? before : off;
             Object o = list.get(i);
-            boolean picked = off == 0;
-            double x = picked ? 0 : Math.signum(off) * (Math.abs(off) == 1 ? 0.72 : 1.3);
-            double diag = picked ? 0.6 : 0.42;
+            boolean picked = at == 0;
+            double x = tileX(at);
+            double diag = tileDiagonal(at);
             Color c;
             Material icon;
             String name;
@@ -397,6 +440,11 @@ final class WorldHub extends WorldMenu {
                 name = "Duels";
                 int n = d.playing();
                 count = n + " EN DUEL";
+            } else if (o == TRAINING_TILE) {
+                c = TRAINING_BLUE;
+                icon = Material.TARGET;
+                name = "Training";
+                count = d.training() + " EN TRAINING";
             } else {
                 fr.slipers.xsmp.net.Network.ServerEntry s = (fr.slipers.xsmp.net.Network.ServerEntry) o;
                 c = tileColor(s, i);
@@ -405,35 +453,35 @@ final class WorldHub extends WorldMenu {
                 count = s.online() + (s.online() > 1 ? " JOUEURS" : " JOUEUR");
             }
             String n = Text.escape(name);
-            hotDiamond(x, ty, diag, c, lighter(c), picked ? WHITE : TILE_EDGE,
-                    picked ? (o == DUELS_TILE ? "<gray>Clique sur <white>Jouer</white> pour choisir ton duel." : "<gray>Clique sur <white>Rejoindre</white> pour y aller.")
-                            : "<gray>Clique pour choisir <white>" + n + "</white>.",
-                    () -> {
-                        if (i != serverIndex) {
-                            serverIndex = i;
-                            pickSound();
-                            render();
-                        }
-                    });
-            item(x, ty, 0.03, new ItemStack(icon), diag * 0.55);
-            fitText(x, -0.5, 0.02, "<bold><" + hex(lighter(c)) + ">" + n, picked ? 0.3 : 0.25, 0.62);
-            fitText(x, -0.58, 0.02, "<gray>" + count, 0.2, 0.62);
+            int tile = i;
+            TextDisplay[] plate;
+            if (leaving) {
+                plate = new TextDisplay[]{diamond(x, ty, diag + 0.04, 0.004, TILE_EDGE), diamond(x, ty, diag, 0.008, c)};
+            } else {
+                plate = hotDiamond(x, ty, diag, c, lighter(c), picked ? WHITE : TILE_EDGE,
+                        picked ? (o == DUELS_TILE ? "<gray>Clique sur <white>Jouer</white> pour choisir ton duel."
+                                : o == TRAINING_TILE ? "<gray>Clique sur <white>S'entraîner</white> pour choisir ton bot." : "<gray>Clique sur <white>Rejoindre</white> pour y aller.")
+                                : "<gray>Clique pour choisir <white>" + n + "</white>.", () -> choose(tile));
+            }
+            ItemDisplay image = item(x, ty, 0.03, new ItemStack(icon), diag * 0.55);
+            TextDisplay title = fitText(x, -0.5, 0.02, "<bold><" + hex(lighter(c)) + ">" + n, picked ? 0.3 : 0.25, 0.62);
+            TextDisplay below = fitText(x, -0.58, 0.02, "<gray>" + count, 0.2, 0.62);
+            if (slide != 0) {
+                double size = tileDiagonal(before) / diag;
+                double then = tileDiagonal(off) / diag;
+                for (TextDisplay p : plate) {
+                    glide(p, x, ty, p == plate[0] ? 0.004 : 0.008, new double[]{tileX(before), ty, size}, new double[]{tileX(off), ty, then});
+                }
+                glide(image, x, ty, 0.03, new double[]{tileX(before), ty, size}, new double[]{tileX(off), ty, then});
+                double nameSize = tileName(before) / tileName(at);
+                double nameThen = tileName(off) / tileName(at);
+                glide(title, x, -0.5, 0.02, new double[]{tileX(before), -0.5, nameSize}, new double[]{tileX(off), -0.5, nameThen});
+                glide(below, x, -0.58, 0.02, new double[]{tileX(before), -0.58, Math.min(1, nameSize)}, new double[]{tileX(off), -0.58, Math.min(1, nameThen)});
+            }
         }
         if (list.size() > 1) {
-            button(-1.68, ty, 0.16, 0.22, 0.32, "<", "<gray>Précédent", () -> {
-                if (serverIndex > 0) {
-                    serverIndex--;
-                    pickSound();
-                    render();
-                }
-            });
-            button(1.68, ty, 0.16, 0.22, 0.32, ">", "<gray>Suivant", () -> {
-                if (serverIndex < list.size() - 1) {
-                    serverIndex++;
-                    pickSound();
-                    render();
-                }
-            });
+            button(-1.68, ty, 0.16, 0.22, 0.32, "<", "<gray>Précédent", () -> choose(Math.max(0, serverIndex - 1)));
+            button(1.68, ty, 0.16, 0.22, 0.32, ">", "<gray>Suivant", () -> choose(Math.min(list.size() - 1, serverIndex + 1)));
         }
 
         Object picked = list.get(serverIndex);
@@ -442,6 +490,17 @@ final class WorldHub extends WorldMenu {
             fitText(0, -0.7, 0.02, "<#ff8fb8>⚔ " + d.playing() + " en duel <dark_gray>·</dark_gray> <gray>" + queued + " en file d'attente", 0.23, 3.2);
             button(0, -0.85, 0.72, 0.13, 0.28, "Jouer", "<gray>Choisis ton kit, les manches,\n<gray>puis classé, non classé ou un joueur à défier.", () -> {
                 duelStep = 1;
+                training = false;
+                sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.3f);
+                render();
+            });
+            return;
+        }
+        if (picked == TRAINING_TILE) {
+            fitText(0, -0.7, 0.02, "<#8fb8ff>◎ Contre un bot <dark_gray>·</dark_gray> <gray>4 difficultés, rien ne compte dans tes stats", 0.23, 3.2);
+            button(0, -0.85, 0.72, 0.13, 0.28, "S'entraîner", "<gray>Choisis ton kit, les manches, la map,\n<gray>puis la difficulté du bot.", () -> {
+                duelStep = 1;
+                training = true;
                 sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.3f);
                 render();
             });
@@ -483,12 +542,42 @@ final class WorldHub extends WorldMenu {
         });
     }
 
+    /** La tuile choisie avant le dernier clic, pour l'animation (-1 : pas d'animation). */
+    private int slideFrom = -1;
+
+    private void choose(int i) {
+        if (i != serverIndex) {
+            slideFrom = serverIndex;
+            serverIndex = i;
+            sound(Sound.ENTITY_BREEZE_SLIDE, 0.12f, 1.8f);
+            pickSound();
+            render();
+        }
+    }
+
+    /** Place d'une tuile du carrousel, selon son rang depuis le centre ; au-delà de 2, elle est cachée au bord. */
+    private static double tileX(int off) {
+        int a = Math.abs(off);
+        return Math.signum(off) * (a == 0 ? 0 : a == 1 ? 0.72 : a == 2 ? 1.3 : 1.56);
+    }
+
+    private static double tileDiagonal(int off) {
+        int a = Math.abs(off);
+        return a == 0 ? 0.6 : a <= 2 ? 0.42 : 0.001;
+    }
+
+    private static double tileName(int off) {
+        int a = Math.abs(off);
+        return a == 0 ? 0.3 : a <= 2 ? 0.25 : 0.001;
+    }
+
     /** Un défi reçu (ou le mien, en attente) : bandeau en haut de Jouer, avec ses boutons. Vrai s'il est affiché. */
     private boolean duelBanner(Duels d) {
         UUID me = viewer.getUniqueId();
         List<Duels.Challenge> incoming = d.incoming(me);
         Duels.Outgoing o = d.outgoing(me);
-        if (incoming.isEmpty() && o == null) {
+        long left = o == null ? 0 : Duels.secondsLeft(o.at(), System.currentTimeMillis());
+        if (incoming.isEmpty() && left == 0) {
             return false;
         }
         double y = 0.74;
@@ -500,41 +589,86 @@ final class WorldHub extends WorldMenu {
             String n = Text.escape(c.fromName());
             String more = incoming.size() > 1 ? " <dark_gray>(+" + (incoming.size() - 1) + ")" : "";
             fitText(-0.38, y + 0.003, 0.02, "<#ff8fb8>⚔ <white>" + n + "</white> <gray>te défie · " + c.kit().colored()
-                    + (c.kit().stake() ? (c.mise() ? " <gold>avec mise" : " <gray>sans mise") : "") + " <gray>· " + rounds(c.rounds()) + more,
+                    + (c.kit().stake() ? (c.mise() ? " <gold>avec mise" : " <gray>sans mise") : "") + " <gray>· " + rounds(c.rounds())
+                    + " · " + c.map().label() + more,
                     0.21, 1.72);
             button(0.72, y, 0.36, "<green>Accepter", "<gray>Accepter le duel de " + n
                     + (c.fromServer() != null ? " (depuis " + Text.escape(c.fromServer()) + ")" : "") + ".", () -> bar(d.accept(viewer, c.fromName())));
             button(1.1, y, 0.36, "<red>Refuser", "<gray>Refuser le duel de " + n + ".", () -> bar(d.deny(viewer, c.fromName())));
         } else {
-            long left = Math.max(0, (Duels.CHALLENGE_MS - (System.currentTimeMillis() - o.at())) / 1000);
-            fitText(-0.2, y + 0.003, 0.02, "<gray>Défi envoyé à <white>" + Text.escape(o.toName()) + "</white> · " + o.kit().colored()
-                    + (o.kit().stake() ? (o.mise() ? " <gold>avec mise" : " <gray>sans mise") : "")
-                    + " <gray>· " + rounds(o.rounds()) + " <dark_gray>· " + left + " s", 0.21, 2.1);
+            challengeLeft = left;
+            challengeLine = fitText(-0.2, y + 0.003, 0.02, challengeText(o, left), 0.21, 2.1);
             button(1.1, y, 0.36, "Annuler", "<gray>Annuler mon défi.", () -> d.cancelOutgoing(viewer));
         }
         return true;
     }
 
-    /** Le menu des duels, en 3 étapes : le kit, les manches, puis classé / non classé / un joueur à défier. */
+    private static String challengeText(Duels.Outgoing o, long left) {
+        return "<gray>Défi envoyé à <white>" + Text.escape(o.toName()) + "</white> · " + o.kit().colored()
+                + (o.kit().stake() ? (o.mise() ? " <gold>avec mise" : " <gray>sans mise") : "")
+                + " <gray>· " + rounds(o.rounds()) + " · " + o.map().label() + " <dark_gray>· " + left + " s";
+    }
+
+    /** Le compte à rebours du défi envoyé (à 0, le bandeau s'en va), et celui du vote de la map. */
+    @Override
+    protected void animate() {
+        Match m = voteLine == null ? null : plugin.duels().match(viewer.getUniqueId());
+        if (m != null && m.state() == Match.State.VOTING && m.voteSeconds() != voteLeft) {
+            voteLeft = m.voteSeconds();
+            retext(voteLine, voteText());
+        }
+        if (challengeLine == null) {
+            return;
+        }
+        Duels.Outgoing o = plugin.duels().outgoing(viewer.getUniqueId());
+        long left = o == null ? 0 : Duels.secondsLeft(o.at(), System.currentTimeMillis());
+        if (left == 0) {
+            render();
+        } else if (left != challengeLeft) {
+            challengeLeft = left;
+            retext(challengeLine, challengeText(o, left));
+        }
+    }
+
+    /** Les duels en 4 étapes : le kit, les manches, la map, puis classé / non classé / un joueur à défier. Training : le bot à la fin. */
     private void duelWizard(Duels d) {
         UUID me = viewer.getUniqueId();
         Duels.Prefs pr = d.prefs(me);
         double half = (WIDTH - 0.2) / 2;
         panel(-0.11, WIDTH - 0.2, 1.46);
-        button(-half + 0.3, 0.5, 0.44, "◀ Retour", duelStep == 1 ? "<gray>Revenir aux serveurs." : "<gray>Étape précédente.", () -> {
-            duelStep = duelStep == 4 ? 3 : duelStep - 1;
+        if (workshop != null) {
+            workshop.draw(() -> {
+                workshop = null;
+                if (d.custom(me).isEmpty()) {
+                    duelStep = 1;
+                }
+                pickSound();
+                render();
+            }, () -> {
+                workshop = null;
+                pr.kit = Kit.CUSTOM;
+                pr.size = 1;
+                duelStep = 2;
+                sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.3f);
+                render();
+            });
+            return;
+        }
+        button(-half + 0.3, 0.5, 0.44, "◀ Retour", duelStep == 1 ? "<gray>Revenir au choix du mode." : "<gray>Étape précédente.", () -> {
+            // Le kit perso va de la map au joueur à défier, sans l'étape « Comment jouer ? »
+            duelStep -= duelStep == 5 && pr.kit.custom() ? 2 : 1;
             pickSound();
             render();
         });
-        String[] titles = {"", "Choisis ton kit", "Combien de manches ?", "Comment jouer ?", "Qui défier ?"};
-        header(0, 0.5, titles[duelStep]);
-        rightText(half - 0.1, 0.5, 0.02, "<gray>Étape <white>" + Math.min(3, duelStep) + "</white>/3", 0.22);
+        String[] titles = {"", "Choisis ton kit", "Combien de manches ?", "Quelle map ?", training ? "Quelle difficulté ?" : "Comment jouer ?", "Qui défier ?"};
+        header(0, 0.5, (training ? "<#8fb8ff>Training</#8fb8ff> <dark_gray>·</dark_gray> " : "") + titles[duelStep]);
+        rightText(half - 0.1, 0.5, 0.02, "<gray>Étape <white>" + Math.min(4, duelStep) + "</white>/4", 0.22);
         Duels.Stats st = d.stats(me);
         switch (duelStep) {
             case 1 -> {
                 Kit[] kits = Kit.playable().toArray(new Kit[0]);
                 // Au lobby, la tuile « SMP » (son propre stuff du SMP) à droite de la grille
-                boolean smp = plugin.isLobby();
+                boolean smp = plugin.isLobby() && !training;
                 double step = smp ? 0.58 : 0.68;
                 double tw = smp ? 0.52 : 0.6;
                 double tx = smp ? 0.48 : 0.54;
@@ -542,9 +676,14 @@ final class WorldHub extends WorldMenu {
                 for (int i = 0; i < kits.length; i++) {
                     Kit k = kits[i];
                     double x = (i % 5 - 2) * step + shift;
-                    double y = i < 5 ? 0.1 : -0.48;
+                    double y = 0.21 - i / 5 * 0.41;
+                    if (k.custom()) {
+                        // Deux places : la tuile finit la ligne
+                        ownTile(d, pr, x + step / 2, y, tw + step);
+                        continue;
+                    }
                     Duels.KitStats ks = st.peek(k);
-                    hot(x, y, tw, 0.52, DARK, DARK_HOVER, pr.kit == k ? WHITE : FRAME,
+                    hot(x, y, tw, 0.37, DARK, DARK_HOVER, pr.kit == k ? WHITE : FRAME,
                             "<white>" + k.label + " <dark_gray>· " + k.group.label + "\n<gray>" + Text.escape(k.description), () -> {
                                 pr.kit = k;
                                 if (!k.teams()) {
@@ -554,13 +693,12 @@ final class WorldHub extends WorldMenu {
                                 pickSound();
                                 render();
                             });
-                    item(x, y + 0.11, 0.03, new ItemStack(k.icon), 0.17);
-                    fitText(x, y - 0.05, 0.02, "<white>" + k.label, 0.24, tx);
-                    fitText(x, y - 0.12, 0.02, "<dark_gray>" + k.group.label, 0.17, tx);
-                    fitText(x, y - 0.19, 0.02, ks == null ? "<gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.18, tx);
+                    item(x, y + 0.075, 0.03, new ItemStack(k.icon), 0.14);
+                    fitText(x, y - 0.055, 0.02, "<white>" + k.label, 0.22, tx);
+                    fitText(x, y - 0.13, 0.02, training ? "<dark_gray>" + k.group.label : ks == null ? "<gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.18, tx);
                 }
                 if (smp) {
-                    smpTile(d, pr, 1.46, -0.19);
+                    smpTile(d, pr, 1.46, -0.2);
                 }
             }
             case 2 -> {
@@ -585,10 +723,211 @@ final class WorldHub extends WorldMenu {
                     boolean custom = d.hasLayout(me, pr.kit);
                     button(0, -0.68, 1.1, "Ranger ce kit" + (custom ? " <gray>(rangé)" : ""),
                             "<gray>Place les objets de " + pr.kit.label + " où tu veux dans ton inventaire.", () -> bar(d.edit(viewer, pr.kit)));
+                } else if (pr.kit.custom()) {
+                    button(0, -0.68, 1.1, "✎ Modifier mon kit", "<gray>Ouvrir l'atelier.", () -> openWorkshop(d));
                 }
             }
-            case 3 -> duelMode(d, pr, st);
+            case 3 -> duelMap(d, pr);
+            case 4 -> {
+                if (training) {
+                    duelBots(d, pr);
+                } else {
+                    duelMode(d, pr, st);
+                }
+            }
             default -> duelPlayers(d, pr);
+        }
+    }
+
+    private void openWorkshop(Duels d) {
+        workshop = new KitWorkshop(this, d);
+        sound(Sound.BLOCK_SMITHING_TABLE_USE, 0.5f, 1.2f);
+        render();
+    }
+
+    /** La tuile « Kit perso », large : un aperçu de sa barre, ou l'invitation à le composer. */
+    private void ownTile(Duels d, Duels.Prefs pr, double x, double y, double w) {
+        fr.slipers.xsmp.duel.CustomKit own = d.custom(viewer.getUniqueId());
+        boolean empty = own.isEmpty();
+        hot(x, y, w, 0.37, DARK, DARK_HOVER, pr.kit.custom() && !empty ? WHITE : OWN_PURPLE, "<#c79bff>Kit perso</#c79bff> <dark_gray>· "
+                + (training ? "le bot a le même" : "sans ELO, pour défier un joueur") + "\n<gray>" + Text.escape(Kit.CUSTOM.description), () -> {
+                    if (empty) {
+                        openWorkshop(d);
+                        return;
+                    }
+                    pr.kit = Kit.CUSTOM;
+                    pr.size = 1;
+                    duelStep = 2;
+                    pickSound();
+                    render();
+                });
+        fitText(x, y + 0.11, 0.02, "<#c79bff><bold>Kit perso", 0.26, w - 0.1);
+        List<ItemStack> bar = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            if (own.get(i) != null) {
+                bar.add(own.get(i).stack());
+            }
+        }
+        for (int i = 39; i >= 36 && bar.isEmpty(); i--) {
+            if (own.get(i) != null) {
+                bar.add(own.get(i).stack());
+            }
+        }
+        if (bar.isEmpty()) {
+            item(x, y - 0.01, 0.03, new ItemStack(Kit.CUSTOM.icon), 0.11);
+        }
+        for (int i = 0; i < bar.size(); i++) {
+            item(x + (i - (bar.size() - 1) / 2.0) * 0.105, y - 0.01, 0.03, bar.get(i), 0.085);
+        }
+        fitText(x, y - 0.13, 0.02, empty ? "<white>+ Compose ton propre kit" : "<dark_gray>" + Kit.CUSTOM.group.label, 0.18, w - 0.1);
+    }
+
+    /** 3e étape : la map (une précise, une au hasard, ou au vote juste avant le duel). */
+    private void duelMap(Duels d, Duels.Prefs pr) {
+        pr.map = d.fit(pr.kit, pr.map);
+        fitText(0, 0.34, 0.02, pr.kit.colored() + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds), 0.26, 3);
+        java.util.function.Consumer<MapPick> choose = pick -> {
+            pr.map = pick;
+            duelStep = pr.kit.custom() && !training ? 5 : 4;
+            pickSound();
+            render();
+        };
+        mapCards(d.maps(pr.kit), -0.05, t -> pr.map.theme() == t, t -> null, t -> "<gray>Jouer sur <white>" + t.label + "</white>.", t -> choose.accept(MapPick.of(t)));
+        boolean vote = pr.map.vote() && !training;
+        boolean random = !vote && pr.map.theme() == null;
+        double side = training ? 0 : -0.62; // seul contre un bot : pas de vote
+        hot(side, -0.58, 1.14, 0.2, DARK, DARK_HOVER, random ? WHITE : FRAME,
+                "<gray>Une map tirée au sort." + (training ? "" : "\n<gray>En file d'attente : l'adversaire choisit, s'il a une préférence."), () -> choose.accept(MapPick.RANDOM));
+        fitText(side, -0.577, 0.02, "<#9edcff><bold>Aléatoire", 0.28, 1.04);
+        if (training) {
+            return;
+        }
+        hot(0.62, -0.58, 1.14, 0.2, DARK, DARK_HOVER, vote ? WHITE : FRAME,
+                "<gray>Tous les joueurs du duel votent juste avant de commencer.\n<gray>À égalité, la map est tirée au sort parmi les premières.", () -> choose.accept(MapPick.VOTE));
+        fitText(0.62, -0.577, 0.02, "<#ff8fb8><bold>Vote", 0.28, 1.04);
+    }
+
+    /** Première rangée visible de la liste des maps quand elle défile (-1 : pas encore affichée), et nombre de rangées cachées. */
+    private int mapRow = -1;
+    private int mapRowsHidden;
+    /** Sens du dernier défilement, pour l'animation (0 : aucune). */
+    private int mapSlide;
+    private static final int MAPS_PER_ROW = 5;
+    private static final int MAP_ROWS = 2;
+
+    private void scrollMaps(int direction) {
+        int next = Math.max(0, Math.min(mapRowsHidden, mapRow + direction));
+        if (next != mapRow) {
+            mapSlide = next - mapRow;
+            mapRow = next;
+            sound(Sound.UI_LOOM_SELECT_PATTERN, 0.35f, 1.5f);
+            render();
+        }
+    }
+
+    /** Beaucoup de maps : deux rangées visibles, qui défilent à la molette (ou avec les flèches et la barre à droite). */
+    private void mapList(List<ArenaTheme> maps, double y, java.util.function.Predicate<ArenaTheme> selected,
+                         java.util.function.Function<ArenaTheme, String> note, java.util.function.Function<ArenaTheme, String> tip,
+                         java.util.function.Consumer<ArenaTheme> action) {
+        int rows = (maps.size() + MAPS_PER_ROW - 1) / MAPS_PER_ROW;
+        mapRowsHidden = rows - MAP_ROWS;
+        if (mapRow < 0) {
+            // À l'ouverture : la rangée de la map déjà choisie
+            for (int i = 0; i < maps.size(); i++) {
+                mapRow = selected.test(maps.get(i)) ? i / MAPS_PER_ROW : mapRow;
+            }
+        }
+        mapRow = Math.max(0, Math.min(mapRowsHidden, mapRow));
+        int slide = mapSlide;
+        mapSlide = 0;
+        double stepX = 0.645;
+        double stepY = 0.36;
+        double w = stepX - 0.07;
+        double h = 0.31;
+        for (int i = mapRow * MAPS_PER_ROW; i < Math.min(maps.size(), (mapRow + MAP_ROWS) * MAPS_PER_ROW); i++) {
+            ArenaTheme t = maps.get(i);
+            int row = i / MAPS_PER_ROW - mapRow;
+            double cx = (i % MAPS_PER_ROW - (MAPS_PER_ROW - 1) / 2.0) * stepX - 0.06;
+            double cy = y + 0.15 - row * stepY;
+            String extra = note.apply(t);
+            int first = drawn();
+            hot(cx, cy, w, h, DARK, DARK_HOVER, selected.test(t) ? WHITE : FRAME, tip.apply(t), () -> action.accept(t));
+            item(cx, cy + 0.06, 0.03, new ItemStack(t.icon()), 0.12);
+            fitText(cx, cy - 0.055, 0.02, "<white>" + t.label, 0.25, w - 0.06);
+            if (extra != null) {
+                fitText(cx, cy - 0.118, 0.02, extra, 0.2, w - 0.06);
+            }
+            star(t, cx + w / 2 - 0.055, cy + h / 2 - 0.055);
+            if (slide != 0) {
+                // Les cartes déjà là glissent depuis leur ancienne place ; la nouvelle rangée grandit en arrivant
+                boolean entering = row + slide < 0 || row + slide >= MAP_ROWS;
+                glideSince(first, cx, cy, entering ? new double[]{cx, cy, 0.05} : new double[]{cx, cy - stepY * slide, 1});
+            }
+        }
+        // Barre de défilement : le curseur montre où l'on est
+        double bx = 1.67;
+        double track = 0.39;
+        double middle = y - 0.03;
+        double thumb = track * MAP_ROWS / rows;
+        button(bx, y + 0.245, 0.13, 0.12, 0.2, "▲", "<gray>Maps précédentes", () -> scrollMaps(-1));
+        button(bx, y - 0.305, 0.13, 0.12, 0.2, "▼", "<gray>Maps suivantes", () -> scrollMaps(1));
+        rect(bx, middle, 0.035, track, 0.006, DARK);
+        rect(bx, middle + track / 2 - thumb / 2 - (track - thumb) * mapRow / Math.max(1, mapRowsHidden), 0.035, thumb, 0.01, WHITE);
+    }
+
+    /** L'ordre des maps à l'écran : les favorites d'abord, figé tant que la liste est affichée (rien ne saute sous la souris). */
+    private List<ArenaTheme> mapOrder;
+    private boolean mapsShown;
+
+    /** L'étoile d'une carte, dans son coin en haut à droite : met la map en favori, ou l'enlève. */
+    private void star(ArenaTheme t, double x, double y) {
+        Duels d = plugin.duels();
+        UUID me = viewer.getUniqueId();
+        boolean on = d.favorite(me, t);
+        hotOver(x, y, 0.085, 0.085, STAR_HOVER, on ? "<gray>Enlever <white>" + t.label + "</white> de tes favoris."
+                : "<gray>Ajouter <white>" + t.label + "</white> à tes favoris : en premier dans la liste, dès la prochaine fois.", () -> {
+            d.toggleFavorite(me, t);
+            sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, on ? 0.9f : 1.7f);
+            render();
+        });
+        text(x, y, 0.02, on ? "<#ffd35c>★" : "<dark_gray>☆", 0.22);
+    }
+
+    private static final Color STAR_HOVER = Color.fromARGB(255, 84, 84, 92);
+
+    /** Les maps en cartes centrées : une rangée jusqu'à 5, deux jusqu'à 10. */
+    private void mapCards(List<ArenaTheme> all, double y, java.util.function.Predicate<ArenaTheme> selected,
+                          java.util.function.Function<ArenaTheme, String> note, java.util.function.Function<ArenaTheme, String> tip,
+                          java.util.function.Consumer<ArenaTheme> action) {
+        if (mapOrder == null || mapOrder.size() != all.size() || !mapOrder.containsAll(all)) {
+            mapOrder = plugin.duels().favoritesFirst(viewer.getUniqueId(), all);
+        }
+        mapsShown = true;
+        List<ArenaTheme> maps = mapOrder;
+        int n = maps.size();
+        if (n > 10) {
+            mapList(maps, y, selected, note, tip, action);
+            return;
+        }
+        int rows = n <= 5 ? 1 : 2;
+        int per = (n + rows - 1) / rows;
+        double step = Math.min(0.8, 3.4 / per);
+        double w = step - 0.08;
+        double h = rows == 1 ? 0.56 : 0.34;
+        for (int i = 0; i < n; i++) {
+            ArenaTheme t = maps.get(i);
+            int row = i / per;
+            int inRow = Math.min(per, n - row * per);
+            double cx = (i % per - (inRow - 1) / 2.0) * step;
+            double cy = rows == 1 ? y : y + 0.16 - row * 0.4;
+            String extra = note.apply(t);
+            hot(cx, cy, w, h, DARK, DARK_HOVER, selected.test(t) ? WHITE : FRAME, tip.apply(t), () -> action.accept(t));
+            item(cx, cy + (rows == 1 ? 0.1 : 0.06), 0.03, new ItemStack(t.icon()), rows == 1 ? 0.2 : 0.13);
+            fitText(cx, cy - (rows == 1 ? 0.1 : 0.06), 0.02, "<white>" + t.label, 0.25, w - 0.06);
+            if (extra != null) {
+                fitText(cx, cy - (rows == 1 ? 0.2 : 0.13), 0.02, extra, 0.2, w - 0.06);
+            }
+            star(t, cx + w / 2 - 0.055, cy + h / 2 - 0.055);
         }
     }
 
@@ -608,7 +947,7 @@ final class WorldHub extends WorldMenu {
     private void smpTile(Duels d, Duels.Prefs pr, double x, double y) {
         String blocked = smpBlocked(d);
         boolean on = blocked == null;
-        hot(x, y, 0.54, 1.1, on ? DARK : SMP_OFF, on ? DARK_HOVER : SMP_OFF, pr.kit == Kit.STAKE && on ? WHITE : on ? SMP_GOLD : FRAME,
+        hot(x, y, 0.54, 1.19, on ? DARK : SMP_OFF, on ? DARK_HOVER : SMP_OFF, pr.kit == Kit.STAKE && on ? WHITE : on ? SMP_GOLD : FRAME,
                 on ? "<gold>Ton stuff du SMP</gold>\n<gray>Tu te bats avec une copie de ton inventaire du SMP.\n<gray>Défi seulement, avec ou sans mise."
                         : "<gray>" + blocked, () -> {
                     if (!on) {
@@ -629,7 +968,7 @@ final class WorldHub extends WorldMenu {
         fitText(x, y - 0.36, 0.02, "<dark_gray>" + (on ? "Avec ou sans mise" : ""), 0.16, 0.5);
     }
 
-    /** 3e étape pour le kit « SMP » : avec ou sans mise, puis un joueur du lobby à défier. */
+    /** 4e étape pour le kit « SMP » : avec ou sans mise, puis un joueur du lobby à défier. */
     private void smpMode(Duels d, Duels.Prefs pr) {
         boolean stakes = d.smpStakes();
         if (!stakes) {
@@ -656,19 +995,19 @@ final class WorldHub extends WorldMenu {
         }
         fitText(0, 0.09, 0.02, pr.mise ? "<gold>Avant le duel, chacun pose sa mise : le gagnant prend tout. Le reste de ton stuff ne risque rien."
                 : "<gray>Chacun se bat avec une copie de son stuff du SMP : rien n'est perdu, rien n'est gagné.", 0.19, 3.3);
-        long here = Bukkit.getOnlinePlayers().stream().filter(o -> !o.equals(viewer)).count();
-        modeCard(0, -0.33, "<#ff8fb8><bold>Défier un joueur", new String[]{"<gray>Un joueur du lobby", "<gray>qui a du stuff au SMP", "<dark_gray>" + here + " au lobby"},
+        int online = d.challengeable(viewer).size();
+        modeCard(0, -0.33, "<#ff8fb8><bold>Défier un joueur", new String[]{"<gray>Au lobby ou sur le SMP", "<gray>s'il a du stuff au SMP", "<dark_gray>" + online + " en ligne"},
                 "<gray>Choisis qui défier.\n<gray>Pas de file d'attente ni d'ELO avec le stuff du SMP.", () -> {
-                    duelStep = 4;
+                    duelStep = 5;
                     duelPage = 0;
                     pickSound();
                     render();
                 });
     }
 
-    /** 3e étape : classé, non classé, ou un joueur à défier (et 1 contre 1 / 2 contre 2 pour les kits d'équipe). */
+    /** 4e étape : classé, non classé, ou un joueur à défier (et 1 contre 1 / 2 contre 2 pour les kits d'équipe). */
     private void duelMode(Duels d, Duels.Prefs pr, Duels.Stats st) {
-        fitText(0, 0.34, 0.02, pr.kit.colored() + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds), 0.26, 3);
+        fitText(0, 0.34, 0.02, pr.kit.colored() + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds) + " <dark_gray>·</dark_gray> <gray>" + pr.map.label(), 0.26, 3);
         if (pr.kit.stake()) {
             smpMode(d, pr);
             return;
@@ -700,13 +1039,13 @@ final class WorldHub extends WorldMenu {
         modeCard(-1.14, cy, "<gold><bold>Classé", new String[]{"<gray>Ton niveau : " + Tier.describe(elo, games), "<gray>" + elo + " ELO en " + pr.kit.label,
                         "<dark_gray>" + ranked + " en file"},
                 "<gray>Un adversaire de ton niveau, au hasard.\n<gray>Ton ELO et ton niveau en " + pr.kit.label + " changent.",
-                () -> bar(d.joinQueue(viewer, pr.kit, pr.size, true, pr.rounds)));
+                () -> bar(d.joinQueue(viewer, pr.kit, pr.size, true, pr.rounds, pr.map)));
         modeCard(0, cy, "<green><bold>Non classé", new String[]{"<gray>Pour s'entraîner", "<gray>Sans ELO ni niveau en jeu", "<dark_gray>" + free + " en file"},
-                "<gray>Un adversaire au hasard, sans enjeu.", () -> bar(d.joinQueue(viewer, pr.kit, pr.size, false, pr.rounds)));
+                "<gray>Un adversaire au hasard, sans enjeu.", () -> bar(d.joinQueue(viewer, pr.kit, pr.size, false, pr.rounds, pr.map)));
         int online = d.challengeable(viewer).size();
-        modeCard(1.14, cy, "<#ff8fb8><bold>Défier un joueur", new String[]{"<gray>Un ami ou un joueur", "<gray>connecté au réseau", "<dark_gray>" + online + " en ligne"},
-                "<gray>Choisis qui défier.", () -> {
-                    duelStep = 4;
+        modeCard(1.14, cy, "<#ff8fb8><bold>Défier", new String[]{"<gray>Un joueur du réseau", "<gray>Sans ELO ni niveau en jeu", "<dark_gray>" + online + " en ligne"},
+                "<gray>Un ami ou un joueur connecté.", () -> {
+                    duelStep = 5;
                     duelPage = 0;
                     pickSound();
                     render();
@@ -721,44 +1060,69 @@ final class WorldHub extends WorldMenu {
         }
     }
 
-    /** 3e étape, suite : les joueurs à défier (ou dont on peut regarder le duel). */
+    /** Dernière étape de Training : la difficulté du bot ; le duel part au clic. */
+    private void duelBots(Duels d, Duels.Prefs pr) {
+        MapPick map = pr.map.vote() ? MapPick.RANDOM : pr.map;
+        fitText(0, 0.34, 0.02, pr.kit.colored() + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds)
+                + " <dark_gray>·</dark_gray> <gray>" + map.label(), 0.26, 3);
+        BotLevel[] levels = BotLevel.values();
+        for (int i = 0; i < levels.length; i++) {
+            BotLevel l = levels[i];
+            double x = (i - (levels.length - 1) / 2.0) * 0.84;
+            double y = -0.14;
+            hot(x, y, 0.76, 0.72, DARK, DARK_HOVER, pr.bot == l ? WHITE : FRAME,
+                    "<gray>Lancer le duel contre le bot " + l.colored() + "<gray>.", () -> {
+                        pr.bot = l;
+                        bar(d.startBot(viewer, pr.kit, pr.rounds, l, map));
+                    });
+            item(x, y + 0.19, 0.03, new ItemStack(l.icon), 0.2);
+            fitText(x, y, 0.02, "<bold>" + l.colored(), 0.28, 0.7);
+            for (int k = 0; k < l.about.length; k++) {
+                fitText(x, y - 0.13 - k * 0.09, 0.02, "<gray>" + l.about[k], 0.18, 0.7);
+            }
+        }
+        fitText(0, -0.66, 0.02, "<dark_gray>Pas d'ELO, rien dans tes stats", 0.19, 3);
+    }
+
+    /** 4e étape, suite : les joueurs à défier (ou dont on peut regarder le duel). */
     private void duelPlayers(Duels d, Duels.Prefs pr) {
         UUID me = viewer.getUniqueId();
         boolean smp = pr.kit.stake();
         fitText(0, 0.34, 0.02, "<gray>Défi : " + pr.kit.colored() + (smp ? (pr.mise ? " <gold>avec mise" : " <gray>sans mise") : "")
-                + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds), 0.24, 3);
+                + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds) + " <dark_gray>·</dark_gray> <gray>" + pr.map.label(), 0.24, 3);
         List<UUID> players = d.challengeable(viewer);
-        if (smp) {
-            // Avec le stuff du SMP : seulement ceux qui sont au lobby
-            players.removeIf(u -> Bukkit.getPlayer(u) == null);
-        }
         Set<UUID> friends = plugin.friends() == null ? Set.of() : plugin.friends().friendIds(me);
         int per = 10;
         int pages = Math.max(1, (players.size() + per - 1) / per);
         duelPage = Math.min(duelPage, pages - 1);
+        double top = 0.18;
         if (players.isEmpty()) {
             fitText(0, 0.02, 0.02, "<gray>Personne d'autre en ligne pour le moment.", 0.24, 3);
+            if (!smp) {
+                fitText(0, -0.1, 0.02, "<dark_gray>En attendant : Training, contre un bot", 0.2, 3);
+            }
         }
         int from = duelPage * per;
         for (int i = 0; i < per && from + i < players.size(); i++) {
             UUID u = players.get(from + i);
             double x = i < 5 ? -0.86 : 0.86;
-            double y = 0.18 - (i % 5) * 0.14;
+            double y = top - (i % 5) * 0.14;
             String name = d.nameOf(u);
             String n = Text.escape(name);
             String server = d.serverOf(u);
             rect(x, y, 1.56, BH + 0.02, 0.008, DARK);
             head(x - 0.7, y, 0.02, u, name, 0.08);
             fitText(x - 0.2, y + 0.003, 0.02, (friends.contains(u) ? "<green>" : "<white>") + n
-                    + (server != null ? " <dark_gray>" + Text.escape(server) : ""), 0.21, 0.72);
+                    + (server != null ? " <dark_gray>·</dark_gray> <#9ecbff>" + Text.escape(server) : ""), 0.21, 0.72);
             if (d.inDuel(u)) {
                 button(x + 0.56, y, 0.38, "<aqua>Regarder", "<gray>Regarder le duel de " + n + ".", () -> bar(d.spectate(viewer, u)));
-            } else if (smp && Boolean.FALSE.equals(d.smpStuff(u))) {
+            } else if (smp && server == null && Boolean.FALSE.equals(d.smpStuff(u))) {
                 fitText(x + 0.56, y + 0.003, 0.02, "<dark_gray>Pas de stuff", 0.17, 0.4);
             } else {
                 button(x + 0.56, y, 0.38, "Défier", "<gray>Défier " + n + " : " + pr.kit.colored()
-                        + (smp ? (pr.mise ? " <gold>avec mise" : " <gray>sans mise") : "") + "<gray>, " + rounds(pr.rounds) + ".", () -> {
-                    String err = smp ? d.challenge(viewer, name, pr.kit, pr.rounds, pr.mise) : d.challenge(viewer, name, pr.kit, pr.rounds);
+                        + (smp ? (pr.mise ? " <gold>avec mise" : " <gray>sans mise") : "") + "<gray>, " + rounds(pr.rounds) + "."
+                        + (server != null ? "\n<gray>Sa demande arrive dans le chat, sur " + Text.escape(server) + "." : ""), () -> {
+                    String err = d.challenge(viewer, name, pr.kit, pr.rounds, pr.mise, pr.map);
                     bar(err);
                     if (err == null) {
                         sound(Sound.ITEM_TRIDENT_RETURN, 0.6f, 1.4f);
@@ -1071,8 +1435,9 @@ final class WorldHub extends WorldMenu {
             } else if (plugin.isLobby()) {
                 Duels.Prefs pr = duels.prefs(viewer.getUniqueId());
                 button(x, y, cw, "Le défier en duel", "<gray>" + pr.kit.colored() + (pr.kit.stake() ? (pr.mise ? " <gold>avec mise" : " <gray>sans mise") : "")
-                        + "<gray>, " + (pr.rounds == 1 ? "1 manche" : pr.rounds + " manches") + " (à changer dans Jouer, Duels).", () -> {
-                    String err = pr.kit.stake() ? duels.challenge(viewer, name, pr.kit, pr.rounds, pr.mise) : duels.challenge(viewer, name, pr.kit, pr.rounds);
+                        + "<gray>, " + (pr.rounds == 1 ? "1 manche" : pr.rounds + " manches") + ", " + duels.fit(pr.kit, pr.map).label()
+                        + " (à changer dans Jouer, Duels).", () -> {
+                    String err = duels.challenge(viewer, name, pr.kit, pr.rounds, pr.mise, pr.map);
                     bar(err);
                     if (err == null) {
                         show(Tab.PLAY);
@@ -1117,14 +1482,14 @@ final class WorldHub extends WorldMenu {
     }
 
     /** Une erreur (ou rien) dans la barre d'action. */
-    private void bar(String error) {
+    void bar(String error) {
         if (error != null) {
             viewer.sendActionBar(Text.mm("<yellow>" + Text.escape(error)));
             sound(Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f);
         }
     }
 
-    private void pickSound() {
+    void pickSound() {
         sound(Sound.UI_BUTTON_CLICK, 0.3f, 1.4f);
     }
 
@@ -1152,20 +1517,21 @@ final class WorldHub extends WorldMenu {
         double lx = -0.88;
         double lw = 1.6;
         header(lx, 0.6, "Mes niveaux");
-        Kit[] kits = Kit.playable().toArray(new Kit[0]);
+        Kit[] kits = Kit.ranked().toArray(new Kit[0]);
+        double step = Math.min(0.108, 1.08 / kits.length);
         for (int i = 0; i < kits.length; i++) {
             Kit k = kits[i];
-            double y = 0.46 - i * 0.108;
+            double y = 0.47 - i * step;
             Duels.KitStats ks = st.peek(k);
             boolean on = rankKit == k;
             String tip = (ks == null ? "<gray>Pas encore de duel classé dans ce kit." : "<green>" + ks.wins + " victoire" + (ks.wins > 1 ? "s" : "")
                     + " <dark_gray>·</dark_gray> <red>" + ks.losses + " défaite" + (ks.losses > 1 ? "s" : "")) + "\n<gray>Clique : le classement " + k.label + ".";
-            hot(lx, y, lw, 0.095, on ? BTN_DARK : DARK, DARK_HOVER, on ? WHITE : FRAME, tip, () -> {
+            hot(lx, y, lw, step - 0.016, on ? BTN_DARK : DARK, DARK_HOVER, on ? WHITE : FRAME, tip, () -> {
                 rankKit = rankKit == k ? null : k;
                 pickSound();
                 render();
             });
-            item(lx - lw / 2 + 0.07, y, 0.03, new ItemStack(k.icon), 0.07);
+            item(lx - lw / 2 + 0.07, y, 0.03, new ItemStack(k.icon), step * 0.66);
             fitText(lx - 0.42, y + 0.003, 0.02, "<white>" + k.label, 0.2, 0.5);
             fitText(lx + 0.2, y + 0.003, 0.02, ks == null ? "<dark_gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.2, 0.46);
             rightText(lx + lw / 2 - 0.05, y + 0.003, 0.02, ks == null ? "<dark_gray>-" : "<gray>" + ks.elo, 0.2);
@@ -1220,14 +1586,62 @@ final class WorldHub extends WorldMenu {
     private void duelStarting(Duels d, Match m) {
         UUID me = viewer.getUniqueId();
         int myTeam = m.team(me);
+        if (m.state() == Match.State.VOTING) {
+            duelVote(d, m);
+            return;
+        }
         text(0, 0.5, 0.02, "<#ff5c9e><bold>⚔ DUEL", 0.6);
         fitText(0, 0.3, 0.02, m.kit().colored() + " <dark_gray>·</dark_gray> <gray>" + (m.rounds() == 1 ? "1 manche" : m.rounds() + " manches")
                 + (m.ranked() ? " <dark_gray>·</dark_gray> <gold>classé" : ""), 0.3, 3);
         fitText(0, 0.12, 0.02, "<white>" + Text.escape(m.teamNames(myTeam)) + " <gray>contre <white>" + Text.escape(m.teamNames(1 - myTeam)), 0.34, 3.2);
-        fitText(0, -0.02, 0.02, "<gray>Arène : <white>" + m.theme().label, 0.26, 3);
-        String c = m.state() == Match.State.WAITING ? "<gray>En attente des joueurs…" : m.countdown() <= 0 ? "<#ff8fb8><bold>C'est parti !"
-                : "<yellow><bold>" + m.countdown();
+        fitText(0, -0.02, 0.02, m.theme() == null ? "<gray>Map : <white>au vote" : "<gray>Map : <white>" + m.theme().label, 0.26, 3);
+        if (m.state() == Match.State.COUNTDOWN && m.countdown() <= 0) {
+            // La même barre que dans l'arène, où elle continue jusqu'à 100 %
+            int part = m.loading();
+            text(0, -0.26, 0.02, "<white><bold>Chargement de l'arène", 0.32);
+            rect(0, -0.42, 1.62, 0.076, 0.006, PANEL_EDGE);
+            rect(0, -0.42, 1.6, 0.056, 0.008, DARK);
+            if (part > 0) {
+                double w = 1.6 * part / 100;
+                rect(-0.8 + w / 2, -0.42, w, 0.056, 0.012, LOADING_PINK);
+            }
+            text(0, -0.55, 0.02, "<#ff8fb8><bold>" + part + " %", 0.3);
+            return;
+        }
+        String c = m.state() == Match.State.WAITING ? "<gray>En attente des joueurs…" : "<yellow><bold>" + m.countdown();
         text(0, -0.3, 0.02, c, m.state() == Match.State.WAITING ? 0.28 : 0.7);
+    }
+
+    /** Vote de la map, juste avant le duel : un clic pour voter, un autre pour changer d'avis. */
+    private void duelVote(Duels d, Match m) {
+        UUID me = viewer.getUniqueId();
+        MapPick mine = m.voted(me);
+        text(0, 0.52, 0.02, "<#ff5c9e><bold>Vote pour la map", 0.5);
+        int myTeam = m.team(me);
+        fitText(0, 0.35, 0.02, m.kit().colored() + " <dark_gray>·</dark_gray> <white>" + Text.escape(m.teamNames(myTeam)) + " <gray>contre <white>"
+                + Text.escape(m.teamNames(1 - myTeam)), 0.26, 3.2);
+        List<ArenaTheme> maps = m.choices().stream().map(MapPick::theme).filter(java.util.Objects::nonNull).toList();
+        mapCards(maps, -0.02, t -> mine != null && mine.theme() == t, t -> voteCount(m.votes(MapPick.of(t))), t -> "<gray>Voter pour <white>" + t.label + "</white>.",
+                t -> castVote(d, MapPick.of(t)));
+        boolean random = MapPick.RANDOM.equals(mine);
+        hot(0, -0.54, 1.5, 0.2, DARK, DARK_HOVER, random ? WHITE : FRAME, "<gray>Voter pour une map tirée au sort.", () -> castVote(d, MapPick.RANDOM));
+        String count = voteCount(m.votes(MapPick.RANDOM));
+        fitText(0, -0.537, 0.02, "<#9edcff><bold>Aléatoire</bold>" + (count == null ? "" : "  " + count), 0.26, 1.4);
+        voteLeft = m.voteSeconds();
+        voteLine = text(0, -0.74, 0.02, voteText(), 0.26);
+    }
+
+    private static String voteCount(int n) {
+        return n == 0 ? null : "<yellow>" + n + (n > 1 ? " votes" : " vote");
+    }
+
+    private String voteText() {
+        return "<gray>Fin du vote dans <yellow>" + voteLeft + " s";
+    }
+
+    private void castVote(Duels d, MapPick pick) {
+        pickSound();
+        bar(d.vote(viewer, pick));
     }
 
     /** Fin du duel : victoire ou défaite, ELO, revanche, retour au serveur d'où l'on vient. */
@@ -1244,6 +1658,8 @@ final class WorldHub extends WorldMenu {
         } else if (r.kit().stake()) {
             fitText(0, 0.14, 0.02, r.won() ? "<gold>Tu remportes la mise (" + Text.escape(r.stake() == null ? "" : r.stake()) + ") : elle t'attend au SMP"
                     : "<red>La mise part chez l'adversaire <dark_gray>·</dark_gray> <gray>ton vrai inventaire n'a pas bougé", 0.24, 3.2);
+        } else if (r.bot() != null) {
+            fitText(0, 0.14, 0.02, "<gray>Entraînement : rien ne compte dans tes stats", 0.24, 3);
         } else {
             fitText(0, 0.14, 0.02, "<gray>Non classé : pas d'ELO en jeu", 0.24, 3);
         }

@@ -7,3 +7,5 @@ out/
 run/
 *.log
 .claude/
+# Maps achetées : jamais dans le dépôt
+XSMP-arenes*.zip

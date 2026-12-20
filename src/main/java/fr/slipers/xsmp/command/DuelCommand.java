@@ -1,8 +1,11 @@
 package fr.slipers.xsmp.command;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.duel.ArenaTheme;
+import fr.slipers.xsmp.duel.BotLevel;
 import fr.slipers.xsmp.duel.Duels;
 import fr.slipers.xsmp.duel.Kit;
+import fr.slipers.xsmp.duel.MapPick;
 import fr.slipers.xsmp.social.Friends;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
@@ -18,13 +21,14 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * {@code /duel <joueur> [kit] [1|3|5]} : défier quelqu'un, où qu'il soit sur le réseau (sans kit : liste cliquable).
- * Et : accepter, refuser, annuler, revanche, rester, regarder, file, quitter, stats, kit (éditeur), reglage.
+ * {@code /duel <joueur> [kit] [1|3|5] [map]} : défier quelqu'un, où qu'il soit sur le réseau (sans kit : liste cliquable).
+ * Et : accepter, refuser, annuler, revanche, rester, regarder, file, quitter, stats, kit (éditeur), reglage, bot,
+ * vote (la map).
  */
 public final class DuelCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("accepter", "refuser", "annuler", "revanche", "rester", "retour", "regarder",
-            "file", "quitter", "stats", "kit", "reglage", "enjeu", "recuperer");
+            "file", "quitter", "stats", "kit", "reglage", "enjeu", "recuperer", "bot", "training", "vote");
 
     private final XSMPPlugin plugin;
 
@@ -66,6 +70,8 @@ public final class DuelCommand implements TabExecutor {
             case "annuler", "cancel" -> d.cancelOutgoing(p);
             case "revanche", "rematch" -> d.askRematch(p);
             case "rester" -> d.stay(p);
+            case "bot", "training", "entrainement" -> bot(p, d, args);
+            case "vote" -> report(p, d.vote(p, MapPick.parse(arg)));
             case "enjeu", "stake", "mise" -> {
                 if (arg == null) {
                     Text.send(p, "<prefix><gray>Usage : <white>/duel enjeu <joueur> [1|3|5]</white> <dark_gray>·</dark_gray> chacun mise des objets,"
@@ -79,7 +85,7 @@ public final class DuelCommand implements TabExecutor {
                             // 1 manche
                         }
                     }
-                    report(p, d.challenge(p, arg, Kit.STAKE, rounds, true));
+                    report(p, d.challenge(p, arg, Kit.STAKE, rounds, true, MapPick.RANDOM));
                 }
             }
             case "recuperer", "récupérer", "claim" -> {
@@ -120,7 +126,7 @@ public final class DuelCommand implements TabExecutor {
                     d.leaveQueue(p);
                     Text.send(p, "<prefix><gray>Tu as quitté la file d'attente.");
                 } else {
-                    String err = d.joinQueue(p, kit, size, ranked, d.prefs(p.getUniqueId()).rounds);
+                    String err = d.joinQueue(p, kit, size, ranked, d.prefs(p.getUniqueId()).rounds, d.prefs(p.getUniqueId()).map);
                     report(p, err);
                     if (err == null) {
                         Text.send(p, "<prefix>En file d'attente : " + kit.colored() + " <gray>(" + size + " contre " + size + ", " + (ranked ? "classé" : "non classé") + ")");
@@ -188,7 +194,34 @@ public final class DuelCommand implements TabExecutor {
         return true;
     }
 
-    /** {@code /duel <joueur> [kit] [manches] [mise]} : sans kit ou sans manches, choix cliquables dans le chat. */
+    /** {@code /duel bot [difficulté] [kit] [1|3|5] [map]}, dans n'importe quel ordre ; ce qui manque : les derniers choix du menu. */
+    private void bot(Player p, Duels d, String[] args) {
+        Duels.Prefs pr = d.prefs(p.getUniqueId());
+        BotLevel level = pr.bot;
+        Kit kit = pr.kit.stake() ? Kit.SWORD : pr.kit;
+        MapPick map = pr.map;
+        int rounds = pr.rounds;
+        for (int i = 1; i < args.length; i++) {
+            BotLevel l = BotLevel.parse(args[i]);
+            Kit k = Kit.parse(args[i]);
+            MapPick m = MapPick.parse(args[i]);
+            if (l != null) {
+                level = l;
+            } else if (List.of("1", "3", "5").contains(args[i])) {
+                rounds = Integer.parseInt(args[i]);
+            } else if (k != null) {
+                kit = k;
+            } else if (m != null) {
+                map = m;
+            } else {
+                Text.send(p, "<prefix><gray>Usage : <white>/duel bot [facile|moyen|difficile|expert] [kit] [1|3|5] [map]");
+                return;
+            }
+        }
+        report(p, d.startBot(p, kit, rounds, level, map));
+    }
+
+    /** {@code /duel <joueur> [kit] [manches] [map] [mise]} : ce qui manque se choisit en cliquant dans le chat. */
     private void challenge(Player p, String[] args) {
         Duels d = duels();
         String target = args[0];
@@ -239,16 +272,39 @@ public final class DuelCommand implements TabExecutor {
         } catch (NumberFormatException e) {
             rounds = 1;
         }
-        // Kit SMP au lobby : « mise » en dernier pour un duel avec mise
-        boolean mise = args.length > 3 && (args[3].equalsIgnoreCase("mise") || args[3].equalsIgnoreCase("enjeu"));
-        report(p, kit.stake() ? d.challenge(p, target, kit, rounds, mise || !plugin.isLobby()) : d.challenge(p, target, kit, rounds));
+        // Ensuite : la map, et « mise » (kit SMP au lobby) pour un duel avec mise
+        boolean mise = false;
+        MapPick map = null;
+        for (int i = 3; i < args.length; i++) {
+            mise |= args[i].equalsIgnoreCase("mise") || args[i].equalsIgnoreCase("enjeu");
+            MapPick m = MapPick.parse(args[i]);
+            map = m == null ? map : m;
+        }
+        if (map == null && !kit.stake()) {
+            StringBuilder line = new StringBuilder("<prefix>" + kit.colored() + " contre <white>" + t + "</white> : quelle map ?  ");
+            List<MapPick> picks = new ArrayList<>(List.of(MapPick.VOTE, MapPick.RANDOM));
+            for (ArenaTheme a : d.maps(kit)) {
+                picks.add(MapPick.of(a));
+            }
+            for (MapPick m : picks) {
+                line.append("<click:run_command:'/duel ").append(t).append(' ').append(kit.key).append(' ').append(rounds).append(' ').append(m.key())
+                        .append("'>").append(m.theme() == null ? "<#ff8fb8>" : "<aqua>").append('[')
+                        .append(m.vote() ? "Vote" : m.theme() == null ? "Aléatoire" : m.label()).append("]</click> ");
+            }
+            Text.send(p, line.toString());
+            return;
+        }
+        report(p, d.challenge(p, target, kit, rounds, mise || !plugin.isLobby(), map));
     }
 
     private void help(Player p) {
         Text.send(p, "<prefix><white>Duels</white> <gray>(ils ont lieu au lobby, puis tu reviens ici)");
-        Text.send(p, "<gray>  /duel <joueur> <dark_gray>— défier quelqu'un (kit et manches au choix)");
+        Text.send(p, "<gray>  /duel <joueur> <dark_gray>— défier quelqu'un (kit, manches et map au choix)");
         if (plugin.isLobby()) {
             Text.send(p, "<gray>  /duel <joueur> smp <manches> [mise] <dark_gray>— avec une copie de vos stuffs du SMP");
+        }
+        if (plugin.isLobby()) {
+            Text.send(p, "<gray>  /duel bot [difficulté] [kit] [manches] [map] <dark_gray>— s'entraîner contre un bot");
         }
         Text.send(p, "<gray>  /duel accepter | refuser <joueur> <dark_gray>— répondre à un défi");
         Text.send(p, "<gray>  /duel regarder <joueur> <dark_gray>— regarder son duel");
@@ -266,7 +322,22 @@ public final class DuelCommand implements TabExecutor {
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> out = new ArrayList<>();
         String last = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
-        if (args.length == 1) {
+        Duels duels = duels();
+        if (args.length > 1 && (args[0].equalsIgnoreCase("bot") || args[0].equalsIgnoreCase("training"))) {
+            for (BotLevel l : BotLevel.values()) {
+                out.add(l.key);
+            }
+            for (Kit k : Kit.playable()) {
+                out.add(k.key);
+            }
+            out.addAll(List.of("1", "3", "5"));
+            maps(duels, null, out);
+            out.removeAll(List.of(args).subList(1, args.length - 1));
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("vote")) {
+            Kit k = sender instanceof Player p && duels != null && duels.match(p.getUniqueId()) != null ? duels.match(p.getUniqueId()).kit() : null;
+            maps(duels, k, out);
+            out.remove(MapPick.VOTE.key());
+        } else if (args.length == 1) {
             out.addAll(SUBS);
             names(sender, out);
         } else if (args.length == 2) {
@@ -274,7 +345,7 @@ public final class DuelCommand implements TabExecutor {
             switch (sub) {
                 case "accepter", "refuser", "regarder", "stats", "enjeu" -> names(sender, out);
                 case "file", "kit" -> {
-                    for (Kit k : Kit.playable()) {
+                    for (Kit k : sub.equals("kit") ? Kit.playable().stream().filter(Kit::editable).toList() : Kit.ranked()) {
                         out.add(k.key);
                     }
                     if (sub.equals("kit")) {
@@ -299,12 +370,24 @@ public final class DuelCommand implements TabExecutor {
                 out.addAll(List.of("1v1", "2v2", "nonclasse"));
             } else if (args.length == 3 && (!SUBS.contains(sub) || sub.equals("enjeu"))) {
                 out.addAll(List.of("1", "3", "5"));
-            } else if (args.length == 4 && !SUBS.contains(sub) && plugin.isLobby() && Kit.parse(args[1]) == Kit.STAKE) {
-                out.addAll(List.of("mise", "sansmise"));
+            } else if (args.length >= 4 && !SUBS.contains(sub)) {
+                if (plugin.isLobby() && Kit.parse(args[1]) == Kit.STAKE) {
+                    out.addAll(List.of("mise", "sansmise"));
+                }
+                maps(duels, Kit.parse(args[1]), out);
             }
         }
         out.removeIf(s -> !s.toLowerCase(Locale.ROOT).startsWith(last));
         return out;
+    }
+
+    /** Les maps de ce kit (null : toutes), « aleatoire » et « vote ». */
+    private static void maps(Duels d, Kit kit, List<String> out) {
+        if (d != null) {
+            (kit == null ? d.themes() : d.maps(kit)).forEach(t -> out.add(t.key()));
+            out.add(MapPick.RANDOM.key());
+            out.add(MapPick.VOTE.key());
+        }
     }
 
     private void names(CommandSender sender, List<String> out) {

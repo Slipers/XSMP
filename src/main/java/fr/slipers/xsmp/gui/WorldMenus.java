@@ -137,10 +137,11 @@ public final class WorldMenus implements Listener {
     /**
      * {@code gameBars} : barres du jeu cachées pendant le menu, avec le boss à qui elles appartiennent (null : raid,
      * dragon) ; {@code curtain} : rideau du fondu au noir (null si la caméra part de ses yeux) ; {@code animate} :
-     * descente animée dans la grotte (réglage du joueur).
+     * descente animée dans la grotte (réglage du joueur) ; {@code dark} : il arrive d'un duel, l'écran déjà noir, et la
+     * caméra prend son temps pour descendre jusqu'au menu.
      */
     private record Open(WorldMenu menu, Display seat, Display camera, Location back, Map<BossBar, Entity> gameBars,
-                        LushCave cave, TextDisplay curtain, boolean animate) {
+                        LushCave cave, TextDisplay curtain, boolean animate, boolean dark) {
     }
 
     private final XSMPPlugin plugin;
@@ -276,9 +277,55 @@ public final class WorldMenus implements Listener {
         }
     }
 
+    /** Écran gardé noir jusqu'à l'ouverture du menu (retour d'un duel). */
+    private final Map<UUID, TextDisplay> blackouts = new HashMap<>();
+
+    /** Joueurs aveuglés le temps d'un voyage (avant que le rideau et la caméra n'arrivent chez eux). */
+    private final java.util.Set<UUID> veiled = new java.util.HashSet<>();
+
+    private void unveil(Player p) {
+        if (veiled.remove(p.getUniqueId())) {
+            p.removePotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS);
+        }
+    }
+
+    /** L'écran de ce joueur est noir là où il est ; le prochain menu s'ouvrira du noir, la caméra descendant jusqu'à lui. */
+    public void blackout(Player p) {
+        UUID id = p.getUniqueId();
+        TextDisplay c = curtain(p, p.getEyeLocation());
+        c.setBackgroundColor(Color.fromARGB(255, 0, 0, 0));
+        Camera.hideHands(p, true);
+        Camera.fakeSpectator(p, true);
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS,
+                org.bukkit.potion.PotionEffect.INFINITE_DURATION, 0, true, false, false));
+        veiled.add(id);
+        TextDisplay old = blackouts.put(id, c);
+        if (old != null) {
+            old.remove();
+        }
+        // Jamais coincé dans le noir si le menu ne s'ouvre pas
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (blackouts.remove(id, c)) {
+                c.remove();
+                if (p.isOnline()) {
+                    unveil(p);
+                    if (!open.containsKey(id)) {
+                        Camera.hideHands(p, false);
+                        Camera.fakeSpectator(p, false);
+                    }
+                }
+            }
+        }, 300L);
+    }
+
     /** Ferme le menu même au lobby (départ en duel...). */
     public void forceClose(Player p) {
         close(p, true, false);
+    }
+
+    /** Pareil, mais sans le remettre à sa place d'avant : celui qui appelle l'envoie où il faut. */
+    public void leaveInPlace(Player p) {
+        close(p, true, false, false);
     }
 
     private String open(Player p, WorldHub.Tab tab, MenuScene.Theme theme) {
@@ -331,8 +378,19 @@ public final class WorldMenus implements Listener {
         // Grotte autour de lui : un rideau, transparent pour l'instant, pour le fondu au noir
         // Animation coupée dans ses paramètres : le menu s'ouvre directement dans la grotte
         boolean animate = plugin.settings().get(p, PlayerSettings.Setting.MENU_INTRO);
-        TextDisplay curtain = cave.fromEyes() || !animate ? null : curtain(p, p.getEyeLocation());
-        Open session = new Open(hub, seat, camera, back, new HashMap<>(), cave, curtain, animate);
+        TextDisplay black = blackouts.remove(p.getUniqueId());
+        if (black != null && !black.isValid()) {
+            // Posé à l'instant de son arrivée, il a pu disparaître pendant que la zone finissait de charger : un neuf
+            black.remove();
+            black = curtain(p, p.getEyeLocation());
+            black.setBackgroundColor(Color.fromARGB(255, 0, 0, 0));
+        }
+        boolean dark = animate && black != null;
+        TextDisplay curtain = dark ? black : cave.fromEyes() || !animate ? null : curtain(p, p.getEyeLocation());
+        if (black != null && !dark) {
+            black.remove();
+        }
+        Open session = new Open(hub, seat, camera, back, new HashMap<>(), cave, curtain, animate, dark);
         UUID id = p.getUniqueId();
         open.put(id, session);
         settling.add(id);
@@ -376,6 +434,7 @@ public final class WorldMenus implements Listener {
             Text.send(p, "<prefix><red>Le menu plein écran ne marche pas sur ce serveur.");
             return;
         }
+        unveil(p); // sa vue passe par la caméra : c'est le rideau qui fait le noir
         boolean seated;
         busy = true;
         try {
@@ -428,9 +487,13 @@ public final class WorldMenus implements Listener {
                 session.camera.setTeleportDuration(2);
                 p.playSound(session.camera.getLocation(), Sound.BLOCK_ROOTED_DIRT_BREAK, 0.8f, 0.7f);
                 double drop = start.getY() - end.getY();
-                intros.put(id, new Intro(start, end, yaw, (int) Math.round(20 + drop), 28f));
+                intros.put(id, new Intro(start, end, yaw, (int) Math.round(session.dark ? 34 + drop : 20 + drop), 28f));
+                if (session.dark) {
+                    session.curtain.setTeleportDuration(2);
+                    fades.put(id, 7); // déjà dans le noir : il s'efface pendant la descente
+                }
             } else {
-                fades.put(id, 0); // grotte autour de lui : construite dans le noir (voir fade)
+                fades.put(id, session.dark ? 3 : 0); // grotte autour de lui : construite dans le noir (voir fade)
             }
         }, 1L);
     }
@@ -469,7 +532,14 @@ public final class WorldMenus implements Listener {
         fades.put(id, step);
         TextDisplay c = o.curtain;
         if (c == null || !c.isValid()) {
+            // Plus de rideau : pas de fondu, mais le décor, le menu et la caméra se mettent en place quand même
             fades.remove(id);
+            intros.remove(id);
+            o.camera.setTeleportDuration(0);
+            o.camera.teleport(o.cave.eye());
+            o.cave.show(p);
+            o.menu.render();
+            Camera.set(p, o.camera);
             return;
         }
         if (step <= 3) {
@@ -485,9 +555,9 @@ public final class WorldMenus implements Listener {
         } else if (step == 6) {
             o.camera.setTeleportDuration(2);
             c.setTeleportDuration(2);
-        } else if (step == 8) {
+        } else if (step == 8 && !o.cave.fromEyes()) {
             Location eye = o.cave.eye();
-            intros.put(id, new Intro(o.cave.start(), eye, eye.getYaw(), 24, 8f));
+            intros.put(id, new Intro(o.cave.start(), eye, eye.getYaw(), o.dark ? 46 : 24, 8f));
             p.playSound(o.cave.start(), Sound.BLOCK_MOSS_PLACE, 0.9f, 0.8f);
         } else if (step > 8 && step < 13) {
             c.setBackgroundColor(Color.fromARGB(255 * (13 - step) / 5, 0, 0, 0));
@@ -592,6 +662,7 @@ public final class WorldMenus implements Listener {
         intros.remove(p.getUniqueId());
         settling.remove(p.getUniqueId());
         fades.remove(p.getUniqueId());
+        lost.remove(p.getUniqueId());
         Depart dep = departs.remove(p.getUniqueId());
         if (dep != null) {
             dep.curtain().remove();
@@ -643,6 +714,9 @@ public final class WorldMenus implements Listener {
         }
     }
 
+    /** Depuis combien de ticks son siège manque, quand le menu ne peut pas se fermer (au lobby). */
+    private final Map<UUID, Integer> lost = new HashMap<>();
+
     private void tick() {
         ticks++;
         if (open.isEmpty()) {
@@ -672,12 +746,18 @@ public final class WorldMenus implements Listener {
             if (settling.contains(id)) {
                 continue; // pas encore installé sur le siège (voir settle)
             }
-            if (!o.seat.isValid() || !o.seat.getPassengers().contains(p)) {
-                close(p);
+            if (!o.seat.isValid() || !o.camera.isValid() || !o.seat.getPassengers().contains(p)) {
+                if (!locked(p)) {
+                    close(p);
+                } else if (lost.merge(id, 1, Integer::sum) > 20) {
+                    close(p, false, false); // au lobby, il se rouvre aussitôt (jamais figé sur un siège disparu)
+                }
                 continue;
             }
+            lost.remove(id);
             if (ticks % 20 == 0) {
                 Camera.hideHands(p, true); // un objet ramassé ou changé réapparaîtrait sinon
+                Camera.set(p, o.camera); // au cas où son jeu l'aurait perdue
             }
             Depart dep = departs.get(id);
             if (dep != null) {
@@ -900,14 +980,40 @@ public final class WorldMenus implements Listener {
         typing.remove(event.getPlayer().getUniqueId());
         close(event.getPlayer(), false, true);
         lastHurt.remove(event.getPlayer().getUniqueId());
+        veiled.remove(event.getPlayer().getUniqueId());
         BossBars.forget(event.getPlayer().getUniqueId());
+    }
+
+    /** Décors à renvoyer (un tronçon vient d'arriver par-dessus). */
+    private final java.util.Set<UUID> redo = new java.util.HashSet<>();
+
+    /**
+     * Un tronçon arrive chez lui pendant que le menu est ouvert : il effacerait le décor, et tout ce qui a été envoyé
+     * avant lui a pu se perdre. Au tick suivant, le décor et la caméra lui sont redonnés.
+     */
+    @EventHandler
+    public void onChunkSent(io.papermc.paper.event.packet.PlayerChunkLoadEvent event) {
+        Player p = event.getPlayer();
+        UUID id = p.getUniqueId();
+        Open o = open.get(id);
+        if (o == null || !o.cave.covers(event.getChunk().getX(), event.getChunk().getZ()) || !redo.add(id)) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            redo.remove(id);
+            if (open.get(id) == o && p.isOnline() && !settling.contains(id) && o.camera.isValid()) {
+                o.cave.show(p);
+                Camera.set(p, o.camera);
+            }
+        }, 1L);
     }
 
     /** Entités d'un menu restées dans un chunk (normalement jamais sauvegardées) : supprimées au chargement. */
     @EventHandler
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         for (Entity e : event.getEntities()) {
-            if (e.getPersistentDataContainer().has(tag)) {
+            // Les nôtres ne s'enregistrent jamais : celui d'un menu ouvert pendant que la zone finissait de charger reste
+            if (e.isPersistent() && e.getPersistentDataContainer().has(tag)) {
                 e.remove();
             }
         }

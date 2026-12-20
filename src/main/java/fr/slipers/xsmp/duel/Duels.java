@@ -21,6 +21,8 @@ import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -132,13 +134,15 @@ public final class Duels implements Listener {
 
     private final Map<UUID, Stats> stats = new HashMap<>();
     private final Map<UUID, Map<Kit, Map<Integer, Integer>>> layouts = new HashMap<>();
+    /** Le kit composé par chaque joueur (voir {@link CustomKit}). */
+    private final Map<UUID, CustomKit> customs = new HashMap<>();
 
     // ── Défis (sur le serveur du joueur défié) ──
     /** {@code mise} : duel avec le stuff du SMP et une mise (sinon, chacun se bat avec une copie de son stuff, rien ne change de main). */
-    public record Challenge(UUID from, String fromName, String fromServer, Kit kit, int rounds, long at, boolean mise) {
+    public record Challenge(UUID from, String fromName, String fromServer, Kit kit, int rounds, long at, boolean mise, MapPick map) {
     }
 
-    public record Outgoing(UUID to, String toName, Kit kit, int rounds, long at, boolean mise) {
+    public record Outgoing(UUID to, String toName, Kit kit, int rounds, long at, boolean mise, MapPick map) {
     }
 
     // ── Kit SMP au lobby : inventaires demandés au SMP ──
@@ -147,11 +151,20 @@ public final class Duels implements Listener {
     /** Les duels avec mise sont-ils permis par le SMP ? */
     private volatile boolean smpStakes = true;
 
-    record PendingSmp(UUID a, String aName, UUID b, String bName, int rounds, boolean mise, long at) {
+    record PendingSmp(UUID a, String aName, UUID b, String bName, int rounds, boolean mise, long at, MapPick map) {
     }
 
     private final Map<String, PendingSmp> pendingSmp = new HashMap<>();
+
+    /** Défi « stuff du SMP » accepté depuis un autre serveur : on attend ce joueur ici pour préparer le duel. */
+    private record Arrival(Challenge challenge, UUID who, String name, String origin, long at) {
+    }
+
+    private final List<Arrival> arrivals = new ArrayList<>();
+    /** Venus d'un autre serveur pour un duel « stuff du SMP » : où les ramener. */
+    private final Map<UUID, String> smpOrigins = new HashMap<>();
     private static final long SMP_TIMEOUT_MS = 10_000;
+    private static final long ARRIVAL_MS = 45_000;
 
     private final Map<UUID, Map<UUID, Challenge>> incoming = new HashMap<>();
     private final Map<UUID, Outgoing> outgoing = new HashMap<>();
@@ -163,7 +176,7 @@ public final class Duels implements Listener {
     /** Groupe de chat (n° du duel) des joueurs et spectateurs d'un duel ; lu par le chat (fil à part). */
     private final Map<UUID, Integer> chatGroup = new ConcurrentHashMap<>();
 
-    public record QueueEntry(Kit kit, int size, boolean ranked, int rounds, long since) {
+    public record QueueEntry(Kit kit, int size, boolean ranked, int rounds, long since, MapPick map) {
     }
 
     private final Map<UUID, QueueEntry> queue = new LinkedHashMap<>();
@@ -171,7 +184,7 @@ public final class Duels implements Listener {
 
     public record Result(int matchId, Kit kit, int rounds, boolean ranked, boolean won, String scoreline, String opponents,
                          int eloBefore, int eloAfter, int games, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
-                         long at, String stake) {
+                         long at, String stake, MapPick map, BotLevel bot) {
     }
 
     private final Map<UUID, Result> results = new HashMap<>();
@@ -180,6 +193,8 @@ public final class Duels implements Listener {
     private final Map<UUID, UUID> pendingSpectate = new HashMap<>();
     private final Map<UUID, String> spectatorOrigin = new HashMap<>();
     private final Map<UUID, Object[]> lastAttacker = new HashMap<>();
+    /** Corps (mannequin) de chaque bot en jeu. */
+    final Map<UUID, Bot> botBodies = new HashMap<>();
 
     /** Choix du menu (kit, manches, 1v1 ou 2v2), gardés d'une ouverture à l'autre. */
     public static final class Prefs {
@@ -188,6 +203,8 @@ public final class Duels implements Listener {
         public int size = 1;
         /** Kit SMP : avec mise (case à cocher, décochée par défaut). */
         public boolean mise;
+        public MapPick map = MapPick.RANDOM;
+        public BotLevel bot = BotLevel.MEDIUM;
     }
 
     private final Map<UUID, Prefs> prefs = new HashMap<>();
@@ -203,6 +220,7 @@ public final class Duels implements Listener {
     public void start() {
         if (lobby) {
             load();
+            ArenaPack.load(plugin);
             arenas.start();
             Bukkit.getPluginManager().registerEvents(arenas, plugin);
         }
@@ -247,6 +265,13 @@ public final class Duels implements Listener {
             }
             if (lobby) {
                 net.on("duel-match", (carrier, b) -> remoteMatch(b));
+                net.on("duel-smp", (carrier, b) -> {
+                    MapPick map = MapPick.parse(b.get("map").getAsString());
+                    UUID from = UUID.fromString(b.get("from").getAsString());
+                    arrivals.add(new Arrival(new Challenge(from, b.get("fromName").getAsString(), self(), Kit.STAKE, b.get("rounds").getAsInt(),
+                            System.currentTimeMillis(), b.get("mise").getAsBoolean(), map == null ? MapPick.RANDOM : map),
+                            UUID.fromString(b.get("player").getAsString()), b.get("name").getAsString(), b.get("origin").getAsString(), System.currentTimeMillis()));
+                });
                 net.on("duel-spectate", (carrier, b) -> {
                     UUID viewer = UUID.fromString(b.get("player").getAsString());
                     pendingSpectate.put(viewer, UUID.fromString(b.get("target").getAsString()));
@@ -263,6 +288,9 @@ public final class Duels implements Listener {
         }
         for (Match m : List.copyOf(matches)) {
             m.stopCinematics();
+            if (m.bot != null) {
+                m.bot.remove();
+            }
             for (Player p : m.members()) {
                 resetPlayer(p);
             }
@@ -282,8 +310,8 @@ public final class Duels implements Listener {
     // ───────────────────────────── Lecture (menu, commandes) ─────────────────────────────
 
     /**
-     * Arènes en rotation (réglage {@code duels.arenes}) : par défaut, la plaine (générée par le code) et l'oasis (modèle
-     * sous licence libre). Les autres thèmes existent toujours et peuvent être remis dans la liste.
+     * Maps proposées (réglage {@code duels.arenes}) : par défaut, la plaine (générée par le code), l'oasis, le dojo, le
+     * Colisée et le Canyon. Les autres thèmes existent toujours et peuvent être remis dans la liste.
      */
     public List<ArenaTheme> themes() {
         List<ArenaTheme> list = new ArrayList<>();
@@ -294,10 +322,59 @@ public final class Duels implements Listener {
             }
         }
         if (list.isEmpty()) {
-            list.add(ArenaTheme.PLAINS);
-            list.add(ArenaTheme.OASIS);
+            list.addAll(List.of(ArenaTheme.PLAINS, ArenaTheme.OASIS, ArenaTheme.DOJO, ArenaTheme.COLOSSEUM, ArenaTheme.CANYON));
+        }
+        // Les maps d'un fichier posé à côté du plugin : proposées sans rien régler
+        for (ArenaTheme t : ArenaTheme.values()) {
+            if (t.added() && !list.contains(t)) {
+                list.add(t);
+            }
         }
         return list;
+    }
+
+    /** Les maps jouables avec ce kit (toujours au moins une). */
+    public List<ArenaTheme> maps(Kit kit) {
+        List<ArenaTheme> list = themes().stream().filter(t -> t.fits(kit)).toList();
+        return list.isEmpty() ? List.of(ArenaTheme.PLAINS) : list;
+    }
+
+    /** Maps favorites de chacun (leur nom court : une map du zip retiré reste notée pour son retour). */
+    private final Map<UUID, Set<String>> favorites = new HashMap<>();
+
+    public boolean favorite(UUID id, ArenaTheme map) {
+        return favorites.getOrDefault(id, Set.of()).contains(map.key());
+    }
+
+    public void toggleFavorite(UUID id, ArenaTheme map) {
+        Set<String> f = favorites.computeIfAbsent(id, k -> new java.util.LinkedHashSet<>());
+        if (!f.remove(map.key())) {
+            f.add(map.key());
+        }
+        dirty = true;
+    }
+
+    /** Les mêmes maps, ses favorites en premier. */
+    public List<ArenaTheme> favoritesFirst(UUID id, List<ArenaTheme> maps) {
+        return maps.stream().sorted(Comparator.comparing(t -> !favorite(id, t))).toList();
+    }
+
+    /** Ce choix, ou « aléatoire » si la map n'est pas proposée avec ce kit. */
+    public MapPick fit(Kit kit, MapPick pick) {
+        return pick == null || pick.theme() != null && !maps(kit).contains(pick.theme()) ? MapPick.RANDOM : pick;
+    }
+
+    /** Vote de la map, juste avant le duel. Renvoie l'erreur à afficher, ou null. */
+    public String vote(Player p, MapPick pick) {
+        Match m = byPlayer.get(p.getUniqueId());
+        if (m == null || m.state != Match.State.VOTING) {
+            return "Pas de vote en ce moment.";
+        }
+        if (pick == null || !m.vote(p.getUniqueId(), pick)) {
+            return "Cette map n'est pas proposée pour ce duel.";
+        }
+        refreshMenus(m.participants());
+        return null;
     }
 
     public boolean isLobby() {
@@ -370,6 +447,11 @@ public final class Duels implements Listener {
         return outgoing.get(id);
     }
 
+    /** Secondes qui restent pour répondre à un défi lancé à {@code at} (0 : expiré). */
+    public static long secondsLeft(long at, long now) {
+        return Math.max(0, (at + CHALLENGE_MS - now + 999) / 1000);
+    }
+
     public QueueEntry queued(UUID id) {
         return queue.get(id);
     }
@@ -378,10 +460,32 @@ public final class Duels implements Listener {
         return (int) queue.values().stream().filter(q -> q.kit() == kit && q.size() == size && q.ranked() == ranked).count();
     }
 
-    /** Joueurs en duel en ce moment (au lobby). */
+    /** Joueurs en duel entre eux en ce moment (au lobby). */
     public int playing() {
-        return (int) byPlayer.values().stream().filter(Match::active).count();
+        return (int) byPlayer.values().stream().filter(m -> m.active() && m.bot == null).count();
     }
+
+    /** Joueurs qui s'entraînent contre un bot en ce moment. */
+    public int training() {
+        return (int) byPlayer.values().stream().filter(m -> m.active() && m.bot != null).count();
+    }
+
+    /** Le kit perso de ce joueur (vide au début) ; après un changement : {@link #customChanged}. */
+    public CustomKit custom(UUID id) {
+        return customs.computeIfAbsent(id, k -> new CustomKit());
+    }
+
+    public void customChanged(Player p) {
+        stats(p.getUniqueId()).name = p.getName();
+        dirty = true;
+    }
+
+    private boolean noCustom(UUID id) {
+        CustomKit c = customs.get(id);
+        return c == null || c.isEmpty();
+    }
+
+    private static final String EMPTY_KIT = "Ton kit perso est vide : compose-le d'abord (au lobby, Jouer → Duels → Kit perso).";
 
     public int queueSize() {
         return queue.size();
@@ -442,16 +546,18 @@ public final class Duels implements Listener {
 
     // ───────────────────────────── Défis ─────────────────────────────
 
-    /** Défie un joueur, où qu'il soit sur le réseau. Renvoie l'erreur à afficher, ou null si le défi est parti. */
-    public String challenge(Player from, String targetName, Kit kit, int rounds) {
-        // Depuis le SMP, le kit « stuff du SMP » est toujours avec mise (/duel enjeu)
-        return challenge(from, targetName, kit, rounds, kit.stake() && !lobby);
-    }
-
-    /** @param mise kit SMP seulement : avec une mise (fenêtre d'échange) ou non. */
-    public String challenge(Player from, String targetName, Kit kit, int rounds, boolean mise) {
+    /**
+     * Défie un joueur, où qu'il soit sur le réseau. Renvoie l'erreur à afficher, ou null si le défi est parti.
+     *
+     * @param mise kit SMP seulement : avec une mise (fenêtre d'échange) ou non. Depuis le SMP, toujours avec.
+     */
+    public String challenge(Player from, String targetName, Kit kit, int rounds, boolean mise, MapPick wanted) {
+        MapPick map = fit(kit, wanted);
         if (!available()) {
             return "Les duels ont lieu au lobby, et aucun lobby n'est joignable pour le moment.";
+        }
+        if (kit.custom() && lobby && noCustom(from.getUniqueId())) {
+            return EMPTY_KIT;
         }
         mise = mise && kit.stake();
         if (kit.stake() && lobby) {
@@ -498,6 +604,8 @@ public final class Duels implements Listener {
         b.addProperty("kit", kit.key);
         b.addProperty("rounds", rounds);
         b.addProperty("mise", mise);
+        b.addProperty("map", map.key());
+        b.addProperty("mapLabel", map.label());
         if (local != null) {
             // Ici même : la réponse tout de suite, plutôt qu'un « défi envoyé » aussitôt refusé
             if (plugin.friends() != null && !plugin.friends().acceptsDuel(target, from.getUniqueId())) {
@@ -507,10 +615,10 @@ public final class Duels implements Listener {
                 return name + " est déjà en duel.";
             }
         }
-        outgoing.put(from.getUniqueId(), new Outgoing(target, name, kit, rounds, System.currentTimeMillis(), mise));
+        outgoing.put(from.getUniqueId(), new Outgoing(target, name, kit, rounds, System.currentTimeMillis(), mise, map));
         Text.send(from, "<prefix><#ff5c9e>⚔</#ff5c9e> Défi envoyé à <white>" + Text.escape(name) + "</white> : " + kit.colored()
                 + (kit.stake() ? (mise ? " <gold>avec mise</gold>" : " <gray>sans mise") : "")
-                + " <gray>· " + rounds + (rounds > 1 ? " manches" : " manche") + ". Il a 60 s pour répondre.");
+                + " <gray>· " + rounds + (rounds > 1 ? " manches" : " manche") + " · " + map.label() + ". Il a 60 s pour répondre.");
         if (local != null) {
             receiveChallenge(b);
         } else {
@@ -540,6 +648,13 @@ public final class Duels implements Listener {
         }
         int rounds = b.get("rounds").getAsInt();
         boolean mise = kit.stake() && (b.has("mise") ? b.get("mise").getAsBoolean() : !lobby);
+        MapPick map = b.has("map") ? MapPick.parse(b.get("map").getAsString()) : MapPick.RANDOM;
+        if (lobby) {
+            map = fit(kit, map);
+        } else if (map == null) {
+            // Une map ajoutée au lobby, inconnue ici : le lobby la retrouvera par son nom
+            map = b.has("mapLabel") ? MapPick.away(b.get("map").getAsString(), b.get("mapLabel").getAsString()) : MapPick.RANDOM;
+        }
         if (plugin.friends() != null && !plugin.friends().acceptsDuel(target, from)) {
             answer(from, "<prefix><gray><white>" + Text.escape(p.getName()) + "</white> n'accepte pas les défis en ce moment.");
             return;
@@ -549,16 +664,20 @@ public final class Duels implements Listener {
             return;
         }
         incoming.computeIfAbsent(target, k -> new LinkedHashMap<>())
-                .put(from, new Challenge(from, fromName, b.get("fromServer").getAsString(), kit, rounds, System.currentTimeMillis(), mise));
+                .put(from, new Challenge(from, fromName, b.get("fromServer").getAsString(), kit, rounds, System.currentTimeMillis(), mise, map));
         String n = Text.escape(fromName);
-        String how = !kit.stake() ? "" : mise ? " · chacun mise des objets de son inventaire du SMP, le gagnant prend tout (on se bat avec une copie de son stuff)"
+        String how = kit.custom() ? " · vous vous battez tous les deux avec son kit" : !kit.stake() ? "" : mise ? " · chacun mise des objets de son inventaire du SMP, le gagnant prend tout (on se bat avec une copie de son stuff)"
                 : " · chacun se bat avec une copie de son stuff du SMP, rien n'est perdu";
         Text.send(p, "<prefix><#ff5c9e>⚔</#ff5c9e> <white>" + n + "</white> te défie en duel" + (mise ? " <gold>à enjeu</gold>" : "") + " : " + kit.colored()
-                + " <gray>· " + rounds + (rounds > 1 ? " manches" : " manche") + how + "</gray>   "
+                + " <gray>· " + rounds + (rounds > 1 ? " manches" : " manche") + " · " + map.label() + how + "</gray>   "
                 + "<click:run_command:'/duel accepter " + n + "'><hover:show_text:'<gray>Accepter le duel'><green><bold>[Accepter]</bold></green></hover></click> "
                 + "<click:run_command:'/duel refuser " + n + "'><hover:show_text:'<gray>Refuser'><red>[Refuser]</red></hover></click>");
         p.playSound(p, Sound.ITEM_TRIDENT_RETURN, 0.8f, 1.2f);
         p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.4f);
+        if (!lobby) {
+            // En pleine partie, le chat se rate facilement
+            p.sendActionBar(Text.mm("<#ff5c9e>⚔</#ff5c9e> <white>" + n + "</white> <gray>te défie en duel : réponds dans le chat"));
+        }
         refreshMenus(List.of(target));
     }
 
@@ -630,6 +749,9 @@ public final class Duels implements Listener {
         if (c == null) {
             return "Aucun défi en cours" + (fromName == null ? "." : " de " + fromName + ".");
         }
+        if (!lobby && plugin.combat() != null && plugin.combat().inCombat(p)) {
+            return "Tu es en plein combat : accepte dès qu'il est fini."; // le défi reste là
+        }
         incoming.get(p.getUniqueId()).remove(c.from());
         if (System.currentTimeMillis() - c.at() > CHALLENGE_MS) {
             return "Ce défi a expiré.";
@@ -644,7 +766,18 @@ public final class Duels implements Listener {
             return "Tu es déjà en duel.";
         }
         if (c.kit().stake() && lobby) {
-            return smpAccept(p, c, challenger);
+            String err = smpAccept(p, c, challenger);
+            if (err == null) {
+                answer(c.from(), accepted(p));
+            }
+            return err;
+        }
+        Network.ServerEntry there = net == null || challenger != null ? null : net.server(where);
+        if (c.kit().stake() && there != null && there.lobby()) {
+            return smpAway(p, c, net);
+        }
+        if (c.kit().stake() && !c.mise()) {
+            return c.fromName() + " n'est plus au lobby.";
         }
         if (c.kit().stake()) {
             // D'abord les mises, ici au SMP ; le duel part au lobby quand les deux ont validé
@@ -670,7 +803,7 @@ public final class Duels implements Listener {
             if (challengerHere && (busy(challenger) || byPlayer.containsKey(c.from()))) {
                 return c.fromName() + " est déjà en duel.";
             }
-            createMatch(c.kit(), c.rounds(), false, teams, names, origins);
+            createMatch(c.kit(), c.rounds(), false, teams, names, origins, c.map());
             if (!challengerHere) {
                 go(c.from(), p.getName());
             }
@@ -683,7 +816,7 @@ public final class Duels implements Listener {
             if (!lobbyName.equals(where)) {
                 origins.put(c.from(), where);
             }
-            JsonObject b = matchBody(c.kit(), c.rounds(), false, teams, names, origins);
+            JsonObject b = matchBody(c.kit(), c.rounds(), false, teams, names, origins, c.map());
             net.toServer("@lobby", "duel-match", b, true);
             Text.send(p, "<prefix><#ff5c9e>⚔</#ff5c9e> Duel contre <white>" + Text.escape(c.fromName()) + "</white> : direction le lobby !");
             net.connect(p, "@lobby");
@@ -691,8 +824,75 @@ public final class Duels implements Listener {
                 go(c.from(), p.getName());
             }
         }
-        answer(c.from(), "<prefix><#ff5c9e>⚔</#ff5c9e> <white>" + Text.escape(p.getName()) + "</white> a accepté ton défi !");
+        answer(c.from(), accepted(p));
         return null;
+    }
+
+    private static String accepted(Player p) {
+        return "<prefix><#ff5c9e>⚔</#ff5c9e> <white>" + Text.escape(p.getName()) + "</white> a accepté ton défi !";
+    }
+
+    /** SMP : défi « stuff du SMP » d'un joueur du lobby, accepté ici. Il part au lobby (avec sa copie d'inventaire à jour). */
+    private String smpAway(Player p, Challenge c, Network net) {
+        Stakes st = plugin.stakes();
+        if (c.mise() && (st == null || !st.enabled())) {
+            return "Les duels avec mise sont désactivés sur le SMP.";
+        }
+        if (st != null && st.involved(p.getUniqueId())) {
+            return "Tu as déjà une mise en cours.";
+        }
+        if (inventoryCopy(p.getUniqueId(), p.getInventory().getContents()).isEmpty()) {
+            return "Ton inventaire est vide : prends de quoi te battre, puis refais-toi défier.";
+        }
+        JsonObject b = new JsonObject();
+        b.addProperty("player", p.getUniqueId().toString());
+        b.addProperty("name", p.getName());
+        b.addProperty("from", c.from().toString());
+        b.addProperty("fromName", c.fromName());
+        b.addProperty("rounds", c.rounds());
+        b.addProperty("mise", c.mise());
+        b.addProperty("map", c.map().key());
+        b.addProperty("origin", self());
+        net.toServer("@lobby", "duel-smp", b, true);
+        Text.send(p, "<prefix><#ff5c9e>⚔</#ff5c9e> Duel contre <white>" + Text.escape(c.fromName()) + "</white> : direction le lobby !");
+        net.connect(p, "@lobby");
+        answer(c.from(), accepted(p));
+        return null;
+    }
+
+    /** Lobby : ceux qu'on attend pour un duel « stuff du SMP » ; le duel se prépare dès qu'ils sont là. */
+    private void smpArrivals() {
+        for (Arrival a : List.copyOf(arrivals)) {
+            Player p = Bukkit.getPlayer(a.who());
+            Player challenger = Bukkit.getPlayer(a.challenge().from());
+            boolean late = System.currentTimeMillis() - a.at() > ARRIVAL_MS;
+            if (challenger != null && !late && (p == null || p.getTicksLived() < 40)) {
+                continue;
+            }
+            arrivals.remove(a);
+            String err;
+            if (p == null) {
+                err = a.name() + " n'est pas arrivé au lobby à temps.";
+            } else {
+                smpOrigins.put(a.who(), a.origin());
+                err = busy(p) || byPlayer.containsKey(a.who()) ? "Tu es déjà en duel." : smpAccept(p, a.challenge(), challenger);
+            }
+            if (err != null) {
+                for (Player o : new Player[]{p, challenger}) {
+                    if (o != null) {
+                        Text.send(o, "<prefix><gray>Duel annulé : " + Text.escape(err));
+                    }
+                }
+                smpHome(a.who());
+            }
+        }
+    }
+
+    /** Duel « stuff du SMP » abandonné avant de commencer : ceux venus d'un autre serveur y retournent. */
+    void smpHome(UUID... ids) {
+        for (UUID id : ids) {
+            sendBackLater(id, smpOrigins.remove(id), 80L);
+        }
     }
 
     /** Amène au lobby un joueur d'un autre serveur, pour son duel. */
@@ -713,7 +913,7 @@ public final class Duels implements Listener {
         List<List<UUID>> teams = List.of(List.of(a.getUniqueId()), List.of(b.getUniqueId()));
         Map<UUID, String> names = new HashMap<>(Map.of(a.getUniqueId(), a.getName(), b.getUniqueId(), b.getName()));
         Map<UUID, String> origins = new HashMap<>(Map.of(a.getUniqueId(), self(), b.getUniqueId(), self()));
-        JsonObject body = matchBody(Kit.STAKE, rounds, false, teams, names, origins);
+        JsonObject body = matchBody(Kit.STAKE, rounds, false, teams, names, origins, MapPick.RANDOM);
         body.addProperty("stake", stakeId);
         body.addProperty("stakeServer", self());
         body.addProperty("pot", pot);
@@ -752,8 +952,10 @@ public final class Duels implements Listener {
         m.stakeId = null;
     }
 
-    private static JsonObject matchBody(Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins) {
+    private static JsonObject matchBody(Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
+                                        MapPick map) {
         JsonObject b = new JsonObject();
+        b.addProperty("map", map.key());
         b.addProperty("kit", kit.key);
         b.addProperty("rounds", rounds);
         b.addProperty("ranked", ranked);
@@ -809,7 +1011,8 @@ public final class Duels implements Listener {
                 }
             }
         }
-        Match m = createMatch(kit == null ? Kit.SWORD : kit, b.get("rounds").getAsInt(), b.has("ranked") && b.get("ranked").getAsBoolean(), teams, names, origins);
+        Match m = createMatch(kit == null ? Kit.SWORD : kit, b.get("rounds").getAsInt(), b.has("ranked") && b.get("ranked").getAsBoolean(), teams, names, origins,
+                b.has("map") ? MapPick.parse(b.get("map").getAsString()) : MapPick.RANDOM);
         if (b.has("stake")) {
             m.stakeId = b.get("stake").getAsString();
             m.stakeServer = b.get("stakeServer").getAsString();
@@ -828,10 +1031,66 @@ public final class Duels implements Listener {
 
     // ───────────────────────────── Matchs ─────────────────────────────
 
-    Match createMatch(Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins) {
-        Match m = new Match(this, kit, rounds, ranked, teams, names, origins);
+    /**
+     * Duel d'entraînement contre un bot, au lobby : il part tout de suite, sans ELO ni victoire ou défaite comptée.
+     * Renvoie l'erreur à afficher, ou null.
+     */
+    public String startBot(Player p, Kit kit, int rounds, BotLevel level, MapPick map) {
+        return startBot(p, kit, rounds, level, map, new HashMap<>());
+    }
+
+    private String startBot(Player p, Kit kit, int rounds, BotLevel level, MapPick map, Map<UUID, String> origins) {
+        if (!lobby) {
+            return "Les bots sont au lobby (/lobby).";
+        }
+        if (kit.stake()) {
+            return "Pas de bot avec le stuff du SMP : défie un joueur.";
+        }
+        if (kit.custom() && noCustom(p.getUniqueId())) {
+            return EMPTY_KIT;
+        }
+        if (busy(p) || byPlayer.containsKey(p.getUniqueId())) {
+            return "Tu es déjà en duel.";
+        }
+        Bot bot = new Bot(this, level);
+        Map<UUID, String> names = new HashMap<>(Map.of(p.getUniqueId(), p.getName(), bot.id, level.botName()));
+        createMatch(kit, rounds == 3 || rounds == 5 ? rounds : 1, false, List.of(List.of(p.getUniqueId()), List.of(bot.id)), names, origins, map, bot);
+        return null;
+    }
+
+    Match createMatch(Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins, MapPick map) {
+        return createMatch(kit, rounds, ranked, teams, names, origins, map, null);
+    }
+
+    private Match createMatch(Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
+                              MapPick map, Bot bot) {
+        CustomKit custom = null;
+        if (kit.custom()) {
+            // Le kit de celui qui a lancé le défi, pour tout le monde ; défié depuis le SMP, on découvre ici s'il est vide
+            UUID owner = teams.getFirst().getFirst();
+            if (noCustom(owner)) {
+                kit = Kit.SWORD;
+                String note = "<prefix><gray>Le kit perso de <white>" + Text.escape(names.getOrDefault(owner, "?")) + "</white> est vide : duel avec le kit "
+                        + kit.colored() + "<gray>.";
+                for (List<UUID> t : teams) {
+                    for (UUID id : t) {
+                        Player p = Bukkit.getPlayer(id);
+                        if (p != null) {
+                            Text.send(p, note);
+                        }
+                    }
+                }
+            } else {
+                custom = custom(owner).copy();
+            }
+        }
+        Match m = new Match(this, kit, rounds, ranked, teams, names, origins, fit(kit, map), bot);
+        m.custom = custom;
+        if (bot != null) {
+            bot.join(m);
+        }
         matches.add(m);
-        for (UUID id : m.participants()) {
+        for (UUID id : m.humans()) {
             byPlayer.put(id, m);
             queue.remove(id);
             results.remove(id);
@@ -861,6 +1120,9 @@ public final class Duels implements Listener {
         boolean inArena = m.active();
         m.state = Match.State.ENDED;
         m.stopCinematics();
+        if (m.bot != null) {
+            m.bot.remove();
+        }
         matches.remove(m);
         stakeResult(m, null, null);
         for (UUID id : m.participants()) {
@@ -895,12 +1157,12 @@ public final class Duels implements Listener {
         }, delay);
     }
 
-    /** Fin du duel : stats, ELO, résultat, retour au lobby trois secondes plus tard. */
+    /** Fin du duel : stats, ELO, résultat ; quelques secondes dans l'arène, puis la caméra repart vers le menu. */
     void finish(Match m, int winner) {
         if (m.state == Match.State.ENDED) {
             return;
         }
-        m.state = Match.State.ENDED;
+        m.ended(winner);
         m.stopCinematics();
         int loser = 1 - winner;
         Map<UUID, int[]> elo = new HashMap<>();
@@ -925,10 +1187,16 @@ public final class Duels implements Listener {
         long now = System.currentTimeMillis();
         for (int t = 0; t < 2; t++) {
             for (UUID id : m.teams.get(t)) {
+                if (m.isBot(id)) {
+                    continue;
+                }
                 Stats s = stats(id);
                 s.name = m.name(id);
                 boolean won = t == winner;
-                if (won) {
+                if (m.bot != null) {
+                    // Entraînement : ni victoire, ni défaite, ni série
+                    dirty = true;
+                } else if (won) {
                     s.wins++;
                     s.streak++;
                     s.best = Math.max(s.best, s.streak);
@@ -949,7 +1217,8 @@ public final class Duels implements Listener {
                 KitStats k = s.peek(m.kit);
                 int cur = k == null ? Tier.START : k.elo;
                 results.put(id, new Result(m.id, m.kit, m.rounds, m.ranked, won, scoreline, m.teamNames(1 - t),
-                        e == null ? cur : e[0], cur, k == null ? 0 : k.games(), m.teams, m.names, m.origins, now + 3000, m.pot));
+                        e == null ? cur : e[0], cur, k == null ? 0 : k.games(), m.teams, m.names, m.origins, now + (Match.STAY + Cinematic.LEAVE) * 50L, m.pot,
+                        m.map, m.bot == null ? null : m.bot.level));
             }
         }
         dirty = true;
@@ -971,27 +1240,45 @@ public final class Duels implements Listener {
             }
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            matches.remove(m);
-            for (UUID id : m.participants()) {
-                byPlayer.remove(id, m);
-                Player p = Bukkit.getPlayer(id);
-                if (p != null && p.isOnline()) {
-                    toLobby(p);
-                    String origin = m.origins.get(id);
-                    if (origin != null && !origin.isEmpty()) {
-                        Text.send(p, "<prefix><gray>Retour sur <white>" + Text.escape(display(origin)) + "</white> dans " + RETURN_SECONDS + " s.  "
-                                + "<click:run_command:'/duel rester'><hover:show_text:'<gray>Rester au lobby'><aqua>[Rester au lobby]</aqua></hover></click>");
-                    }
+            if (!matches.contains(m)) {
+                return; // serveur qui s'arrête
+            }
+            if (m.flyHome()) {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> home(m), Cinematic.LEAVE);
+            } else {
+                home(m);
+            }
+        }, Match.STAY);
+    }
+
+    /** Tout le monde au lobby (l'écran est noir) : le menu s'y ouvre, et l'arène se libère. */
+    private void home(Match m) {
+        m.stopCinematics();
+        matches.remove(m);
+        if (m.bot != null) {
+            m.bot.remove();
+        }
+        for (UUID id : m.participants()) {
+            if (!byPlayer.remove(id, m)) {
+                continue; // parti entre-temps
+            }
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) {
+                toLobby(p, true);
+                String origin = m.origins.get(id);
+                if (origin != null && !origin.isEmpty()) {
+                    Text.send(p, "<prefix><gray>Retour sur <white>" + Text.escape(display(origin)) + "</white> dans " + RETURN_SECONDS + " s.  "
+                            + "<click:run_command:'/duel rester'><hover:show_text:'<gray>Rester au lobby'><aqua>[Rester au lobby]</aqua></hover></click>");
                 }
             }
-            for (UUID id : List.copyOf(m.spectators)) {
-                leaveSpectate(id, true);
-            }
-            if (m.arena != null) {
-                arenas.release(m.arena);
-            }
-            refreshMenus(m.participants());
-        }, 60L);
+        }
+        for (UUID id : List.copyOf(m.spectators)) {
+            leaveSpectate(id, true);
+        }
+        if (m.arena != null) {
+            arenas.release(m.arena);
+        }
+        refreshMenus(m.participants());
     }
 
     private String display(String server) {
@@ -1056,11 +1343,16 @@ public final class Duels implements Listener {
 
     /** Retour au lobby (sa place, son décor, le menu sur l'onglet Duels). */
     void toLobby(Player p) {
+        toLobby(p, false);
+    }
+
+    /** {@code dark} : son écran est déjà noir (cinématique du retour) ; il le reste jusqu'à la descente vers le menu. */
+    private void toLobby(Player p, boolean dark) {
         chatGroup.remove(p.getUniqueId());
         resetPlayer(p);
         unisolate(p);
         if (plugin.lobby() != null) {
-            plugin.lobby().comeBack(p);
+            plugin.lobby().comeBack(p, dark);
         }
     }
 
@@ -1074,6 +1366,14 @@ public final class Duels implements Listener {
         }
         if (r.kit().stake()) {
             Text.send(p, "<prefix><gray>Pas de revanche pour un duel à enjeu : relance-en un depuis le SMP (/duel enjeu).");
+            return;
+        }
+        if (r.bot() != null) {
+            // Un bot est toujours d'accord
+            String err = startBot(p, r.kit(), r.rounds(), r.bot(), r.map(), r.origins());
+            if (err != null) {
+                Text.send(p, "<prefix><gray>" + Text.escape(err));
+            }
             return;
         }
         Set<UUID> votes = rematch.computeIfAbsent(r.matchId(), k -> new HashSet<>());
@@ -1097,7 +1397,7 @@ public final class Duels implements Listener {
                     origins.put(id, ri.origins().get(id));
                 }
             }
-            createMatch(r.kit(), r.rounds(), false, r.teams(), r.names(), origins);
+            createMatch(r.kit(), r.rounds(), false, r.teams(), r.names(), origins, r.map());
         } else {
             for (UUID id : all) {
                 Player o = Bukkit.getPlayer(id);
@@ -1134,7 +1434,7 @@ public final class Duels implements Listener {
 
     // ───────────────────────────── File d'attente ─────────────────────────────
 
-    public String joinQueue(Player p, Kit kit, int size, boolean ranked, int rounds) {
+    public String joinQueue(Player p, Kit kit, int size, boolean ranked, int rounds, MapPick map) {
         if (!lobby) {
             return "La file d'attente est au lobby (/lobby).";
         }
@@ -1144,10 +1444,14 @@ public final class Duels implements Listener {
         if (kit.stake()) {
             return "Pas de file d'attente avec le stuff du SMP : défie un joueur (bouton « SMP » du choix des kits).";
         }
+        if (kit.custom()) {
+            return "Pas de file d'attente avec un kit perso : défie un joueur, ou un bot dans Training.";
+        }
         if (size == 2 && !kit.teams()) {
             return kit.label + " ne se joue qu'en 1 contre 1.";
         }
-        queue.put(p.getUniqueId(), new QueueEntry(kit, size, ranked, rounds == 3 || rounds == 5 ? rounds : 1, System.currentTimeMillis()));
+        queue.put(p.getUniqueId(), new QueueEntry(kit, size, ranked, rounds == 3 || rounds == 5 ? rounds : 1, System.currentTimeMillis(),
+                fit(kit, map)));
         p.playSound(p, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.2f);
         refreshMenus(List.of(p.getUniqueId()));
         return null;
@@ -1197,8 +1501,10 @@ public final class Duels implements Listener {
     private void queueMatch(QueueEntry q, List<List<UUID>> teams) {
         Kit kit = q.kit();
         Map<UUID, String> names = new HashMap<>();
+        List<MapPick> picks = new ArrayList<>();
         for (List<UUID> t : teams) {
             for (UUID id : t) {
+                picks.add(queue.get(id).map());
                 Player p = Bukkit.getPlayer(id);
                 names.put(id, p == null ? "?" : p.getName());
                 if (p != null) {
@@ -1206,7 +1512,19 @@ public final class Duels implements Listener {
                 }
             }
         }
-        createMatch(kit, q.rounds(), q.ranked(), teams, names, new HashMap<>());
+        createMatch(kit, q.rounds(), q.ranked(), teams, names, new HashMap<>(), agree(picks, java.util.concurrent.ThreadLocalRandom.current()));
+    }
+
+    /**
+     * La map de joueurs réunis par la file : un vote si l'un d'eux veut voter ; sinon une des maps qu'ils ont choisies
+     * (« aléatoire » laisse l'autre décider).
+     */
+    static MapPick agree(List<MapPick> picks, java.util.Random random) {
+        if (picks.contains(MapPick.VOTE)) {
+            return MapPick.VOTE;
+        }
+        List<MapPick> chosen = picks.stream().filter(p -> p.theme() != null).toList();
+        return chosen.isEmpty() ? MapPick.RANDOM : chosen.get(random.nextInt(chosen.size()));
     }
 
     // ───────────────────────────── Spectateurs ─────────────────────────────
@@ -1286,6 +1604,9 @@ public final class Duels implements Listener {
     public String edit(Player p, Kit kit) {
         if (!lobby) {
             return "L'éditeur de kit est au lobby.";
+        }
+        if (kit.custom()) {
+            return "Ton kit perso se compose dans le menu : Jouer → Duels → Kit perso.";
         }
         if (!kit.editable()) {
             return "Ce kit ne se range pas.";
@@ -1381,7 +1702,7 @@ public final class Duels implements Listener {
             for (Map.Entry<String, PendingSmp> e : List.copyOf(pendingSmp.entrySet())) {
                 if (now - e.getValue().at() > SMP_TIMEOUT_MS) {
                     pendingSmp.remove(e.getKey());
-                    smpNotice(e.getValue(), "<prefix><red>Le réseau n'a pas envoyé vos inventaires du SMP à temps : duel annulé.");
+                    smpCancel(e.getValue(), "<prefix><red>Le réseau n'a pas envoyé vos inventaires du SMP à temps : duel annulé.");
                 }
             }
         }
@@ -1398,18 +1719,23 @@ public final class Duels implements Listener {
         }
         long now = System.currentTimeMillis();
         // Défis expirés
-        incoming.forEach((to, m) -> m.values().removeIf(c -> {
-            if (now - c.at() > CHALLENGE_MS) {
-                answer(c.from(), "<prefix><gray>Ton défi à <white>" + Text.escape(Objects.requireNonNullElse(nameOnline(to), "?")) + "</white> a expiré.");
-                refreshMenus(List.of(to));
-                return true;
+        incoming.forEach((to, m) -> {
+            List<Challenge> expired = m.values().stream().filter(c -> now - c.at() > CHALLENGE_MS).toList();
+            if (expired.isEmpty()) {
+                return;
             }
-            return false;
-        }));
+            // Retirés avant de redessiner le menu : sinon le bandeau du défi expiré y reste
+            expired.forEach(c -> m.remove(c.from()));
+            for (Challenge c : expired) {
+                answer(c.from(), "<prefix><gray>Ton défi à <white>" + Text.escape(Objects.requireNonNullElse(nameOnline(to), "?")) + "</white> a expiré.");
+            }
+            refreshMenus(List.of(to));
+        });
         outgoing.values().removeIf(o -> now - o.at() > CHALLENGE_MS + 5000);
         if (!lobby) {
             return;
         }
+        smpArrivals();
         // File d'attente : rien que des joueurs encore là et libres
         queue.keySet().removeIf(id -> {
             Player p = Bukkit.getPlayer(id);
@@ -1515,6 +1841,7 @@ public final class Duels implements Listener {
         }
         chatGroup.remove(id);
         staying.remove(id);
+        smpOrigins.remove(id);
         lastAttacker.remove(id);
     }
 
@@ -1567,10 +1894,6 @@ public final class Duels implements Listener {
     }
 
     private String smpCheck(Player from, String targetName, boolean mise) {
-        Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null) {
-            return targetName + " doit être au lobby pour un duel avec le stuff du SMP.";
-        }
         if (!smpReachable()) {
             return "Le réseau ne répond pas : impossible de récupérer vos inventaires du SMP.";
         }
@@ -1578,7 +1901,8 @@ public final class Duels implements Listener {
         if (!Boolean.TRUE.equals(mine)) {
             return mine == null ? "Le SMP n'a pas encore répondu, réessaie dans un instant." : "Tu n'as pas encore de stuff sur le SMP.";
         }
-        if (Boolean.FALSE.equals(smpStuff.get(target.getUniqueId()))) {
+        Player target = Bukkit.getPlayerExact(targetName); // ailleurs : son serveur vérifiera quand il acceptera
+        if (target != null && Boolean.FALSE.equals(smpStuff.get(target.getUniqueId()))) {
             return target.getName() + " n'a pas encore de stuff sur le SMP.";
         }
         if (mise && !smpStakes) {
@@ -1604,7 +1928,7 @@ public final class Duels implements Listener {
             }
         }
         String req = UUID.randomUUID().toString().substring(0, 8);
-        PendingSmp ps = new PendingSmp(c.from(), c.fromName(), p.getUniqueId(), p.getName(), c.rounds(), c.mise(), System.currentTimeMillis());
+        PendingSmp ps = new PendingSmp(c.from(), c.fromName(), p.getUniqueId(), p.getName(), c.rounds(), c.mise(), System.currentTimeMillis(), c.map());
         pendingSmp.put(req, ps);
         JsonObject b = new JsonObject();
         b.addProperty("req", req);
@@ -1614,10 +1938,14 @@ public final class Duels implements Listener {
         ids.add(p.getUniqueId().toString());
         b.add("players", ids);
         plugin.network().send("inv-ask", b, p);
-        answer(c.from(), "<prefix><#ff5c9e>⚔</#ff5c9e> <white>" + Text.escape(p.getName()) + "</white> a accepté ton défi !");
         smpNotice(ps, "<prefix><gray>On récupère vos inventaires du SMP…");
         refreshMenus(List.of(c.from(), p.getUniqueId()));
         return null;
+    }
+
+    private void smpCancel(PendingSmp ps, String mm) {
+        smpNotice(ps, mm);
+        smpHome(ps.a(), ps.b());
     }
 
     private void smpNotice(PendingSmp ps, String mm) {
@@ -1653,15 +1981,15 @@ public final class Duels implements Listener {
         Player a = Bukkit.getPlayer(ps.a());
         Player o = Bukkit.getPlayer(ps.b());
         if (a == null || o == null) {
-            smpNotice(ps, "<prefix><gray>Duel annulé : <white>" + Text.escape(a == null ? ps.aName() : ps.bName()) + "</white> n'est plus là.");
+            smpCancel(ps, "<prefix><gray>Duel annulé : <white>" + Text.escape(a == null ? ps.aName() : ps.bName()) + "</white> n'est plus là.");
             return;
         }
         if (b.has("error")) {
-            smpNotice(ps, "<prefix><red>Duel annulé : " + Text.escape(b.get("error").getAsString()));
+            smpCancel(ps, "<prefix><red>Duel annulé : " + Text.escape(b.get("error").getAsString()));
             return;
         }
         if (busy(a) || busy(o) || byPlayer.containsKey(ps.a()) || byPlayer.containsKey(ps.b())) {
-            smpNotice(ps, "<prefix><gray>Duel annulé : l'un de vous est déjà occupé.");
+            smpCancel(ps, "<prefix><gray>Duel annulé : l'un de vous est déjà occupé.");
             return;
         }
         ItemStack[] la;
@@ -1672,25 +2000,32 @@ public final class Duels implements Listener {
             lb = Stakes.decode(lo.get(ps.b().toString()).getAsString());
         } catch (RuntimeException e) {
             plugin.getLogger().warning("Kit SMP : inventaires illisibles (" + e.getMessage() + ").");
-            smpNotice(ps, "<prefix><red>Duel annulé : inventaires du SMP illisibles.");
+            smpCancel(ps, "<prefix><red>Duel annulé : inventaires du SMP illisibles.");
             return;
         }
         if (!ps.mise()) {
-            startSmpMatch(a, o, ps.rounds(), la, lb, null, null);
+            startSmpMatch(a, o, ps.rounds(), la, lb, null, null, ps.map());
             return;
         }
         Stakes st = plugin.stakes();
-        String err = st == null ? "Les mises ne sont pas disponibles ici." : st.openLobby(a, o, ps.rounds(), la, lb);
+        String err = st == null ? "Les mises ne sont pas disponibles ici." : st.openLobby(a, o, ps.rounds(), la, lb, ps.map());
         if (err != null) {
-            smpNotice(ps, "<prefix><red>Duel annulé : " + Text.escape(err));
+            smpCancel(ps, "<prefix><red>Duel annulé : " + Text.escape(err));
         }
     }
 
     /** Lobby : duel avec une copie du stuff du SMP de chacun (et la mise, gardée par le SMP, s'il y en a une). */
-    void startSmpMatch(Player a, Player b, int rounds, ItemStack[] la, ItemStack[] lb, String stakeId, String pot) {
+    void startSmpMatch(Player a, Player b, int rounds, ItemStack[] la, ItemStack[] lb, String stakeId, String pot, MapPick map) {
         List<List<UUID>> teams = List.of(List.of(a.getUniqueId()), List.of(b.getUniqueId()));
         Map<UUID, String> names = new HashMap<>(Map.of(a.getUniqueId(), a.getName(), b.getUniqueId(), b.getName()));
-        Match m = createMatch(Kit.STAKE, rounds, false, teams, names, new HashMap<>());
+        Map<UUID, String> origins = new HashMap<>();
+        for (Player p : List.of(a, b)) {
+            String origin = smpOrigins.remove(p.getUniqueId());
+            if (origin != null) {
+                origins.put(p.getUniqueId(), origin);
+            }
+        }
+        Match m = createMatch(Kit.STAKE, rounds, false, teams, names, origins, map);
         m.loadouts.put(a.getUniqueId(), la);
         m.loadouts.put(b.getUniqueId(), lb);
         if (stakeId != null) {
@@ -1823,38 +2158,54 @@ public final class Duels implements Listener {
         }, 1L, 1L);
     }
 
-    private UUID attacker(EntityDamageEvent event) {
-        if (event instanceof EntityDamageByEntityEvent e) {
-            Entity d = e.getDamager();
-            if (d instanceof Player pd) {
-                return pd.getUniqueId();
-            }
-            if (d instanceof Projectile pr && pr.getShooter() instanceof Player ps) {
-                return ps.getUniqueId();
-            }
-            if (d instanceof org.bukkit.entity.TNTPrimed || d instanceof org.bukkit.entity.EnderCrystal) {
-                return null;
-            }
+    /** Participant (joueur ou bot) derrière cette entité, ou null. */
+    private UUID fighter(Object entity) {
+        if (entity instanceof Player p) {
+            return p.getUniqueId();
         }
-        return null;
+        Bot bot = entity instanceof Mannequin m ? botBodies.get(m.getUniqueId()) : null;
+        return bot == null ? null : bot.id;
+    }
+
+    /** Duel de cette entité (joueur ou corps de bot), ou null. */
+    private Match matchOf(Entity entity) {
+        if (entity instanceof Player p) {
+            return byPlayer.get(p.getUniqueId());
+        }
+        UUID id = fighter(entity);
+        return id == null ? null : matches.stream().filter(m -> m.isBot(id)).findFirst().orElse(null);
+    }
+
+    /** {@code by} est responsable de ce qui va arriver à {@code victim} (explosion d'un cristal). */
+    void blame(UUID victim, UUID by) {
+        lastAttacker.put(victim, new Object[]{by, System.currentTimeMillis()});
+    }
+
+    /** Le dernier à l'avoir touché, il y a moins de 10 s (ou null). */
+    UUID lastAttacker(UUID victim) {
+        Object[] last = lastAttacker.get(victim);
+        return last != null && System.currentTimeMillis() - (Long) last[1] < 10_000 ? (UUID) last[0] : null;
+    }
+
+    private UUID attacker(EntityDamageEvent event) {
+        return event instanceof EntityDamageByEntityEvent e
+                ? fighter(e.getDamager() instanceof Projectile pr ? pr.getShooter() : e.getDamager()) : null;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        if (!lobby || !(event.getEntity() instanceof Player victim)) {
-            return;
-        }
-        Match m = byPlayer.get(victim.getUniqueId());
+        UUID victim = lobby ? fighter(event.getEntity()) : null;
+        Match m = victim == null ? null : matchOf(event.getEntity());
         if (m == null) {
             return;
         }
-        if (!m.fighting(victim.getUniqueId())) {
+        if (!m.fighting(victim) || m.isBot(victim) && event.getCause() == EntityDamageEvent.DamageCause.FALL && m.bot.softLanding()) {
             event.setCancelled(true);
             return;
         }
         UUID by = attacker(event);
         if (by != null) {
-            if (m.team(by) == m.team(victim.getUniqueId()) && !by.equals(victim.getUniqueId())) {
+            if (m.team(by) == m.team(victim) && !by.equals(victim)) {
                 event.setCancelled(true); // pas de tir ami
                 return;
             }
@@ -1862,12 +2213,16 @@ public final class Duels implements Listener {
                 event.setCancelled(true);
                 return;
             }
-            lastAttacker.put(victim.getUniqueId(), new Object[]{by, System.currentTimeMillis()});
+            blame(victim, by);
+        }
+        if (m.isBot(victim) && m.bot.parries(event)) {
+            event.setCancelled(true);
+            return;
         }
         if (m.kit.noDamage()) {
             if (by != null && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
                 event.setDamage(0);
-                m.hit(by, victim.getUniqueId(), 0);
+                m.hit(by, victim, 0);
             } else {
                 event.setCancelled(true);
             }
@@ -1876,33 +2231,24 @@ public final class Duels implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onLethal(EntityDamageEvent event) {
-        if (!lobby || !(event.getEntity() instanceof Player victim)) {
-            return;
-        }
-        Match m = byPlayer.get(victim.getUniqueId());
-        if (m == null || !m.fighting(victim.getUniqueId()) || m.kit.noDamage()) {
+        UUID id = lobby ? fighter(event.getEntity()) : null;
+        Match m = id == null ? null : matchOf(event.getEntity());
+        if (m == null || !(event.getEntity() instanceof LivingEntity victim) || !m.fighting(id) || m.kit.noDamage()) {
             return;
         }
         UUID by = attacker(event);
-        if (by != null && !by.equals(victim.getUniqueId())) {
-            m.hit(by, victim.getUniqueId(), Math.min(event.getFinalDamage(), victim.getHealth() + victim.getAbsorptionAmount()));
+        if (by != null && !by.equals(id)) {
+            m.hit(by, id, Math.min(event.getFinalDamage(), victim.getHealth() + victim.getAbsorptionAmount()));
         }
         if (victim.getHealth() + victim.getAbsorptionAmount() - event.getFinalDamage() > 0) {
             return;
         }
-        if (victim.getInventory().getItemInMainHand().getType() == Material.TOTEM_OF_UNDYING
-                || victim.getInventory().getItemInOffHand().getType() == Material.TOTEM_OF_UNDYING) {
+        if (victim.getEquipment() != null && (victim.getEquipment().getItemInMainHand().getType() == Material.TOTEM_OF_UNDYING
+                || victim.getEquipment().getItemInOffHand().getType() == Material.TOTEM_OF_UNDYING)) {
             return; // le totem le sauve, comme en vrai
         }
         event.setCancelled(true);
-        UUID killer = by;
-        if (killer == null) {
-            Object[] last = lastAttacker.get(victim.getUniqueId());
-            if (last != null && System.currentTimeMillis() - (Long) last[1] < 10_000) {
-                killer = (UUID) last[0];
-            }
-        }
-        m.eliminate(victim.getUniqueId(), killer);
+        m.eliminate(id, by != null ? by : lastAttacker(id));
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -1959,6 +2305,32 @@ public final class Duels implements Listener {
         }
     }
 
+    /** Les soupes : un clic droit rend 3,5 cœurs tout de suite, sans la boire. (Un clic dans le vide arrive déjà « annulé ».) */
+    @EventHandler
+    public void onSoup(PlayerInteractEvent event) {
+        if (!lobby || !event.getAction().isRightClick() || event.getItem() == null || event.getItem().getType() != Material.MUSHROOM_STEW
+                || event.getHand() == null) {
+            return;
+        }
+        Player p = event.getPlayer();
+        Match m = byPlayer.get(p.getUniqueId());
+        if (m == null || m.kit.stake()) {
+            return;
+        }
+        event.setCancelled(true);
+        var max = p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+        double full = max == null ? 20 : max.getValue();
+        if (!m.fighting(p.getUniqueId()) || p.getHealth() >= full) {
+            return;
+        }
+        p.setHealth(Math.min(full, p.getHealth() + SOUP_HEAL));
+        p.getInventory().setItem(event.getHand(), null);
+        p.getWorld().playSound(p, Sound.ENTITY_GENERIC_DRINK, 0.6f, 1.3f);
+    }
+
+    /** Vie rendue par une soupe. */
+    static final double SOUP_HEAL = 7;
+
     @EventHandler(ignoreCancelled = true)
     public void onLaunch(ProjectileLaunchEvent event) {
         if (lobby && event.getEntity().getShooter() instanceof Player p) {
@@ -1977,8 +2349,7 @@ public final class Duels implements Listener {
         }
         Match m = byPlayer.get(event.getPlayer().getUniqueId());
         if (m != null && m.arena != null) {
-            Location to = event.getTo();
-            if (Math.abs(to.getX() - (m.arena.cx + 0.5)) > Arena.R + 0.4 || Math.abs(to.getZ() - (m.arena.cz + 0.5)) > Arena.R + 0.4) {
+            if (m.arena.beyond(event.getTo(), 0.4)) {
                 event.setCancelled(true);
             }
         }
@@ -2152,6 +2523,13 @@ public final class Duels implements Listener {
                     }
                 }
             }
+            if (!s.getStringList("favoris").isEmpty()) {
+                favorites.put(id, new java.util.LinkedHashSet<>(s.getStringList("favoris")));
+            }
+            CustomKit own = CustomKit.parse(s.getString("perso"));
+            if (!own.isEmpty()) {
+                customs.put(id, own);
+            }
             ConfigurationSection ks = s.getConfigurationSection("kits");
             if (ks != null) {
                 for (String k : ks.getKeys(false)) {
@@ -2183,6 +2561,16 @@ public final class Duels implements Listener {
         YamlConfiguration yml = new YamlConfiguration();
         Set<UUID> ids = new HashSet<>(stats.keySet());
         ids.addAll(layouts.keySet());
+        favorites.forEach((id, f) -> {
+            if (!f.isEmpty()) {
+                ids.add(id);
+            }
+        });
+        customs.forEach((id, c) -> {
+            if (!c.isEmpty()) {
+                ids.add(id);
+            }
+        });
         for (UUID id : ids) {
             Stats s = stats(id);
             String base = "joueurs." + id;
@@ -2192,6 +2580,12 @@ public final class Duels implements Listener {
             yml.set(base + ".defaites", s.losses);
             yml.set(base + ".serie", s.streak);
             yml.set(base + ".record", s.best);
+            if (!favorites.getOrDefault(id, Set.of()).isEmpty()) {
+                yml.set(base + ".favoris", List.copyOf(favorites.get(id)));
+            }
+            if (!noCustom(id)) {
+                yml.set(base + ".perso", customs.get(id).toString());
+            }
             Map<Kit, Map<Integer, Integer>> l = layouts.get(id);
             if (l != null) {
                 l.forEach((kit, map) -> {

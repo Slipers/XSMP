@@ -142,6 +142,8 @@ public final class BackupManager {
     /** Dossiers des mondes, sans les sous-dossiers d'un autre monde (ex : dimensions rangées dans "world"). */
     private static List<Path> worldFolders(Iterable<World> worlds) {
         List<Path> all = new ArrayList<>();
+        // Le dossier principal d'abord : les joueurs (inventaires, stats), level.dat et les datapacks n'y sont dans aucun monde
+        all.add(fr.slipers.xsmp.util.LevelFolder.get().toPath().toAbsolutePath().normalize());
         for (World w : worlds) {
             Path p = w.getWorldFolder().toPath().toAbsolutePath().normalize();
             if (!all.contains(p)) {

@@ -94,6 +94,9 @@ abstract class WorldMenu {
     /** Rien autour (la grotte du menu) : toutes les tailles tiennent. */
     private boolean free;
     private final List<Display> entities = new ArrayList<>();
+    /** Éléments en mouvement depuis le dernier dessin (voir {@link #glide}) : où chacun part et où il arrive. */
+    private final Map<Display, Transformation[]> glides = new java.util.LinkedHashMap<>();
+    private int glideTick;
     /** Éléments des dessins précédents, cachés, prêts à resservir. */
     private final List<Display> spare = new ArrayList<>();
     private final List<Hot> hots = new ArrayList<>();
@@ -178,6 +181,10 @@ abstract class WorldMenu {
     protected void scroll(int direction) {
     }
 
+    /** Chaque tick, menu affiché : pour un texte qui change tout seul (compte à rebours), avec {@link #retext}. */
+    protected void animate() {
+    }
+
     // ───────────────────────────── Cycle de vie ─────────────────────────────
 
     /**
@@ -197,6 +204,7 @@ abstract class WorldMenu {
         entities.clear();
         hots.clear();
         texts.clear();
+        glides.clear();
         hovered = null;
         tipLine = null;
         if (calibrating) {
@@ -209,8 +217,80 @@ abstract class WorldMenu {
         // Ce qui n'a pas resservi est caché (taille nulle), gardé pour un prochain dessin
         for (Display d : spare) {
             if (d.isValid()) {
+                still(d);
                 d.setTransformation(HIDDEN);
             }
+        }
+    }
+
+    // ───────────────────────────── Mouvements ─────────────────────────────
+
+    /** Le mouvement part vite (la plus grande partie du trajet), puis se pose en douceur : {ticks, part du trajet}. */
+    private static final int GLIDE_FAST = 3;
+    private static final int GLIDE_SOFT = 4;
+    private static final float GLIDE_PART = 0.72f;
+
+    /**
+     * Fait glisser un élément déjà dessiné en (x, y), à la profondeur z : il part de {@code from} et arrive en {@code to}
+     * ({x, y, taille}, la taille en part de celle du dessin). Le jeu du joueur fait le mouvement lui-même, image par image.
+     */
+    protected final void glide(Display d, double x, double y, double z, double[] from, double[] to) {
+        Transformation drawn = d.getTransformation();
+        Transformation start = moved(drawn, x, y, z, from, d instanceof ItemDisplay);
+        glides.put(d, new Transformation[]{start, moved(drawn, x, y, z, to, d instanceof ItemDisplay)});
+        glideTick = 0;
+        d.setTransformation(start);
+    }
+
+    /** Nombre d'éléments dessinés jusqu'ici (repère pour {@link #glideSince}). */
+    protected final int drawn() {
+        return entities.size();
+    }
+
+    /** Fait venir de {@code from} ({x, y, taille}) tout ce qui a été dessiné depuis ce repère, autour de (x, y). */
+    protected final void glideSince(int first, double x, double y, double[] from) {
+        for (Display d : List.copyOf(entities.subList(first, entities.size()))) {
+            glide(d, x, y, 0.02, from, new double[]{x, y, 1});
+        }
+    }
+
+    private Transformation moved(Transformation t, double x, double y, double z, double[] pose, boolean item) {
+        float k = (float) pose[2];
+        Vector3f shift = new Vector3f(t.getTranslation()).sub(offset(x, y, z, item)).mul(k).add(offset(pose[0], pose[1], z, item));
+        return item ? straight(shift, t.getScale().y() * k, pose[0])
+                : new Transformation(shift, t.getLeftRotation(), new Vector3f(t.getScale()).mul(k), t.getRightRotation());
+    }
+
+    /** Un tick après le dessin (le joueur a alors les positions de départ), les éléments se mettent en route. */
+    private void advanceGlides() {
+        if (glides.isEmpty()) {
+            return;
+        }
+        glideTick++;
+        boolean soft = glideTick == 1 + GLIDE_FAST;
+        if (glideTick != 1 && !soft) {
+            return;
+        }
+        Camera.bundleTick(viewer);
+        glides.forEach((d, t) -> {
+            if (!d.isValid()) {
+                return;
+            }
+            d.setInterpolationDuration(soft ? GLIDE_SOFT : GLIDE_FAST);
+            d.setInterpolationDelay(0);
+            d.setTransformation(soft ? t[1] : new Transformation(
+                    new Vector3f(t[0].getTranslation()).lerp(t[1].getTranslation(), GLIDE_PART), new Quaternionf(t[0].getLeftRotation()).slerp(t[1].getLeftRotation(), GLIDE_PART),
+                    new Vector3f(t[0].getScale()).lerp(t[1].getScale(), GLIDE_PART), new Quaternionf(t[0].getRightRotation()).slerp(t[1].getRightRotation(), GLIDE_PART)));
+        });
+        if (soft) {
+            glides.clear();
+        }
+    }
+
+    /** Un élément qui resservira ailleurs y va d'un coup, sans glisser. */
+    private static void still(Display d) {
+        if (d.getInterpolationDuration() != 0) {
+            d.setInterpolationDuration(0);
         }
     }
 
@@ -319,6 +399,10 @@ abstract class WorldMenu {
             recentered--;
         }
         look(false);
+        advanceGlides();
+        if (!calibrating) {
+            animate();
+        }
     }
 
     /**
@@ -529,6 +613,7 @@ abstract class WorldMenu {
             if (type.isInstance(old) && old.isValid()) {
                 spare.remove(i);
                 T e = type.cast(old);
+                still(e);
                 if (e instanceof TextDisplay t) {
                     t.text(Component.empty());
                     t.setBackgroundColor(CLEAR);
@@ -675,10 +760,26 @@ abstract class WorldMenu {
             e.setItemStack(stack);
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GUI);
             float s = (float) (size * k);
-            e.setTransformation(new Transformation(offset(x, y, z, true), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
+            e.setTransformation(straight(offset(x, y, z, true), s, x));
         });
         entities.add(d);
         return d;
+    }
+
+    /**
+     * Un bloc est un vrai cube : loin du milieu de l'écran, la perspective le penche vers le centre. On l'incline
+     * d'autant dans l'autre sens (sa profondeur suit la ligne de l'œil) : il a partout l'aspect qu'il a au milieu,
+     * comme dans un inventaire. Le jeu veut cette inclinaison sous la forme rotation, échelle, rotation.
+     */
+    private Transformation straight(Vector3f shift, float s, double x) {
+        return lean(shift, s, (float) (-x * size / DISTANCE));
+    }
+
+    /** Échelle {@code s}, et chaque point décalé en X de {@code c} fois sa profondeur Z. */
+    static Transformation lean(Vector3f shift, float s, float c) {
+        float k = (c + (float) Math.sqrt(c * c + 4)) / 2;
+        return new Transformation(shift, new Quaternionf().rotateY((float) -Math.atan(1 / k)), new Vector3f(s * k, s, s / k),
+                new Quaternionf().rotateY((float) Math.atan(k)));
     }
 
     /**
@@ -729,12 +830,19 @@ abstract class WorldMenu {
         hots.add(new Hot(x, y, w, h, action, fill, frame, normal, hover, frameColor, tip, false));
     }
 
-    /** Zone cliquable en losange (diagonale {@code diagonal}), cadre blanc au survol si {@code frameColor} n'est pas nul. */
-    protected final void hotDiamond(double x, double y, double diagonal, Color normal, Color hover, Color frameColor, String tip, Runnable action) {
+    /** Petite zone cliquable posée sur une autre (elle passe devant) : son fond n'apparaît qu'au survol. */
+    protected final void hotOver(double x, double y, double w, double h, Color hover, String tip, Runnable action) {
+        TextDisplay fill = rect(x, y, w, h, 0.014, CLEAR);
+        hots.add(new Hot(x, y, w, h, action, fill, null, CLEAR, hover, null, tip, false));
+    }
+
+    /** Zone cliquable en losange (diagonale {@code diagonal}), cadre blanc au survol si {@code frameColor} n'est pas nul. Renvoie ses éléments : le cadre, puis le fond. */
+    protected final TextDisplay[] hotDiamond(double x, double y, double diagonal, Color normal, Color hover, Color frameColor, String tip, Runnable action) {
         double b = 0.02;
         TextDisplay frame = frameColor == null ? null : diamond(x, y, diagonal + 2 * b, 0.004, frameColor);
         TextDisplay fill = diamond(x, y, diagonal, 0.008, normal);
         hots.add(new Hot(x, y, diagonal, diagonal, action, fill, frame, normal, hover, frameColor, tip, true));
+        return frame == null ? new TextDisplay[]{fill} : new TextDisplay[]{frame, fill};
     }
 
     /** Ligne d'aide qui décrit l'élément survolé ({@code fallback} quand rien n'est survolé). */

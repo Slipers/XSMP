@@ -48,7 +48,6 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
-import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -537,7 +536,7 @@ public final class ApplicationManager implements Listener {
     private static final double ROOM_Z = 4096.5;
 
     /** Monde vide : rien n'est généré (ni îles, ni piliers, ni portail). */
-    private static final class VoidGenerator extends ChunkGenerator {
+    private static final class RoomGenerator extends fr.slipers.xsmp.util.VoidGenerator {
         @Override
         public Location getFixedSpawnLocation(World world, Random random) {
             return new Location(world, ROOM_X, ROOM_Y, ROOM_Z);
@@ -551,7 +550,7 @@ public final class ApplicationManager implements Listener {
     private World waitingWorld() {
         World w = Bukkit.getWorld(worldName());
         if (w == null) {
-            w = new WorldCreator(worldName()).generator(new VoidGenerator()).environment(World.Environment.THE_END)
+            w = new WorldCreator(worldName()).generator(new RoomGenerator()).environment(World.Environment.THE_END)
                     .generateStructures(false).createWorld();
             if (w != null) {
                 w.setDifficulty(org.bukkit.Difficulty.PEACEFUL);

@@ -4,13 +4,18 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Firework;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -26,16 +31,18 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Un duel au lobby : deux équipes (1 ou 2 joueurs), un kit, 1, 3 ou 5 manches. Déroulé : on attend que tout le monde
- * soit au lobby, 5 secondes de compte à rebours, l'arrivée en ascenseur ({@link Cinematic}), puis les manches
+ * Un duel au lobby : deux équipes (1 ou 2 joueurs, ou un bot), un kit, 1, 3 ou 5 manches. Déroulé : on attend que tout
+ * le monde soit au lobby, le vote de la map s'il y en a un, 5 secondes de compte à rebours, l'arrivée en ascenseur ({@link Cinematic}), puis les manches
  * (3, 2, 1, combattez !). Un joueur à terre (ou tombé, au sumo) regarde la fin de la manche en spectateur.
  */
 public final class Match {
 
-    public enum State {WAITING, COUNTDOWN, CINEMATIC, FREEZE, FIGHT, ROUND_END, ENDED}
+    public enum State {WAITING, VOTING, COUNTDOWN, CINEMATIC, FREEZE, FIGHT, ROUND_END, ENDED}
 
     private static int nextId = 1;
     public static final int BOXING_HITS = 100;
+    /** Temps pour voter la map (il s'arrête dès que tout le monde a voté). */
+    private static final int VOTE_TICKS = 12 * 20;
 
     final int id = nextId++;
     final Duels duels;
@@ -54,11 +61,22 @@ public final class Match {
     final int[] score = new int[2];
     State state = State.WAITING;
     Arena arena;
-    final ArenaTheme theme;
+    /** La map (null tant que le vote n'est pas fini). */
+    ArenaTheme theme;
+    final MapPick map;
+    private final Map<UUID, MapPick> votes = new HashMap<>();
+    private int lastVote;
+    /** Adversaire d'entraînement (null : que des joueurs) ; il est seul dans son équipe. */
+    final Bot bot;
     long deadline;
     long createdAt = System.currentTimeMillis();
     private int countdown;
     private int stateTicks;
+    /** L'arène qui se prépare (pour l'avancement affiché). */
+    private Arena preparing;
+    private int shownLoading = -1;
+    /** Temps passé dans l'arène une fois le duel fini, avant le retour au menu. */
+    static final int STAY = 7 * 20;
     /** Tick du départ (la caméra du menu recule, fondu au noir), à la fin du compte à rebours. */
     private int departAt = -1;
     /** Duel à enjeu : la mise gardée sur ce SMP, et la copie de l'inventaire du SMP de chacun. */
@@ -66,6 +84,8 @@ public final class Match {
     String stakeServer;
     String pot;
     final Map<UUID, ItemStack[]> loadouts = new HashMap<>();
+    /** Kit perso : celui du joueur qui a lancé le défi, tel qu'il était à ce moment-là (les deux se battent avec). */
+    CustomKit custom;
     /** Entre deux manches : ceux qui ont été reposés sur leur trappe ; tick du départ en l'air. */
     private final Set<UUID> landed = new HashSet<>();
     private int relaunchAt = -1;
@@ -74,8 +94,11 @@ public final class Match {
     private final List<Cinematic> cinematics = new ArrayList<>();
     private final Set<UUID> arrived = new HashSet<>();
 
-    Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins) {
+    Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
+          MapPick map, Bot bot) {
         this.duels = duels;
+        this.map = map;
+        this.bot = bot;
         this.plugin = duels.plugin;
         this.kit = kit;
         this.rounds = rounds;
@@ -83,9 +106,76 @@ public final class Match {
         this.teams = teams;
         this.names = names;
         this.origins = origins;
-        List<ArenaTheme> all = duels.themes();
-        this.theme = all.get(ThreadLocalRandom.current().nextInt(all.size()));
+        this.theme = map.theme() != null ? map.theme() : map.vote() && duels.maps(kit).size() > 1 ? null : randomMap();
         this.deadline = System.currentTimeMillis() + 30_000;
+    }
+
+    private ArenaTheme randomMap() {
+        List<ArenaTheme> all = duels.maps(kit);
+        return all.get(ThreadLocalRandom.current().nextInt(all.size()));
+    }
+
+    // ───────────────────────────── Vote de la map ─────────────────────────────
+
+    private void startVote() {
+        state = State.VOTING;
+        stateTicks = 0;
+        for (Player p : online(participants())) {
+            if (plugin.worldMenus() != null && plugin.worldMenus().isOpen(p)) {
+                plugin.worldMenus().showDuels(p);
+            } else {
+                StringBuilder line = new StringBuilder("<prefix>Vote pour la map : ");
+                for (MapPick m : choices()) {
+                    line.append("<click:run_command:'/duel vote ").append(m.key()).append("'><aqua>[").append(m.theme() == null ? "Aléatoire" : m.label())
+                            .append("]</aqua></click> ");
+                }
+                Text.send(p, line.toString());
+            }
+            p.playSound(p, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.4f);
+        }
+    }
+
+    /** Ce qu'on peut voter : chaque map de ce kit, puis « aléatoire ». */
+    public List<MapPick> choices() {
+        List<MapPick> list = new ArrayList<>(duels.maps(kit).stream().map(MapPick::of).toList());
+        list.add(MapPick.RANDOM);
+        return list;
+    }
+
+    boolean vote(UUID id, MapPick pick) {
+        if (state != State.VOTING || !has(id) || !choices().contains(pick)) {
+            return false;
+        }
+        votes.put(id, pick);
+        lastVote = stateTicks;
+        return true;
+    }
+
+    public MapPick voted(UUID id) {
+        return votes.get(id);
+    }
+
+    public int votes(MapPick pick) {
+        return (int) votes.values().stream().filter(pick::equals).count();
+    }
+
+    public int voteSeconds() {
+        return Math.max(0, (VOTE_TICKS - stateTicks + 19) / 20);
+    }
+
+    /** La map la plus votée ; à égalité, une de celles-là au hasard. Sans vote : au hasard. */
+    static MapPick winner(java.util.Collection<MapPick> votes, java.util.Random random) {
+        Map<MapPick, Integer> count = new java.util.LinkedHashMap<>();
+        votes.forEach(v -> count.merge(v, 1, Integer::sum));
+        int top = count.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        List<MapPick> first = count.entrySet().stream().filter(e -> e.getValue() == top).map(Map.Entry::getKey).toList();
+        return first.isEmpty() ? MapPick.RANDOM : first.get(random.nextInt(first.size()));
+    }
+
+    private void endVote() {
+        MapPick w = winner(votes.values(), ThreadLocalRandom.current());
+        theme = w.theme() != null ? w.theme() : randomMap();
+        begin();
     }
 
     // ───────────────────────────── Lecture ─────────────────────────────
@@ -114,6 +204,7 @@ public final class Match {
         return score.clone();
     }
 
+    /** La map du duel (null tant que le vote n'est pas fini). */
     public ArenaTheme theme() {
         return theme;
     }
@@ -125,6 +216,63 @@ public final class Match {
 
     public int countdown() {
         return countdown;
+    }
+
+    /**
+     * Chargement affiché dans le menu une fois le compte à rebours fini : la construction de l'arène, la première part
+     * de la barre. La suite se passe dans l'arène, selon ce que chaque joueur a reçu.
+     */
+    public int loading() {
+        return arena != null ? BUILD_PART : preparing == null ? 0 : (int) (preparing.progress() * BUILD_PART);
+    }
+
+    private static final int BUILD_PART = 25;
+
+    /** Le duel est fini : le temps passé dans l'arène commence. */
+    void ended(int winner) {
+        this.winner = winner;
+        state = State.ENDED;
+        stateTicks = 0;
+    }
+
+    /** L'équipe gagnante (-1 : duel pas fini). */
+    private int winner = -1;
+
+    /** Trois petits feux d'artifice au-dessus de chaque gagnant (sans dégâts : le combat est fini). */
+    private void celebrate() {
+        if (winner < 0 || arena == null || stateTicks > 40 || stateTicks % 14 != 6) {
+            return;
+        }
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (Player p : online(teams.get(winner))) {
+            if (!p.getWorld().equals(arena.world) || p.getGameMode() == GameMode.SPECTATOR) {
+                continue;
+            }
+            Color[] colors = {Color.fromRGB(0xFF5C9E), Color.fromRGB(0xFFD35C), Color.fromRGB(0x7DFF8A)};
+            p.getWorld().spawn(p.getLocation().add(r.nextDouble(-1, 1), 2.2, r.nextDouble(-1, 1)), Firework.class, f -> {
+                FireworkMeta meta = f.getFireworkMeta();
+                meta.addEffect(FireworkEffect.builder().with(FireworkEffect.Type.BALL).withColor(colors[stateTicks / 14 % colors.length], Color.WHITE)
+                        .withFade(colors[(stateTicks / 14 + 1) % colors.length]).trail(true).flicker(true).build());
+                f.setFireworkMeta(meta);
+                f.setPersistent(false);
+            }).setTicksToDetonate(16);
+        }
+    }
+
+    /** La caméra de chacun quitte l'arène vers le menu ; vrai si au moins un joueur est là pour la voir. */
+    boolean flyHome() {
+        stopCinematics();
+        List<Player> here = online(participants());
+        here.removeIf(p -> arena == null || !p.getWorld().equals(arena.world));
+        for (Player p : here) {
+            List<Player> others = new ArrayList<>(members());
+            others.remove(p);
+            int t = Math.max(0, team(p.getUniqueId()));
+            Cinematic c = new Cinematic(plugin, p, arena, t, 0, others);
+            cinematics.add(c);
+            c.leave();
+        }
+        return !here.isEmpty();
     }
 
     public List<List<UUID>> teams() {
@@ -139,6 +287,28 @@ public final class Match {
         List<UUID> all = new ArrayList<>();
         teams.forEach(all::addAll);
         return all;
+    }
+
+    /** Les participants, sans le bot. */
+    List<UUID> humans() {
+        List<UUID> all = participants();
+        all.removeIf(this::isBot);
+        return all;
+    }
+
+    boolean isBot(UUID id) {
+        return bot != null && bot.id.equals(id);
+    }
+
+    /** Où le bot commence chaque manche. */
+    private Location botSpawn() {
+        int side = team(bot.id);
+        return arena.spawn(side, arena.lanes(side, 1)[0]);
+    }
+
+    /** L'adversaire du bot, s'il est encore debout. */
+    private Player botTarget() {
+        return online(teams.get(1 - team(bot.id))).stream().filter(p -> alive.contains(p.getUniqueId())).findFirst().orElse(null);
     }
 
     public boolean has(UUID id) {
@@ -192,7 +362,7 @@ public final class Match {
         state = State.COUNTDOWN;
         countdown = 5;
         stateTicks = 0;
-        duels.arenas.acquire(theme, kit == Kit.SUMO, a -> {
+        preparing = duels.arenas.acquire(theme, kit == Kit.SUMO, a -> {
             if (state == State.ENDED) {
                 duels.arenas.release(a);
                 return;
@@ -222,9 +392,12 @@ public final class Match {
         state = State.CINEMATIC;
         stateTicks = 0;
         duels.isolate(this);
+        if (bot != null) {
+            bot.place(botSpawn()); // il attend déjà sur sa trappe
+        }
         List<Player> players = online(participants());
         for (int t = 0; t < 2; t++) {
-            int[] lanes = Arena.lanes(teams.get(t).size());
+            int[] lanes = arena.lanes(t, teams.get(t).size());
             int i = 0;
             for (UUID id : teams.get(t)) {
                 Player p = Bukkit.getPlayer(id);
@@ -236,9 +409,9 @@ public final class Match {
                 List<Player> others = new ArrayList<>(players);
                 others.remove(p);
                 others.addAll(online(spectators));
-                Cinematic c = new Cinematic(plugin, p, arena, t, lane, others);
+                Cinematic c = new Cinematic(plugin, p, arena, t, lane, others, cinematics);
                 cinematics.add(c);
-                c.start(this::arrived);
+                c.start(loading(), this::arrived);
             }
         }
     }
@@ -264,10 +437,16 @@ public final class Match {
         stateTicks = 0;
         countdown = 3;
         for (int t = 0; t < 2; t++) {
-            int[] lanes = Arena.lanes(teams.get(t).size());
+            int[] lanes = arena.lanes(t, teams.get(t).size());
             int i = 0;
             for (UUID id : teams.get(t)) {
                 int lane = lanes[Math.min(i++, lanes.length - 1)];
+                if (isBot(id)) {
+                    alive.add(id);
+                    bot.place(botSpawn());
+                    bot.equip(custom != null ? custom.items() : kit.contents(roundSeed), kit);
+                    continue;
+                }
                 Player p = Bukkit.getPlayer(id);
                 if (p == null || !p.isOnline()) {
                     continue;
@@ -309,6 +488,8 @@ public final class Match {
             for (int i = 0; i < Math.min(base.length, Kit.SIZE); i++) {
                 items[i] = base[i] == null || base[i].isEmpty() ? null : base[i].clone();
             }
+        } else if (custom != null) {
+            items = custom.items();
         } else {
             items = kit.arranged(duels.layout(p.getUniqueId(), kit), roundSeed);
         }
@@ -349,6 +530,10 @@ public final class Match {
         String how = killer != null && !killer.equals(victim) ? "<gray> par <white>" + Text.escape(name(killer)) : "";
         for (Player p : members()) {
             p.sendMessage(Text.mm("<dark_gray>☠ <white>" + Text.escape(name(victim)) + "</white> est à terre" + how + "<gray>."));
+        }
+        if (isBot(victim) && bot.body() != null) {
+            bot.body().getWorld().strikeLightningEffect(bot.body().getLocation());
+            bot.remove();
         }
         if (v != null && v.isOnline()) {
             World w = v.getWorld();
@@ -411,8 +596,11 @@ public final class Match {
         landed.clear();
         relaunchAt = stateTicks;
         stopCinematics();
+        if (bot != null) {
+            bot.place(botSpawn());
+        }
         for (int t = 0; t < 2; t++) {
-            int[] lanes = Arena.lanes(teams.get(t).size());
+            int[] lanes = arena.lanes(t, teams.get(t).size());
             int i = 0;
             for (UUID id : teams.get(t)) {
                 int lane = lanes[Math.min(i++, lanes.length - 1)];
@@ -446,7 +634,7 @@ public final class Match {
         if (!has(id) || state == State.ENDED) {
             return;
         }
-        if (state == State.WAITING || state == State.COUNTDOWN) {
+        if (state == State.WAITING || state == State.VOTING || state == State.COUNTDOWN) {
             duels.cancel(this, "<gray>" + Text.escape(name(id)) + " est parti : duel annulé.");
             return;
         }
@@ -485,8 +673,18 @@ public final class Match {
             case WAITING -> {
                 if (System.currentTimeMillis() > deadline) {
                     duels.cancel(this, "<gray>Tout le monde n'est pas arrivé à temps : duel annulé.");
-                } else if (online(participants()).size() == participants().size() && stateTicks > 20) {
-                    begin();
+                } else if (online(participants()).size() == humans().size() && stateTicks > 20) {
+                    if (theme == null) {
+                        startVote();
+                    } else {
+                        begin();
+                    }
+                }
+            }
+            case VOTING -> {
+                // Tout le monde a voté : une seconde pour changer d'avis, puis on y va
+                if (stateTicks >= VOTE_TICKS || votes.keySet().containsAll(humans()) && stateTicks - lastVote >= 20) {
+                    endVote();
                 }
             }
             case COUNTDOWN -> {
@@ -495,13 +693,23 @@ public final class Match {
                         departAt = -1;
                         startCinematic();
                     }
-                } else if (stateTicks % 20 == 0) {
-                    if (countdown > 1) {
+                } else if (countdown > 0) {
+                    if (stateTicks % 20 == 0) {
                         countdown--;
-                        announceCountdown();
-                    } else if (arena != null) {
-                        // Fin du compte à rebours : la caméra du menu recule et l'écran passe au noir, puis l'arène
-                        countdown = 0;
+                        if (countdown > 0) {
+                            announceCountdown();
+                        }
+                    }
+                }
+                if (countdown == 0 && departAt < 0 && state == State.COUNTDOWN) {
+                    if (arena == null) {
+                        // L'arène se construit encore : la barre avance dans le menu
+                        if (stateTicks % 3 == 0 && loading() != shownLoading) {
+                            shownLoading = loading();
+                            duels.refreshMenus(participants());
+                        }
+                    } else {
+                        // Tout est prêt : la caméra du menu recule et l'écran passe au noir, puis l'arène
                         departAt = stateTicks;
                         for (Player p : online(participants())) {
                             if (plugin.worldMenus() != null) {
@@ -518,6 +726,9 @@ public final class Match {
                 }
             }
             case FREEZE -> {
+                if (bot != null) {
+                    bot.wait(botTarget());
+                }
                 if (stateTicks % 20 == 0) {
                     if (countdown > 1) {
                         countdown--;
@@ -536,6 +747,9 @@ public final class Match {
                         keepInside(p);
                     }
                 }
+                if (bot != null && fighting(bot.id)) {
+                    botTick();
+                }
                 if (kit == Kit.BOXING && stateTicks % 5 == 0) {
                     for (Player p : members()) {
                         p.sendActionBar(Text.mm(boxingBar()));
@@ -547,6 +761,23 @@ public final class Match {
                     relaunchAt = -1; // quelqu'un n'est pas retombé (déconnecté...) : on y va
                     stopCinematics();
                     startRound();
+                }
+            }
+            case ENDED -> {
+                celebrate();
+                int left = STAY - stateTicks;
+                for (Player p : online(participants())) {
+                    if (left > 0 && left % 20 == 0) {
+                        p.sendActionBar(Text.mm("<gray>Retour au menu dans <yellow>" + left / 20 + " s"));
+                    }
+                    if (left > 0 && arena != null && p.getWorld().equals(arena.world) && p.getGameMode() != GameMode.SPECTATOR) {
+                        if (p.getLocation().getY() < arena.fallY()) {
+                            p.setFallDistance(0);
+                            p.teleport(arena.center()); // tombé du ring après sa victoire
+                        } else if (!arena.sumo) {
+                            keepInside(p);
+                        }
+                    }
                 }
             }
             default -> {
@@ -564,24 +795,36 @@ public final class Match {
     }
 
     /** Jamais hors de l'arène (bord du monde perdu, élan d'une charge de vent...) : ramené juste à l'intérieur. */
-    private void keepInside(Player p) {
+    private void keepInside(LivingEntity p) {
         Location l = p.getLocation();
         if (l.getWorld() != arena.world) {
             return;
         }
-        double lim = Arena.R + 0.2;
-        double dx = l.getX() - (arena.cx + 0.5);
-        double dz = l.getZ() - (arena.cz + 0.5);
-        if (Math.abs(dx) <= lim && Math.abs(dz) <= lim) {
+        if (!arena.beyond(l, 0.2)) {
             return;
         }
+        double limX = arena.halfX - 0.3;
+        double limZ = arena.halfZ - 0.3;
         Location back = l.clone();
-        back.setX(arena.cx + 0.5 + Math.max(-lim + 0.5, Math.min(lim - 0.5, dx)));
-        back.setZ(arena.cz + 0.5 + Math.max(-lim + 0.5, Math.min(lim - 0.5, dz)));
+        back.setX(arena.cx + 0.5 + Math.max(-limX, Math.min(limX, l.getX() - (arena.cx + 0.5))));
+        back.setZ(arena.cz + 0.5 + Math.max(-limZ, Math.min(limZ, l.getZ() - (arena.cz + 0.5))));
         back.setY(Math.max(Arena.SURFACE, l.getY()));
         p.teleport(back);
         p.setVelocity(new org.bukkit.util.Vector(0, 0, 0));
-        p.setWorldBorder(arena.border());
+        if (p instanceof Player player) {
+            player.setWorldBorder(arena.border());
+        }
+    }
+
+    private void botTick() {
+        if (!bot.present() || bot.body().getLocation().getY() < arena.fallY()) {
+            eliminate(bot.id, duels.lastAttacker(bot.id));
+            return;
+        }
+        if (!arena.sumo) {
+            keepInside(bot.body());
+        }
+        bot.tick(botTarget());
     }
 
     private String boxingBar() {

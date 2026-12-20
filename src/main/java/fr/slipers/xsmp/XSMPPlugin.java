@@ -123,6 +123,7 @@ public final class XSMPPlugin extends JavaPlugin {
         discord = new DiscordNotifier(this);
         quietJoinsOnce();
         cleanupEvery10Once();
+        duelMapsOnce();
         discord.start();
         backups = new BackupManager(this);
         access = new AccessManager(this);
@@ -515,6 +516,23 @@ public final class XSMPPlugin extends JavaPlugin {
             getLogger().info("Nettoyage du sol : désormais toutes les 10 minutes (/xsmp -> Serveur -> Performances & RAM).");
         }
         data.setCleanupEvery10();
+        data.save();
+    }
+
+    /**
+     * Passage à la 2.1.1 : le Dojo, le Colisée et le Canyon rejoignent les maps des duels, une seule fois, et seulement si
+     * la liste est restée celle d'origine (plaine et oasis).
+     */
+    private void duelMapsOnce() {
+        if (data.duelMaps()) {
+            return;
+        }
+        if (getConfig().getStringList("duels.arenes").equals(java.util.List.of("plaine", "oasis"))) {
+            getConfig().set("duels.arenes", java.util.List.of("plaine", "oasis", "dojo", "colisee", "canyon"));
+            saveConfig();
+            getLogger().info("Duels : trois nouvelles maps (Dojo, Colisée, Canyon). Liste dans config.yml, duels.arenes.");
+        }
+        data.setDuelMaps();
         data.save();
     }
 

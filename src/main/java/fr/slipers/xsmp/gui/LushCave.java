@@ -63,6 +63,7 @@ final class LushCave {
     private final int maxX;
     private final int minZ;
     private final int maxZ;
+    private boolean shown;
 
     private LushCave(World world, Location eye, Location start, boolean fromEyes, Map<Position, BlockData> fake, MenuScene.Theme theme) {
         this.theme = theme;
@@ -106,8 +107,14 @@ final class LushCave {
     /** Envoie la grotte et le tunnel au joueur. */
     void show(Player p) {
         if (p.getWorld().equals(world)) {
+            shown = true;
             p.sendMultiBlockChange(fake);
         }
+    }
+
+    /** La grotte est montrée, et elle passe par ce tronçon ? */
+    boolean covers(int cx, int cz) {
+        return shown && cx >= minX >> 4 && cx <= maxX >> 4 && cz >= minZ >> 4 && cz <= maxZ >> 4;
     }
 
     /** Lui renvoie les vrais blocs (et le contenu des panneaux, coffres... de la zone). */
