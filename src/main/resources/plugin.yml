@@ -87,6 +87,21 @@ commands:
     usage: /<command> [ajouter|accepter|refuser|retirer|liste|paix|localisation] [joueur]
     aliases: [amis, friend, friends]
     permission: xsmp.friends
+  lobby:
+    description: Aller au lobby du réseau (avec un proxy Velocity)
+    usage: /<command>
+    aliases: [hub]
+    permission: xsmp.network
+  duel:
+    description: Duels au lobby (défier, accepter, regarder, file d'attente, éditeur de kit) et duels à enjeu depuis le SMP
+    usage: /<command> <joueur> [kit] [1|3|5]
+    aliases: [duels, defi, defier, 1v1]
+    permission: xsmp.duel
+  serveur:
+    description: Aller sur le SMP (ou un autre serveur du réseau)
+    usage: /<command> [serveur]
+    aliases: [smp, survie, servers, serveurs]
+    permission: xsmp.network
   msg:
     description: Envoie un message privé à un joueur
     usage: /<command> <joueur> <message>
@@ -200,6 +215,12 @@ permissions:
     default: true
   xsmp.msg:
     description: Peut envoyer des messages privés (/msg, /r, /ignorer)
+    default: true
+  xsmp.network:
+    description: Peut changer de serveur sur le réseau (/lobby, /serveur)
+    default: true
+  xsmp.duel:
+    description: Peut faire des duels au lobby (/duel)
     default: true
   xsmp.sus:
     description: Peut lancer /sus (test de suspicion de triche)

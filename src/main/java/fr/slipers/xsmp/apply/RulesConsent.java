@@ -69,7 +69,8 @@ public final class RulesConsent implements Listener {
     }
 
     public boolean enabled() {
-        return plugin.getConfig().getBoolean("applications.rules-reaccept", true);
+        // Au lobby, le règlement se lit dans la candidature ; c'est le SMP qui demande de le réaccepter
+        return !plugin.isLobby() && plugin.getConfig().getBoolean("applications.rules-reaccept", true);
     }
 
     // ───────────────────────────── Empreinte du règlement ─────────────────────────────

@@ -38,11 +38,8 @@ updater:
   enabled: true
   # Repo GitHub où sont publiées les releases (fichier XSMP.jar)
   repository: "Slipers/XSMP"
-  # Le repo est PRIVÉ : il faut un token GitHub pour télécharger les mises à jour.
-  # Crée un token "Fine-grained" sur https://github.com/settings/personal-access-tokens/new
-  #   - Repository access : Only select repositories -> Slipers/XSMP
-  #   - Permissions : Contents -> Read-only (rien d'autre)
-  # puis colle-le ici entre les guillemets.
+  # Le repo est public : aucun token n'est nécessaire, laisse vide.
+  # (Seulement pour un fork PRIVÉ : token "Fine-grained" avec Contents -> Read-only sur ce repo.)
   token: ""
   # Vérifie la présence d'une nouvelle version à chaque démarrage du serveur
   check-on-startup: true
@@ -515,6 +512,21 @@ claims:
     explosions: true
     fire: true
 
+
+# ── Duels (réseau avec lobby) ─────────────────────────────────────
+duels:
+  # Arènes en rotation. Par défaut : plaine (générée par XSMP) et oasis (arène de
+  # désert fermée, d'après « AxePVP Arena » de NoobGamerz125, licence MIT).
+  # Autres décors générés : desert, mesa, aquatique, glace, champignons, nether, end.
+  arenes:
+    - plaine
+    - oasis
+  # Duels à enjeu (/duel enjeu <joueur>) : on se bat au lobby avec une copie de
+  # son inventaire du SMP (rien n'est perdu), et le gagnant prend les deux mises.
+  enjeu:
+    enabled: true
+    # Sans résultat du lobby au bout de ce délai (lobby planté), chacun récupère sa mise
+    remboursement-minutes: 60
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

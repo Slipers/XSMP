@@ -58,12 +58,14 @@ final class LushCave {
     private final Location start;
     private final boolean fromEyes;
     private final Map<Position, BlockData> fake;
+    private final MenuScene.Theme theme;
     private final int minX;
     private final int maxX;
     private final int minZ;
     private final int maxZ;
 
-    private LushCave(World world, Location eye, Location start, boolean fromEyes, Map<Position, BlockData> fake) {
+    private LushCave(World world, Location eye, Location start, boolean fromEyes, Map<Position, BlockData> fake, MenuScene.Theme theme) {
+        this.theme = theme;
         this.world = world;
         this.eye = eye;
         this.start = start;
@@ -138,12 +140,7 @@ final class LushCave {
         Random r = new Random();
         double side = r.nextBoolean() ? 1 : -1;
         Location at = eye.clone().add(side * (3 + r.nextDouble() * 4), 2 + r.nextDouble() * 2, 0).add(eye.getDirection().multiply(3 + r.nextDouble() * 5));
-        Sound sound = switch (r.nextInt(4)) {
-            case 0 -> Sound.BLOCK_POINTED_DRIPSTONE_DRIP_WATER;
-            case 1 -> Sound.BLOCK_AZALEA_LEAVES_FALL;
-            case 2 -> Sound.BLOCK_BUBBLE_COLUMN_BUBBLE_POP;
-            default -> Sound.BLOCK_SPORE_BLOSSOM_STEP;
-        };
+        Sound sound = theme.ambient[r.nextInt(theme.ambient.length)];
         p.playSound(at, sound, 0.35f + r.nextFloat() * 0.2f, 0.8f + r.nextFloat() * 0.4f);
     }
 
@@ -192,6 +189,11 @@ final class LushCave {
 
     /** Prépare la grotte pour un joueur dont les yeux sont en {@code surfaceEye}, tourné vers {@code yaw}. */
     static LushCave plan(Location surfaceEye, float yaw) {
+        return plan(surfaceEye, yaw, MenuScene.Theme.LUSH);
+    }
+
+    /** La grotte, habillée selon le décor (voir {@link MenuScene}). */
+    static LushCave plan(Location surfaceEye, float yaw, MenuScene.Theme theme) {
         World w = surfaceEye.getWorld();
         double rad = Math.toRadians(yaw);
         double fx = -Math.sin(rad);
@@ -461,12 +463,20 @@ final class LushCave {
         for (long c : tunnel) {
             blocks.putIfAbsent(c, air);
         }
+        // Grand jour là où se trouve la caméra (et lui) : le jeu n'assombrit plus les bords de l'écran
+        BlockData bright = data("light[level=15]");
+        for (int dy = -1; dy <= 1; dy++) {
+            long c = key((int) Math.floor(ex), (int) Math.floor(ey) + dy, (int) Math.floor(ez));
+            if (inside.contains(c) && !blocks.containsKey(c) || blocks.get(c) == air || blocks.get(c) == light) {
+                blocks.put(c, bright);
+            }
+        }
 
         Map<Position, BlockData> fake = new HashMap<>(blocks.size() * 2);
         for (Map.Entry<Long, BlockData> e : blocks.entrySet()) {
             long c = e.getKey();
-            fake.put(Position.block(kx(c), ky(c), kz(c)), e.getValue());
+            fake.put(Position.block(kx(c), ky(c), kz(c)), theme.dress(e.getValue()));
         }
-        return new LushCave(w, eye, start, fromEyes, fake);
+        return new LushCave(w, eye, start, fromEyes, fake, theme);
     }
 }

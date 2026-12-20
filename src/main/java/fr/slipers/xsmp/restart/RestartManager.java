@@ -244,8 +244,14 @@ public final class RestartManager implements Listener {
         stop();
         finishing = true;
         Component kick = Text.msg("kick-restart");
-        for (Player p : List.copyOf(Bukkit.getOnlinePlayers())) {
-            p.kick(kick);
+        List<Player> online = List.copyOf(Bukkit.getOnlinePlayers());
+        // Avec un réseau : au lobby, et retour automatique dès que le SMP est de nouveau là
+        boolean lobby = plugin.network() != null
+                && plugin.network().toLobby(online, "Le SMP redémarre : tu y retourneras tout seul dès qu'il sera prêt.", true);
+        if (!lobby) {
+            for (Player p : online) {
+                p.kick(kick);
+            }
         }
         plugin.data().save();
         if (plugin.getConfig().getBoolean("backup.before-restart", true)) {

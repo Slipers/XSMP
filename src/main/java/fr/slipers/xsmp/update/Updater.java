@@ -374,7 +374,19 @@ public final class Updater {
         String repo = plugin.getConfig().getString("updater.repository", "Slipers/XSMP").trim();
         String token = plugin.getConfig().getString("updater.token", "").trim();
         try {
-            JsonObject release = latestRelease(repo, token);
+            JsonObject release;
+            try {
+                release = latestRelease(repo, token);
+            } catch (UpdateException e) {
+                if (token.isEmpty() || !e.invalidToken) {
+                    throw e;
+                }
+                // Le dépôt est public : un vieux token expiré ne doit pas bloquer les mises à jour
+                plugin.getLogger().warning("Mises à jour : le token GitHub (updater.token) est invalide ou expiré, essai sans token. "
+                        + "Tu peux le retirer de config.yml : il n'est plus nécessaire.");
+                token = "";
+                release = latestRelease(repo, token);
+            }
             String latest = Version.clean(release.get("tag_name").getAsString());
             if (Version.compare(latest, currentVersion()) <= 0) {
                 availableVersion = null;
@@ -440,10 +452,10 @@ public final class Updater {
             case 200 -> {
                 return JsonParser.parseString(response.body()).getAsJsonObject();
             }
-            case 401 -> throw new UpdateException("token GitHub invalide ou expiré (updater.token dans config.yml)");
+            case 401 -> throw new UpdateException("token GitHub invalide ou expiré (updater.token dans config.yml)", true);
             case 403, 429 -> throw new UpdateException("accès refusé par GitHub (token sans droits ou limite d'API atteinte)");
             case 404 -> throw new UpdateException(token.isEmpty()
-                    ? "repo introuvable : il est privé, ajoute un token GitHub dans config.yml (updater.token)"
+                    ? "repo " + repo + " introuvable (vérifie updater.repository ; s'il est privé, ajoute un token dans updater.token)"
                     : "aucune release trouvée sur " + repo + " (ou le token n'a pas accès à ce repo)");
             default -> throw new UpdateException("réponse inattendue de GitHub (code " + response.statusCode() + ")");
         }
@@ -545,8 +557,16 @@ public final class Updater {
     }
 
     private static final class UpdateException extends Exception {
+        /** GitHub a refusé le token (401) : on peut réessayer sans. */
+        final boolean invalidToken;
+
         UpdateException(String message) {
+            this(message, false);
+        }
+
+        UpdateException(String message, boolean invalidToken) {
             super(message);
+            this.invalidToken = invalidToken;
         }
     }
 }

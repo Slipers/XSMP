@@ -12,6 +12,8 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.4.1.build.74-alpha")
+    // Partie proxy (même jar) : chargée seulement par Velocity, voir fr.slipers.xsmp.proxy
+    compileOnly("com.velocitypowered:velocity-api:4.4.1")
 
     testImplementation("io.papermc.paper:paper-api:26.4.1.build.74-alpha")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
@@ -49,7 +51,7 @@ tasks.processResources {
     val props = mapOf("version" to project.version.toString())
     inputs.properties(props)
     filteringCharset = "UTF-8"
-    filesMatching("plugin.yml") {
+    filesMatching(listOf("plugin.yml", "velocity-plugin.json")) {
         expand(props)
     }
     exclude("pack/**")

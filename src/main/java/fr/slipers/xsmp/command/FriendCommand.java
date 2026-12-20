@@ -52,8 +52,13 @@ public final class FriendCommand implements TabExecutor {
                 if (args.length < 2) {
                     yield usage(label, "ajouter <joueur>");
                 }
-                OfflinePlayer target = find(args[1]);
-                yield target == null ? "Joueur inconnu : " + args[1] : friends().request(p, target);
+                // Même hors ligne, même jamais venu : il verra la demande à sa prochaine connexion
+                friends().requestByName(p, args[1], err -> {
+                    if (err != null) {
+                        Text.send(p, "<prefix><red>" + Text.escape(err));
+                    }
+                });
+                yield null;
             }
             case "accepter", "accept", "oui" -> args.length < 2 ? usage(label, "accepter <joueur>") : withId(args[1], id -> friends().accept(p, id));
             case "refuser", "deny", "non" -> args.length < 2 ? usage(label, "refuser <joueur>") : withId(args[1], id -> friends().deny(p, id));
@@ -104,7 +109,15 @@ public final class FriendCommand implements TabExecutor {
 
     private OfflinePlayer find(String name) {
         Player online = Bukkit.getPlayerExact(name);
-        return online != null ? online : Bukkit.getOfflinePlayerIfCached(name);
+        if (online != null) {
+            return online;
+        }
+        // Connecté sur un autre serveur du réseau (lobby, SMP) : jamais venu ici, mais bien réel
+        java.util.UUID elsewhere = plugin.network() == null ? null : plugin.network().idOf(name);
+        if (elsewhere != null) {
+            return Bukkit.getOfflinePlayer(elsewhere);
+        }
+        return Bukkit.getOfflinePlayerIfCached(name);
     }
 
     private String withId(String name, java.util.function.Function<UUID, String> action) {

@@ -1,0 +1,1 @@
+{"id":"xsmp","name":"XSMP","version":"${version}","description":"XSMP sur le proxy : lobby, retour au SMP, amis et messages entre serveurs","authors":["Slipers"],"dependencies":[],"main":"fr.slipers.xsmp.proxy.XsmpVelocity"}

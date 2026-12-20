@@ -38,6 +38,57 @@ public final class PrivateMessages implements Listener {
 
     public PrivateMessages(XSMPPlugin plugin) {
         this.plugin = plugin;
+        if (plugin.network() != null) {
+            plugin.network().on("pm", this::receive);
+        }
+    }
+
+    // ───────────────────────────── Entre serveurs (lobby ↔ SMP) ─────────────────────────────
+
+    /** Message privé à un joueur connecté sur un autre serveur du réseau. */
+    private String sendRemote(Player from, UUID to, String toName, String raw) {
+        if (friends().ignores(to, from.getUniqueId()) && !from.hasPermission(Perms.ADMIN)) {
+            return toName + " ne reçoit pas tes messages.";
+        }
+        if (friends().ignores(from.getUniqueId(), to)) {
+            return "Tu ignores " + toName + " : /ignorer " + toName + " pour lui écrire.";
+        }
+        Component message = Emojis.apply(Component.text(raw));
+        from.sendMessage(Text.mm("<dark_gray>[<" + COLOR + ">moi → " + Text.escape(toName) + "</" + COLOR + ">] </dark_gray>").append(message.colorIfAbsent(
+                net.kyori.adventure.text.format.NamedTextColor.GRAY)));
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("from", from.getUniqueId().toString());
+        b.addProperty("fromName", from.getName());
+        b.addProperty("text", raw);
+        plugin.network().toPlayer(to, "pm", b);
+        lastPartner.put(from.getUniqueId(), to);
+        return null;
+    }
+
+    /** Message privé arrivé d'un autre serveur. */
+    private void receive(Player to, com.google.gson.JsonObject b) {
+        UUID from = UUID.fromString(b.get("from").getAsString());
+        if (friends().ignores(to.getUniqueId(), from)) {
+            return;
+        }
+        String fromName = Text.escape(b.get("fromName").getAsString());
+        Component message = Emojis.apply(Component.text(b.get("text").getAsString()));
+        to.sendMessage(Text.mm("<click:suggest_command:'/msg " + fromName + " '><hover:show_text:'<gray>Répondre à " + fromName + "'>"
+                + "<dark_gray>[<" + COLOR + ">" + fromName + " → moi</" + COLOR + ">] </dark_gray></hover></click>").append(message.colorIfAbsent(
+                net.kyori.adventure.text.format.NamedTextColor.WHITE)));
+        if (plugin.settings().get(to, Setting.MENTION_SOUND)) {
+            to.playSound(to.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.8f);
+        }
+        lastPartner.put(to.getUniqueId(), from);
+    }
+
+    /** Joueur connecté sur un autre serveur du réseau, par son pseudo (null sinon). */
+    private UUID remote(String name) {
+        if (plugin.network() == null || !plugin.network().active()) {
+            return null;
+        }
+        UUID id = plugin.network().idOf(name);
+        return id != null && friends().elsewhere(id) != null ? id : null;
     }
 
     private Friends friends() {
@@ -110,11 +161,18 @@ public final class PrivateMessages implements Listener {
                     return true;
                 }
                 Player to = visible(p, args[0]);
+                String text = String.join(" ", List.of(args).subList(1, args.length));
                 if (to == null) {
-                    Text.send(p, "<prefix><red><white>" + Text.escape(args[0]) + "</white> n'est pas en ligne.");
+                    UUID elsewhere = remote(args[0]);
+                    String error = elsewhere == null ? null : sendRemote(p, elsewhere, plugin.network().nameOf(elsewhere), text);
+                    if (elsewhere == null) {
+                        Text.send(p, "<prefix><red><white>" + Text.escape(args[0]) + "</white> n'est pas en ligne.");
+                    } else if (error != null) {
+                        Text.send(p, "<prefix><red>" + Text.escape(error));
+                    }
                     return true;
                 }
-                String error = send(p, to, String.join(" ", List.of(args).subList(1, args.length)));
+                String error = send(p, to, text);
                 if (error != null) {
                     Text.send(p, "<prefix><red>" + Text.escape(error));
                 }
@@ -123,7 +181,14 @@ public final class PrivateMessages implements Listener {
 
             @Override
             public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
-                return args.length == 1 && sender instanceof Player p ? XsmpCommand.filter(names(p), args[0]) : List.of();
+                if (args.length != 1 || !(sender instanceof Player p)) {
+                    return List.of();
+                }
+                List<String> all = new ArrayList<>(names(p));
+                if (plugin.network() != null && plugin.network().active()) {
+                    all.addAll(plugin.network().namesElsewhere());
+                }
+                return XsmpCommand.filter(all, args[0]);
             }
         };
     }
@@ -144,6 +209,13 @@ public final class PrivateMessages implements Listener {
                 }
                 UUID partner = lastPartner.get(p.getUniqueId());
                 Player to = partner == null ? null : friends().online(p, partner);
+                if (to == null && partner != null && friends().elsewhere(partner) != null) {
+                    String error = sendRemote(p, partner, plugin.network().nameOf(partner), String.join(" ", args));
+                    if (error != null) {
+                        Text.send(p, "<prefix><red>" + Text.escape(error));
+                    }
+                    return true;
+                }
                 if (to == null) {
                     Text.send(p, "<prefix><red>Personne à qui répondre (ou il n'est plus en ligne).");
                     return true;

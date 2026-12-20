@@ -22,7 +22,8 @@ public enum DiscordEvent {
     ADVANCEMENT("Progrès (advancements)", Material.KNOWLEDGE_BOOK, 0xF1C40F, true),
     CHAT("Messages du chat", Material.PAPER, 0x2B2D31, false),
     ANNOUNCE("Annonces (/annonce)", Material.GOAT_HORN, 0xFFB347, true),
-    TOPLUCK("Alertes TopLuck (x-ray ?)", Material.DIAMOND_ORE, 0xFF7A59, true);
+    TOPLUCK("Alertes TopLuck (x-ray ?)", Material.DIAMOND_ORE, 0xFF7A59, true),
+    STAKE_DUEL("Duels à enjeu", Material.NETHERITE_SWORD, 0xFF5C9E, true);
 
     private final String label;
     private final Material icon;

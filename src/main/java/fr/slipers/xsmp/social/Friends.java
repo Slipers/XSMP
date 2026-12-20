@@ -80,6 +80,30 @@ public final class Friends implements Listener {
         final Set<UUID> friends = new LinkedHashSet<>();
         final Set<UUID> ignored = new LinkedHashSet<>();
         final EnumMap<Option, Boolean> options = new EnumMap<>(Option.class);
+        /** Qui peut le défier en duel : « tous », « amis » ou « personne » (null : tous). */
+        String duels;
+    }
+
+    /** Qui peut défier ce joueur en duel (réglage valable sur tout le réseau). */
+    public enum DuelSetting {
+        ALL("tous", "Tout le monde"), FRIENDS("amis", "Mes amis"), NOBODY("personne", "Personne");
+
+        public final String key;
+        public final String label;
+
+        DuelSetting(String key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+
+        public static DuelSetting parse(String s) {
+            for (DuelSetting d : values()) {
+                if (d.key.equalsIgnoreCase(s)) {
+                    return d;
+                }
+            }
+            return ALL;
+        }
     }
 
     private final XSMPPlugin plugin;
@@ -105,13 +129,19 @@ public final class Friends implements Listener {
     // ───────────────────────────── Cycle de vie ─────────────────────────────
 
     public void load() {
+        if (!file.isFile()) {
+            players.clear();
+            requests.clear();
+            peace.clear();
+            return;
+        }
+        read(YamlConfiguration.loadConfiguration(file));
+    }
+
+    private void read(YamlConfiguration yml) {
         players.clear();
         requests.clear();
         peace.clear();
-        if (!file.isFile()) {
-            return;
-        }
-        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection js = yml.getConfigurationSection("joueurs");
         if (js != null) {
             for (String key : js.getKeys(false)) {
@@ -122,6 +152,7 @@ public final class Friends implements Listener {
                 }
                 Data d = new Data();
                 d.name = s.getString("nom");
+                d.duels = s.getString("defis");
                 s.getStringList("amis").stream().map(Friends::uuid).filter(u -> u != null).forEach(d.friends::add);
                 s.getStringList("ignores").stream().map(Friends::uuid).filter(u -> u != null).forEach(d.ignored::add);
                 for (Option o : Option.values()) {
@@ -181,16 +212,145 @@ public final class Friends implements Listener {
         }
     }
 
+    /** Enregistré (et recopié sur les autres serveurs du réseau) dans la seconde. */
     private void changed() {
         dirty = true;
     }
 
+    // ───────────────────────────── Réseau : une seule liste d'amis pour le lobby et le SMP ─────────────────────────────
+
+    /** Liste reçue du proxy (ou envoyée) : on peut désormais lui envoyer nos changements. */
+    private boolean synced;
+
+    private File mergedFlag() {
+        return new File(plugin.getDataFolder(), "amis-reseau.ok");
+    }
+
+    /**
+     * Arrivée sur le réseau (message « welcome » du proxy). Le premier SMP relié y verse ses amis, fusionnés avec ce
+     * que le lobby aurait déjà enregistré ; ensuite chacun reprend la liste du proxy dès qu'elle a changé.
+     */
+    public void onWelcome(long proxyRev) {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        boolean smp = !plugin.isLobby();
+        if (smp && !mergedFlag().isFile()) {
+            if (proxyRev == 0) {
+                synced = true;
+                upload();
+                markMerged();
+            } else {
+                mergeNext = true;
+                net.send("friends-get", new com.google.gson.JsonObject(), null);
+            }
+            return;
+        }
+        if (proxyRev != localRev) {
+            net.send("friends-get", new com.google.gson.JsonObject(), null);
+        } else {
+            synced = true;
+        }
+    }
+
+    private boolean mergeNext;
+    private long localRev = -1;
+
+    private void markMerged() {
+        try {
+            java.nio.file.Files.writeString(mergedFlag().toPath(), "La liste d'amis de ce SMP a été versée au réseau.");
+        } catch (IOException e) {
+            plugin.getLogger().warning("amis-reseau.ok : " + e);
+        }
+    }
+
+    /** Liste de tout le réseau reçue du proxy. */
+    public void onRemote(long rev, String doc) {
+        localRev = rev;
+        if (mergeNext) {
+            // Premier passage du SMP : sa liste + celle du lobby, puis renvoyée au proxy
+            mergeNext = false;
+            YamlConfiguration remote = new YamlConfiguration();
+            try {
+                remote.loadFromString(doc == null ? "" : doc);
+            } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+                remote = new YamlConfiguration();
+            }
+            Map<UUID, Data> mine = new HashMap<>(players);
+            Map<UUID, Map<UUID, Long>> myRequests = new HashMap<>(requests);
+            Set<String> myPeace = new HashSet<>(peace);
+            read(remote);
+            mine.forEach((id, d) -> {
+                Data into = data(id);
+                if (d.name != null) {
+                    into.name = d.name;
+                }
+                into.friends.addAll(d.friends);
+                into.ignored.addAll(d.ignored);
+                into.options.putAll(d.options);
+                if (d.duels != null) {
+                    into.duels = d.duels;
+                }
+            });
+            myRequests.forEach((to, from) -> requests.computeIfAbsent(to, k -> new LinkedHashMap<>()).putAll(from));
+            peace.addAll(myPeace);
+            synced = true;
+            save();
+            markMerged();
+            return;
+        }
+        if (doc == null || doc.isBlank()) {
+            synced = true;
+            return;
+        }
+        YamlConfiguration yml = new YamlConfiguration();
+        try {
+            yml.loadFromString(doc);
+        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            plugin.getLogger().warning("Liste d'amis du réseau illisible : " + e.getMessage());
+            return;
+        }
+        read(yml);
+        synced = true;
+        dirty = false;
+        write(yml);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            hearts.refreshFor(p);
+        }
+    }
+
+    public void onRemoteRev(long rev) {
+        localRev = rev;
+    }
+
+    private void upload() {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        if (!synced || net == null || !net.active()) {
+            return;
+        }
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("doc", toYaml().saveToString());
+        net.send("friends-put", b, null);
+    }
+
+    private void write(YamlConfiguration yml) {
+        try {
+            yml.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Impossible d'enregistrer amis.yml", e);
+        }
+    }
+
     public void save() {
         dirty = false;
+        YamlConfiguration yml = toYaml();
+        write(yml);
+        upload();
+    }
+
+    private YamlConfiguration toYaml() {
         YamlConfiguration yml = new YamlConfiguration();
         for (Map.Entry<UUID, Data> e : players.entrySet()) {
             Data d = e.getValue();
-            if (d.friends.isEmpty() && d.ignored.isEmpty() && d.options.isEmpty()) {
+            if (d.friends.isEmpty() && d.ignored.isEmpty() && d.options.isEmpty() && d.duels == null) {
                 continue;
             }
             String base = "joueurs." + e.getKey();
@@ -198,14 +358,13 @@ public final class Friends implements Listener {
             yml.set(base + ".amis", d.friends.stream().map(UUID::toString).toList());
             yml.set(base + ".ignores", d.ignored.stream().map(UUID::toString).toList());
             d.options.forEach((o, v) -> yml.set(base + "." + o.key, v));
+            if (d.duels != null) {
+                yml.set(base + ".defis", d.duels);
+            }
         }
         requests.forEach((to, from) -> from.forEach((f, at) -> yml.set("demandes." + to + "." + f, at)));
         yml.set("paix", List.copyOf(peace));
-        try {
-            yml.save(file);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Impossible d'enregistrer amis.yml", e);
-        }
+        return yml;
     }
 
     private static UUID uuid(String s) {
@@ -316,11 +475,25 @@ public final class Friends implements Listener {
         if (online(viewer, id) != null) {
             return "<green>En ligne";
         }
+        String server = elsewhere(id);
+        if (server != null) {
+            return "<green>En ligne <gray>(" + Text.escape(plugin.network().display(server)) + ")";
+        }
         long last = Bukkit.getOfflinePlayer(id).getLastSeen();
         if (last <= 0) {
             return "<gray>Hors ligne";
         }
         return "<gray>Vu il y a " + Durations.formatLong(Math.max(60, (System.currentTimeMillis() - last) / 1000));
+    }
+
+    /** Serveur où est ce joueur s'il est connecté ailleurs sur le réseau, sinon null. */
+    public String elsewhere(UUID id) {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        if (net == null || !net.active() || Bukkit.getPlayer(id) != null) {
+            return null;
+        }
+        String server = net.serverOf(id);
+        return server == null || server.equals(net.self()) ? null : server;
     }
 
     public Set<UUID> friendIds(UUID id) {
@@ -353,15 +526,78 @@ public final class Friends implements Listener {
 
     // ───────────────────────────── Demandes ─────────────────────────────
 
+    /** Le joueur de ce pseudo, s'il est connu ici ou sur le réseau (connecté ou non). */
+    public UUID idOfName(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        for (Map.Entry<UUID, Data> e : players.entrySet()) {
+            if (e.getValue().name != null && e.getValue().name.equalsIgnoreCase(name)) {
+                return e.getKey();
+            }
+        }
+        UUID elsewhere = plugin.network() == null ? null : plugin.network().idOf(name);
+        if (elsewhere != null) {
+            return elsewhere;
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        return cached == null ? null : cached.getUniqueId();
+    }
+
+    /**
+     * Demande d'ami par pseudo, même à quelqu'un qui n'est connecté nulle part : il la verra à sa prochaine connexion.
+     * Un pseudo jamais vu sur le réseau est vérifié auprès de Mojang (hors du fil du serveur).
+     */
+    public void requestByName(Player from, String name, java.util.function.Consumer<String> done) {
+        UUID known = idOfName(name);
+        if (known != null) {
+            done.accept(request(from, Bukkit.getOfflinePlayer(known), true));
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            UUID id = null;
+            String real = null;
+            try {
+                com.destroystokyo.paper.profile.PlayerProfile pr = Bukkit.createProfile(name);
+                if (pr.complete(false) && pr.getId() != null && pr.getName() != null) {
+                    id = pr.getId();
+                    real = pr.getName();
+                }
+            } catch (RuntimeException ignored) {
+                // Mojang injoignable : traité comme inconnu
+            }
+            UUID found = id;
+            String foundName = real;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (!from.isOnline()) {
+                    return;
+                }
+                if (found == null) {
+                    done.accept("Aucun joueur Minecraft ne s'appelle " + name + ".");
+                    return;
+                }
+                data(found).name = foundName;
+                done.accept(request(from, Bukkit.getOfflinePlayer(found), true));
+            });
+        });
+    }
+
     /** Envoie une demande d'ami (ou accepte celle que l'autre avait envoyée). Renvoie une erreur, ou null. */
     public String request(Player from, OfflinePlayer to) {
+        return request(from, to, false);
+    }
+
+    /** {@code anyone} : aussi à un joueur jamais venu (il la verra à sa première connexion). */
+    public String request(Player from, OfflinePlayer to, boolean anyone) {
         UUID f = from.getUniqueId();
         UUID t = to.getUniqueId();
-        String name = to.getName() == null ? "?" : to.getName();
+        String name = to.getName() != null ? to.getName() : players.containsKey(t) ? nameOf(t)
+                : plugin.network() != null && plugin.network().nameOf(t) != null ? plugin.network().nameOf(t) : "?";
         if (f.equals(t)) {
             return "Tu ne peux pas être ton propre ami.";
         }
-        if (!to.isOnline() && !to.hasPlayedBefore()) {
+        if (!anyone && !to.isOnline() && !to.hasPlayedBefore() && !players.containsKey(t) && elsewhere(t) == null) {
             return name + " n'est jamais venu sur le serveur.";
         }
         if (areFriends(f, t)) {
@@ -386,8 +622,18 @@ public final class Friends implements Listener {
         Player target = to.getPlayer();
         if (target != null) {
             sendRequest(target, f);
+        } else if (elsewhere(t) != null) {
+            save(); // la demande arrive sur son serveur avant le message
+            plugin.network().notice(t, requestLine(f));
         }
         return null;
+    }
+
+    private String requestLine(UUID from) {
+        String n = Text.escape(nameOf(from));
+        return "<prefix><" + COLOR + ">♥ <white>" + n + "</white> <gray>veut devenir ton ami. "
+                + "<click:run_command:'/ami accepter " + n + "'><hover:show_text:'<gray>Accepter'><green>[Accepter]</green></hover></click> "
+                + "<click:run_command:'/ami refuser " + n + "'><hover:show_text:'<gray>Refuser'><red>[Refuser]</red></hover></click>";
     }
 
     private void sendRequest(Player target, UUID from) {
@@ -424,6 +670,9 @@ public final class Friends implements Listener {
             Text.send(other, "<prefix><" + COLOR + ">♥ <white>" + Text.escape(p.getName()) + "</white> <gray>a accepté ta demande d'ami.");
             other.playSound(other.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.4f, 1.6f);
             hearts.refreshPair(p, other);
+        } else if (elsewhere(from) != null) {
+            save();
+            plugin.network().notice(from, "<prefix><" + COLOR + ">♥ <white>" + Text.escape(p.getName()) + "</white> <gray>a accepté ta demande d'ami.");
         }
         return null;
     }
@@ -497,6 +746,30 @@ public final class Friends implements Listener {
                     + (now ? "activé" : "coupé") + " la paix entre vous : vos coups " + (now ? "ne se touchent plus." : "comptent à nouveau."));
         }
         return now;
+    }
+
+    public DuelSetting duelSetting(UUID id) {
+        Data d = players.get(id);
+        return d == null ? DuelSetting.ALL : DuelSetting.parse(d.duels);
+    }
+
+    public void setDuelSetting(Player p, DuelSetting value) {
+        Data d = data(p.getUniqueId());
+        d.name = p.getName();
+        d.duels = value == DuelSetting.ALL ? null : value.key;
+        changed();
+    }
+
+    /** Ce joueur accepte-t-il un défi de {@code from} (réglage, ignorés) ? */
+    public boolean acceptsDuel(UUID target, UUID from) {
+        if (ignores(target, from)) {
+            return false;
+        }
+        return switch (duelSetting(target)) {
+            case ALL -> true;
+            case FRIENDS -> areFriends(target, from);
+            case NOBODY -> false;
+        };
     }
 
     public void setOption(Player p, Option o, boolean value) {

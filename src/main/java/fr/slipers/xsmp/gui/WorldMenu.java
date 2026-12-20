@@ -46,13 +46,15 @@ abstract class WorldMenu {
     static final double HEIGHT = 2.1;
     static final double WIDTH = HEIGHT * 16 / 9;
     static final double DISTANCE = 1.5;
-    static final double MIN_SIZE = 0.6;
-    static final double MAX_SIZE = 2.6;
+    /** Taille par défaut, affichée « 100 % » (elle remplit l'écran avec le champ de vision habituel des joueurs). */
+    static final double BASE_SIZE = 1.0;
+    static final double MIN_SIZE = 0.8;
+    static final double MAX_SIZE = 3.2;
     private static final double SIZE_STEP = 0.04;
     /** Pixels de police → blocs, pour un texte d'échelle 1. */
     private static final double PX = 0.025;
     private static final double CURSOR_SCALE = 0.3;
-    private static final double CURSOR_Z = 0.12;
+    private static final double CURSOR_Z = 0.3;
     private static final Color CLEAR = Color.fromARGB(0, 0, 0, 0);
     private static final int RESERVE_TEXTS = 40;
     private static final int RESERVE_ITEMS = 6;
@@ -61,8 +63,12 @@ abstract class WorldMenu {
 
     /** Zone cliquable : un rectangle du panneau, son fond et son cadre (changés au survol), son action. */
     private record Hot(double x, double y, double w, double h, Runnable action, TextDisplay fill, TextDisplay frame,
-                       Color normal, Color hover, Color frameColor, String tip) {
+                       Color normal, Color hover, Color frameColor, String tip, boolean diamond) {
         boolean contains(double px, double py, double margin) {
+            if (diamond) {
+                // Losange : w est sa diagonale
+                return Math.abs(px - x) + Math.abs(py - y) <= w / 2 + margin;
+            }
             return Math.abs(px - x) <= w / 2 + margin && Math.abs(py - y) <= h / 2 + margin;
         }
     }
@@ -112,7 +118,7 @@ abstract class WorldMenu {
         this.plugin = plugin;
         this.viewer = viewer;
         this.tag = tag;
-        this.sizeKey = new NamespacedKey(plugin, "menu_scale");
+        this.sizeKey = new NamespacedKey(plugin, "menu_size");
         this.room = room;
         this.size = size;
         this.speed = speed;
@@ -257,6 +263,11 @@ abstract class WorldMenu {
 
     double size() {
         return size;
+    }
+
+    /** Taille telle qu'on l'affiche au joueur (100 % = {@link #BASE_SIZE}). */
+    static long percent(double size) {
+        return Math.round(size / BASE_SIZE * 100);
     }
 
     double speed() {
@@ -420,7 +431,7 @@ abstract class WorldMenu {
             }
         }
         rect(0, 0, 2.3, 0.66, 0.004, Color.fromARGB(255, 18, 18, 18));
-        text(0, 0.19, 0.02, "<white><bold>Taille du menu : " + Math.round(size * 100) + " %", 0.34);
+        text(0, 0.19, 0.02, "<white><bold>Taille du menu : " + percent(size) + " %", 0.34);
         text(0, 0.0, 0.02, "<gray>Tourne la molette jusqu'à ce que les 4 coins\n<gray>blancs touchent les bords de ton écran.", 0.24);
         text(0, -0.2, 0.02, "<white>Molette <gray>: taille   <dark_gray>·</dark_gray>   <white>Clic gauche <gray>: valider", 0.24);
     }
@@ -582,10 +593,29 @@ abstract class WorldMenu {
      * un ordre sûr, et l'un d'eux passé avant ceux de derrière les « perce » (seul le voile du fond l'est).
      */
     protected final TextDisplay rect(double x, double y, double w, double h, double z, Color color) {
+        return rect(x, y, w, h, z, color, 0);
+    }
+
+    /** Losange plein (carré tourné de 45°) centré en (x, y), de diagonale {@code diagonal}. */
+    protected final TextDisplay diamond(double x, double y, double diagonal, double z, Color color) {
+        double side = diagonal / Math.sqrt(2);
+        return rect(x, y, side, side, z, color, 45);
+    }
+
+    private TextDisplay rect(double x, double y, double w, double h, double z, Color color, double degrees) {
         double k = scale(z);
         Transformation base = rectTransform(w, h, k);
-        Vector3f shift = new Vector3f(base.getTranslation()).add(offset(x, y, z, false));
-        Transformation tr = new Transformation(shift, base.getLeftRotation(), base.getScale(), base.getRightRotation());
+        Transformation tr;
+        if (degrees == 0) {
+            Vector3f shift = new Vector3f(base.getTranslation()).add(offset(x, y, z, false));
+            tr = new Transformation(shift, base.getLeftRotation(), base.getScale(), base.getRightRotation());
+        } else {
+            // Tourné autour de son centre, dans le plan du panneau (l'axe Z d'un texte va vers l'œil)
+            Quaternionf rot = new Quaternionf().rotateZ((float) Math.toRadians(degrees));
+            Vector3f center = new Vector3f(base.getTranslation()).negate();
+            Vector3f shift = rot.transform(center).negate().add(offset(x, y, z, false));
+            tr = new Transformation(shift, rot, base.getScale(), new Quaternionf());
+        }
         TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
             e.text(Component.text(" "));
             e.setBackgroundColor(color);
@@ -696,7 +726,15 @@ abstract class WorldMenu {
         double b = 0.008;
         TextDisplay frame = frameColor == null ? null : rect(x, y, w + 2 * b, h + 2 * b, 0.004, frameColor);
         TextDisplay fill = rect(x, y, w, h, 0.008, normal);
-        hots.add(new Hot(x, y, w, h, action, fill, frame, normal, hover, frameColor, tip));
+        hots.add(new Hot(x, y, w, h, action, fill, frame, normal, hover, frameColor, tip, false));
+    }
+
+    /** Zone cliquable en losange (diagonale {@code diagonal}), cadre blanc au survol si {@code frameColor} n'est pas nul. */
+    protected final void hotDiamond(double x, double y, double diagonal, Color normal, Color hover, Color frameColor, String tip, Runnable action) {
+        double b = 0.02;
+        TextDisplay frame = frameColor == null ? null : diamond(x, y, diagonal + 2 * b, 0.004, frameColor);
+        TextDisplay fill = diamond(x, y, diagonal, 0.008, normal);
+        hots.add(new Hot(x, y, diagonal, diagonal, action, fill, frame, normal, hover, frameColor, tip, true));
     }
 
     /** Ligne d'aide qui décrit l'élément survolé ({@code fallback} quand rien n'est survolé). */

@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  * Paper n'a pas d'API pour la caméra et l'invisibilité « pour soi seul » : on passe par les classes du serveur
  * (noms Mojang, stables depuis Paper 1.20.5).
  */
-final class Camera {
+public final class Camera {
 
     private static final byte INVISIBLE = 0x20;
 
@@ -72,7 +72,7 @@ final class Camera {
     }
 
     /** Fait voir le joueur par cette entité ({@code target} = lui-même pour revenir à la normale). Renvoie false en cas d'échec. */
-    static boolean set(Player viewer, Entity target) {
+    public static boolean set(Player viewer, Entity target) {
         if (failed) {
             return false;
         }
@@ -153,7 +153,7 @@ final class Camera {
      * spectateur » au lieu d'un coup : voir {@link #listenClicks}. {@code spectator} faux : remet son vrai mode et ses
      * vraies capacités (vol). Renvoie false en cas d'échec.
      */
-    static boolean fakeSpectator(Player viewer, boolean spectator) {
+    public static boolean fakeSpectator(Player viewer, boolean spectator) {
         if (modeFailed) {
             return false;
         }
@@ -329,7 +329,7 @@ final class Camera {
     }
 
     /** Cache (ou remontre) ses mains, chez lui seulement : objets tenus vidés, bras invisible. */
-    static void hideHands(Player viewer, boolean hide) {
+    public static void hideHands(Player viewer, boolean hide) {
         if (hide) {
             ItemStack air = ItemStack.empty();
             // Armure aussi : pendant l'animation d'entrée, la caméra passe derrière sa tête

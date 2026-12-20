@@ -146,6 +146,11 @@ public final class VanishManager implements Listener {
         set(target, !isVanished(target), by);
     }
 
+    /** Après un « montrer à tous » (fin de duel...) : recache les joueurs en vanish à ce joueur, et lui s'il l'est. */
+    public void refreshFor(Player viewer) {
+        applyFor(viewer);
+    }
+
     /** Met à jour qui voit {@code target}. */
     private void apply(Player target) {
         for (Player viewer : Bukkit.getOnlinePlayers()) {

@@ -418,14 +418,19 @@ public final class AccessManager {
         Component kick = kickMessage("kick-closed", now);
         Component staying = Text.msg("closed-staying");
         int kicked = 0;
+        List<Player> leaving = new java.util.ArrayList<>();
         for (Player p : List.copyOf(Bukkit.getOnlinePlayers())) {
             if (isAllowed(p)) {
                 p.sendMessage(staying);
                 p.playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 0.7f, 1f);
             } else {
-                p.kick(kick);
+                leaving.add(p);
                 kicked++;
             }
+        }
+        sendAway(leaving, kick);
+        if (plugin.network() != null) {
+            plugin.network().sendStatus();
         }
         plugin.getLogger().info("Serveur FERMÉ au public (" + kicked + " joueur(s) déconnecté(s)).");
         plugin.discord().send(DiscordEvent.CLOSE, "🔒 Serveur fermé au public",
@@ -448,6 +453,9 @@ public final class AccessManager {
             p.playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1f);
         }
         plugin.getLogger().info("Serveur OUVERT à tous.");
+        if (plugin.network() != null) {
+            plugin.network().sendStatus(); // le proxy ramène ceux que la fermeture avait mis au lobby
+        }
         updateFreeze();
         String until = nextScheduledChange(now(), false).map(t -> " jusqu'à " + Durations.formatDate(t, now())).orElse("");
         plugin.discord().send(DiscordEvent.OPEN, "🔓 Serveur ouvert à tous", "Le serveur est ouvert" + until + ", bon jeu !");
@@ -455,17 +463,33 @@ public final class AccessManager {
 
     /** Serveur fermé : déconnecte ceux qui ne sont (plus) autorisés, ex : retirés de la whitelist. */
     private void enforce(ZonedDateTime now) {
-        Component kick = null;
+        List<Player> leaving = new java.util.ArrayList<>();
         for (Player p : List.copyOf(Bukkit.getOnlinePlayers())) {
-            if (isAllowed(p)) {
-                continue;
+            if (!isAllowed(p)) {
+                leaving.add(p);
+                plugin.getLogger().info(p.getName() + " déconnecté : serveur fermé et joueur hors whitelist.");
             }
-            if (kick == null) {
-                kick = kickMessage("kick-closed", now);
-            }
-            p.kick(kick);
-            plugin.getLogger().info(p.getName() + " déconnecté : serveur fermé et joueur hors whitelist.");
         }
+        if (!leaving.isEmpty()) {
+            sendAway(leaving, kickMessage("kick-closed", now));
+        }
+    }
+
+    /**
+     * Fait partir ces joueurs : au lobby s'il y a un réseau (le proxy les ramène à la réouverture), sinon déconnectés
+     * avec ce message comme avant.
+     */
+    private void sendAway(List<Player> players, Component message) {
+        if (players.isEmpty()) {
+            return;
+        }
+        String reason = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(message).replace('\n', ' ');
+        if (plugin.network() != null && plugin.network().toLobby(players, reason, true)) {
+            // Au cas où le proxy n'y arriverait pas, on les déconnecte quand même un peu plus tard
+            Bukkit.getScheduler().runTaskLater(plugin, () -> players.stream().filter(Player::isOnline).filter(p -> !isAllowed(p)).forEach(p -> p.kick(message)), 100L);
+            return;
+        }
+        players.forEach(p -> p.kick(message));
     }
 
     private static void broadcast(Component message) {

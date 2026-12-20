@@ -273,6 +273,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/sus <joueur> [durée]` | **Test de suspicion de triche** : observe le joueur sans le prévenir (60 s par défaut, de 10 s à 10 min, `/sus stop <joueur>` pour arrêter) puis fait un rapport : vitesse, vol / flottement, portée et angle des coups, clics par seconde, vitesse de minage, blocs cassés de trop loin, filons cachés (x-ray) et score TopLuck, avec un verdict. Ce sont des indices (le lag peut fausser), pas une preuve. Permission `xsmp.sus` (ops par défaut). |
 | `/parametres` (`/settings`, `/options`) | Menu plein écran du joueur : profil, amis, inventaires, paramètres (chat, notifications, affichage, confidentialité). |
 | `/ami [ajouter\|accepter\|refuser\|retirer\|liste\|paix\|localisation] [joueur]` (`/amis`, `/friend`) | Tes amis : sans argument, l'onglet Amis du menu. |
+| `/duel [joueur\|file\|accepter\|refuser\|regarder\|revanche\|stats\|kit\|reglage] ...` (`/defi`, `/1v1`) | Duels au lobby (voir *Duels*). Depuis le SMP : `/duel enjeu <joueur> [1\|3\|5]` pour un duel avec mise, `/duel recuperer` pour récupérer un gain. Au lobby : `/duel <joueur> smp <1\|3\|5> [mise]` avec son stuff du SMP. |
 | `/msg <joueur> <message>` (`/tell`, `/w`, `/mp`), `/r <message>` | Messages privés ; `/r` répond au dernier. |
 | `/ignorer [joueur]` (`/ignore`) | Ne plus recevoir les messages privés ni les demandes d'ami d'un joueur (sans nom : la liste). |
 | `/profile [nom\|sauver\|liste]` (`/profil`) | Profils d'inventaire (admins et permission `xsmp.profile`). |
@@ -330,11 +331,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 
 1. Télécharge `XSMP.jar` depuis la dernière [release](https://github.com/Slipers/XSMP/releases) et mets-le dans `plugins/`.
 2. Démarre le serveur une fois, puis ouvre `plugins/XSMP/config.yml`.
-3. **Token GitHub** (obligatoire pour l'auto-update car le repo est privé) :
-   - va sur <https://github.com/settings/personal-access-tokens/new> ;
-   - *Repository access* : **Only select repositories** → `Slipers/XSMP` ;
-   - *Permissions* → *Contents* : **Read-only** (rien d'autre) ;
-   - colle le token dans `updater.token`, puis tape `/xsmp reload`.
+3. **Mises à jour automatiques** : rien à faire, le dépôt est public (plus besoin de token GitHub ; `updater.token` reste vide, un ancien token peut être retiré).
 4. Sur ton panel, active le **redémarrage automatique** quand le serveur s'arrête, pour que `/xsmp restart` relance bien le serveur. Si tu lances le serveur avec un script en boucle, mets plutôt `restart.method: SCRIPT`.
 5. **Discord** (facultatif) : crée un webhook dans les paramètres de ton salon (*Intégrations* → *Webhooks*), puis colle son lien dans `/xsmp` → *Réglages* → *Discord*.
 6. **Rangs** : installe [LuckPerms](https://luckperms.net), puis tape `/xsmp rangs setup` une fois (ou `/xsmp rangs migrer` si tu avais les anciens rangs) et `/xsmp rang <pseudo> matheux` (ou `admin`, `modo`).
@@ -342,9 +339,80 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 
 Tous les textes (messages, kick, MOTD) se modifient dans `config.yml` au format [MiniMessage](https://docs.papermc.io/adventure/minimessage/format). Les horaires, la whitelist et les rappels sont stockés dans `plugins/XSMP/data.yml`.
 
+## Réseau : proxy Velocity + lobby + SMP
+
+Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourne sur le proxy (Velocity) ou sur un serveur Paper.
+
+- **Lobby** : tout le monde arrive ici, dans le menu plein écran (décor tiré au sort à chaque connexion : grotte luxuriante, Nether ou End). Onglets *Jouer* (état du SMP, joueurs, amis dessus, bouton **Rejoindre**), *Amis*, *Réglages*. Le menu ne se ferme pas au lobby. Pas de chat ni de tab partagés avec le SMP.
+- **SMP fermé ou qui redémarre** : les joueurs partent au lobby au lieu d'être déconnectés, et **reviennent tout seuls** à la réouverture. Un kick du SMP renvoie aussi au lobby.
+- **Amis sur tout le réseau** : une seule liste d'amis (gardée par le proxy) ; on voit sur quel serveur est un ami, on peut le rejoindre, lui écrire (`/msg`, `/r`) et lui envoyer des demandes d'un serveur à l'autre.
+- **Candidatures au lobby** : si le SMP est sur candidature, le bouton du SMP devient **Candidater** et le formulaire s'ouvre au lobby. Les dossiers restent sur le SMP (c'est là que les admins les traitent, comme avant) : le lobby reçoit tout seul le formulaire du SMP et lui envoie les candidatures. Le joueur est prévenu au lobby quand un admin décide ; une fois accepté, **Rejoindre** le fait entrer. Candidature en attente : **Suivre ma candidature** ouvre le suivi et la discussion avec l'équipe (salle d'attente du SMP, bouton *Retourner au lobby*). Un joueur pas encore accepté qui arrive au SMP est renvoyé au lobby au lieu d'être déconnecté. Le formulaire se règle **sur le SMP** (`/xsmp` → *Candidatures & factions*), pas au lobby.
+- **Duels** (au lobby), avec les kits du lobby ou **avec son stuff du SMP** (tuile **SMP**, avec ou sans mise), et **duels à enjeu** lancés depuis le SMP : voir plus bas.
+- `/lobby` (`/hub`) et `/serveur` (`/smp`) pour changer de serveur.
+- La liste des serveurs du jeu affiche le MOTD et le logo du SMP.
+- LiteBans reste **seulement sur le SMP** : un joueur banni peut encore aller au lobby.
+
+### Installation pas à pas (même hébergeur, même compte)
+
+1. **Crée les 3 serveurs** sur ton panel : *Velocity* (proxy, **1 Go** suffit, 2 Go c'est large), *Paper 26.4.1* pour le lobby (4 Go), ton SMP actuel (10 Go). Il faut **Java 25** sur les trois, proxy compris.
+2. **Mets `XSMP.jar`** dans `plugins/` des trois serveurs. Sur le lobby, n'ajoute rien d'autre (pas de LiteBans, pas de LuckPerms obligatoire).
+3. **Premier démarrage du lobby** : XSMP demande dans la console « lobby ou survie ? ». Tape `xsmp mode lobby` (ou connecte-toi en op : une fenêtre te le demande). En mode lobby, XSMP coupe la whitelist de Minecraft (`white-list=false`) : tout le monde doit pouvoir entrer au lobby. Ton SMP actuel, lui, est reconnu tout seul (`survie`) puisqu'il a déjà ses données.
+4. **Proxy** : démarre-le une fois. XSMP passe `player-info-forwarding-mode` en `"modern"` dans `velocity.toml` s'il le faut. Ouvre `velocity.toml` et déclare tes serveurs (adresses internes données par le panel) :
+
+   ```toml
+   [servers]
+   lobby = "127.0.0.1:25566"
+   smp = "127.0.0.1:25567"
+   try = ["lobby"]
+   ```
+
+   Les noms comptent peu : XSMP apprend tout seul lequel est le lobby. Redémarre le proxy.
+5. **La clé** : la console du proxy affiche `xsmp proxy <clé>`. Tape cette ligne **dans la console du lobby ET du SMP**, puis redémarre-les. XSMP règle `config/paper-global.yml` (Velocity activé + clé) et `online-mode=false` dans `server.properties`. Les comptes restent vérifiés par le proxy.
+6. **Adresse des joueurs** : donne-leur l'adresse (et le port) **du proxy**. Le lobby et le SMP ne doivent plus être joignables en direct : la clé l'empêche déjà, mais si ton panel le permet, ne publie pas leurs ports.
+7. Vérifie dans la console du proxy : `XSMP réseau prêt : 2 serveur(s) connu(s)`, et sur chaque serveur : `Réseau : connecté au proxy` (à la première connexion d'un joueur).
+
+8. **Duels** : rien à installer, ils tournent sur le lobby. Au premier démarrage, le lobby crée ses mondes d'arènes (`xsmp_arenes*`) : avec Paper 26 ils sont rangés dans `world/dimensions/minecraft/` du lobby, et XSMP les **efface et les reconstruit à chaque démarrage** (inutile de les sauvegarder). Choisis les arènes dans `config.yml` du lobby (`duels.arenes`, voir plus bas).
+9. **Duels à enjeu** : réglés dans `config.yml` **du SMP** (`duels.enjeu`). Les objets misés y restent en sécurité jusqu'au résultat (`plugins/XSMP/enjeux.yml`).
+
+Revenir sans proxy : sur le lobby et le SMP, remets `online-mode=true` dans `server.properties` et `proxies.velocity.enabled: false` dans `config/paper-global.yml`.
+
+## Duels (lobby)
+
+Onglet **Jouer** du menu du lobby → tuile **Duels** → **Jouer** : on choisit son **kit**, le nombre de **manches** (1, 3 ou 5), puis **classé**, **non classé** ou **un joueur à défier**. Aussi en commande : `/duel` (`/defi`, `/1v1`).
+
+- **Kits** : Épée, Hache et bouclier, Arc, UHC, Netherite et potions, Crystal, Masse et vent, Sumo, Boxe, Stuff au hasard, plus la tuile **SMP** (son propre stuff du SMP, voir plus bas). Chacun peut **réorganiser la barre** d'un kit (`/duel kit <kit>`, puis `enregistrer` / `defaut` / `annuler`).
+- **File d'attente** 1 contre 1 ou 2 contre 2, classée ou non (`/duel file <kit> [2v2] [non-classe]`, la même commande une 2e fois quitte la file). Les adversaires sont choisis par ELO ; l'écart accepté grandit avec l'attente.
+- **Tiers** par kit, comme des minerais : Charbon, Cuivre, Fer, Or, Lapis, Émeraude, Diamant, Netherite, chacun en divisions III → I (50 ELO par division). Tout le monde part de 1000 (Fer III), avec 5 parties de placement par kit. `/duel stats [joueur]`.
+- **Défis** : `/duel <joueur> [kit] [manches]`, `/duel accepter|refuser [joueur]`, `/duel annuler`. Qui peut te défier : `/duel reglage tous|amis|personne`. Défier un ami marche d'un serveur à l'autre.
+- **Le match** : compte à rebours, la caméra s'envole jusqu'à l'arène, puis chaque joueur monte sur un **ascenseur** jusqu'à son point de départ (la tête reste libre). Entre deux manches, les joueurs sont **relancés** en l'air vers leur point de départ pendant que l'arène se remet à neuf. Impossible de sortir de l'arène (bordure du monde).
+- **Après** : écran de victoire ou de défaite avec le score, `/duel revanche`, `/duel rester` (rester regarder), retour au menu au bout de 15 s (`/duel retour` pour y aller tout de suite). Spectateurs : `/duel regarder <joueur>`.
+- **Arènes** : `duels.arenes` dans `config.yml` du lobby, la liste des arènes tirées au sort. Par défaut, deux : `plaine` (générée par le code) et `oasis` (arène de désert fermée, d'après la carte « AxePVP Arena » de NoobGamerz125 sur Modrinth, licence MIT : voir `src/main/resources/arenes/LICENCE-oasis.txt`). Les autres décors générés restent disponibles : `desert`, `mesa`, `aquatique`, `glace`, `champignons`, `nether`, `end`. Elles sont reconstruites à chaque démarrage. Au sumo, l'oasis donne une plateforme de style désert.
+- Stats et kits réorganisés dans `plugins/XSMP/duels.yml` du lobby. Permission `xsmp.duel` (tout le monde).
+
+### Duels à enjeu (stuff du SMP)
+
+Depuis le SMP : `/duel enjeu <joueur> [1|3|5]` (`/duel mise`). L'autre accepte avec `/duel accepter`, puis une **fenêtre d'échange** s'ouvre chez les deux : chacun pose sa mise à gauche et voit celle de l'autre à droite. Toute modification annule les « Prêt ». Quand les deux sont prêts, 3 secondes, puis tout se verrouille :
+
+- Les mises sont **mises de côté sur le SMP**, et les deux joueurs partent au lobby pour un duel avec **une copie de leur inventaire du SMP** (leur vrai stuff ne bouge pas, rien ne se perd dans l'arène).
+- Le **gagnant remporte les deux mises** ; il les reçoit en revenant au SMP (ou avec `/duel recuperer` si son inventaire était plein).
+- Match annulé (un joueur part ou n'arrive pas avant le début, arène en panne) : **chacun récupère sa mise**. Quitter **pendant** le combat compte comme une défaite. Sans résultat au bout de `duels.enjeu.remboursement-minutes` (60), les mises sont rendues.
+- **Annonce** dans le chat du SMP (objets visibles en survolant) et sur **Discord** (événement *Duels à enjeu*, activé par défaut, se coupe dans `/xsmp` → *Réglages* → *Discord*).
+- Pas de revanche automatique. Coupé avec `duels.enjeu.enabled: false` (config du SMP). Il faut le réseau (proxy + lobby).
+
+### Duel avec son stuff du SMP, depuis le lobby (tuile **SMP**)
+
+Dans le menu des duels du lobby, la tuile dorée **SMP** (à droite des kits) lance un duel avec **une copie de son inventaire du SMP** :
+
+- **Défi seulement** : pas de file d'attente ni d'ELO. Après les manches, on choisit **Sans mise** (par défaut) ou **Avec mise**, puis le joueur à défier (il doit être au lobby). En commande : `/duel <joueur> smp <1|3|5> [mise]`.
+- La tuile est **grisée** pour qui n'a pas encore de stuff sur le SMP.
+- **D'où vient la copie** : le SMP envoie au proxy l'inventaire de chaque joueur connecté (toutes les 2 secondes s'il a changé, et au moment où il part au lobby), plus, à chaque démarrage, celui des joueurs venus ces 120 derniers jours. Le proxy la garde (`plugins/xsmp/inventaires-smp.json` du proxy) : ça marche **même si personne n'est sur le SMP**, ou s'il est éteint. Après la mise à jour, il suffit que le SMP ait redémarré une fois avec un joueur connecté.
+- À l'acceptation, le lobby demande au proxy la copie des deux inventaires. **Sans mise** : le duel part tout de suite, rien ne change de main.
+- **Avec mise** : la fenêtre d'échange s'ouvre **au lobby**, sur la copie de son inventaire du SMP. Chacun pose sa mise et valide ; on se bat avec ce qui reste. Le SMP garde la trace de la mise (`plugins/XSMP/enjeux.yml`, section `a-retirer`) : les objets misés sont **retirés de l'inventaire du SMP** du joueur à sa prochaine venue, et le gagnant reçoit les deux mises **en revenant sur le SMP**. Match annulé : rien n'est retiré. Si le SMP est vide ou éteint, la mise et le résultat attendent au proxy et sont traités au prochain passage d'un joueur sur le SMP. Annonce dans le chat du SMP et sur Discord comme pour un duel à enjeu.
+- Fenêtre fermée ou annulée avant la fin : rien ne bouge, retour au menu. Avec `duels.enjeu.enabled: false` (config du SMP), seul **Sans mise** reste possible.
+
 ## Fonctionnement de l'auto-update
 
-1. Le plugin interroge l'API GitHub (`/releases/latest`) avec ton token.
+1. Le plugin interroge l'API GitHub (`/releases/latest`), sans token puisque le dépôt est public.
 2. Si la version de la release est plus récente, `XSMP.jar` est téléchargé et vérifié, puis placé dans `plugins/update/`.
 3. Installation à chaud : XSMP vérifie le nouveau jar, se désactive (données enregistrées), puis Paper charge la nouvelle version à sa place. Le code qui fait l'échange est pris dans le **nouveau** jar, donc il peut lui-même être amélioré d'une version à l'autre. En cas d'échec, l'ancienne version est rechargée.
 4. Si l'installation à chaud est désactivée ou reportée, Paper installe le jar au démarrage suivant.

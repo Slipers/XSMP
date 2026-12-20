@@ -567,8 +567,11 @@ public abstract class ApplyScreen extends Screen {
             }
             button(Icon.gui("icon/info"), BLUE + "⟳ Actualiser", this::refresh);
             button(Icon.of(Material.WRITABLE_BOOK), "<gray>☰ Mes réponses", () -> new Answers(plugin, viewer).open());
-            wideButton(Icon.item("barrier"), "<red>✖ Me déconnecter en attendant", List.of("<gray>Reconnecte-toi quand tu veux", "<gray>pour suivre ta candidature."),
-                    () -> viewer.kick(Text.mm("<server>\n\n<gray>À bientôt ! Reconnecte-toi pour suivre ta candidature.")));
+            fr.slipers.xsmp.net.Network net = plugin.network();
+            boolean lobby = net != null && net.hasLobby();
+            wideButton(Icon.item("barrier"), lobby ? "<red>✖ Retourner au lobby" : "<red>✖ Me déconnecter en attendant",
+                    List.of(lobby ? "<gray>Tu seras prévenu au lobby" : "<gray>Reconnecte-toi quand tu veux", lobby ? "<gray>dès qu'un admin aura décidé." : "<gray>pour suivre ta candidature."),
+                    () -> plugin.applications().dismiss(viewer, Text.mm("<server>\n\n<gray>À bientôt ! Tu seras prévenu dès qu'un admin aura décidé.")));
         }
 
         private static String ago(long at) {

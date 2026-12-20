@@ -93,9 +93,19 @@ public final class ApplicationManager implements Listener {
     private final Map<UUID, Application> apps = new ConcurrentHashMap<>();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Set<UUID> waiting = ConcurrentHashMap.newKeySet();
+    /**
+     * Au lobby d'un réseau : les candidatures s'y remplissent, mais c'est le SMP qui les garde et les traite. Le lobby
+     * reçoit le formulaire du SMP ({@code apply-form}), envoie les candidatures ({@code apply-submit}) et affiche
+     * l'état que le SMP lui donne ({@code apply-state}).
+     */
+    private final boolean remote;
+    private volatile boolean remoteEnabled;
+    private volatile int remoteRulesDelay = -1;
+    private final Map<UUID, com.google.gson.JsonObject> remoteStates = new ConcurrentHashMap<>();
 
     public ApplicationManager(XSMPPlugin plugin) {
         this.plugin = plugin;
+        this.remote = plugin.isLobby();
         this.formFile = new File(plugin.getDataFolder(), "candidatures.yml");
         this.dataFile = new File(plugin.getDataFolder(), "candidatures-data.yml");
         this.fireworkKey = new NamespacedKey(plugin, "welcome_firework");
@@ -111,6 +121,9 @@ public final class ApplicationManager implements Listener {
 
     /** Actives seulement si l'interrupteur est allumé ET que le formulaire contient au moins une question. */
     public boolean enabled() {
+        if (remote) {
+            return remoteEnabled && ready();
+        }
         return cfg().getBoolean("applications.enabled", false) && ready();
     }
 
@@ -150,6 +163,9 @@ public final class ApplicationManager implements Listener {
 
     /** Secondes de lecture avant de pouvoir accepter le règlement (0 = tout de suite). */
     public int rulesDelay() {
+        if (remote && remoteRulesDelay >= 0) {
+            return remoteRulesDelay;
+        }
         return Math.max(0, Math.min(300, cfg().getInt("applications.rules-delay", 10)));
     }
 
@@ -206,6 +222,7 @@ public final class ApplicationManager implements Listener {
             return false;
         }
         set("applications.enabled", value);
+        pushForm();
         if (!value) {
             for (UUID id : new ArrayList<>(waiting)) {
                 Player p = Bukkit.getPlayer(id);
@@ -332,6 +349,7 @@ public final class ApplicationManager implements Listener {
             // Règlement modifié (menus, livre importé, éditeur web) : tout le monde devra l'accepter à nouveau
             plugin.rules().formSaved();
         }
+        pushForm();
     }
 
     public void saveData() {
@@ -589,11 +607,332 @@ public final class ApplicationManager implements Listener {
         }, 600L);
     }
     public void start() {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        if (net != null) {
+            if (remote) {
+                net.on("apply-form", (carrier, b) -> remoteForm(b));
+                net.on("apply-state", (carrier, b) -> remoteState(b));
+            } else {
+                net.on("apply-submit", (carrier, b) -> Bukkit.getScheduler().runTask(plugin, () -> remoteSubmitted(b)));
+                net.on("apply-ask", (carrier, b) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    UUID id = UUID.fromString(b.get("player").getAsString());
+                    if (b.has("form") && b.get("form").getAsBoolean()) {
+                        pushForm();
+                    }
+                    Application app = apps.get(id);
+                    if (app != null) {
+                        pushState(app);
+                    } else {
+                        // Pas de dossier ici : nouveau joueur (il devra candidater), ou admin (exempté)
+                        com.google.gson.JsonObject st = new com.google.gson.JsonObject();
+                        st.addProperty("player", id.toString());
+                        st.addProperty("status", Bukkit.getOfflinePlayer(id).isOp() ? "EXEMPT" : "NONE");
+                        net.toPlayer(id, "apply-state", st);
+                    }
+                }));
+                Bukkit.getScheduler().runTaskLater(plugin, this::pushForm, 100L);
+            }
+        }
+        if (remote) {
+            return;
+        }
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (mustApply(p)) {
                 enterWaiting(p);
             }
         }
+    }
+
+    // ───────────────────────────── Réseau : candidature au lobby, dossiers au SMP ─────────────────────────────
+
+    /** Le SMP a un lobby : les candidats y remplissent le formulaire, au lieu de la salle d'attente d'ici. */
+    private boolean lobbyGate() {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        return !remote && net != null && net.active() && net.hasLobby();
+    }
+
+    /** SMP : envoie le formulaire (et l'interrupteur) au lobby. */
+    public void pushForm() {
+        if (!lobbyGate()) {
+            return;
+        }
+        YamlConfiguration yml = new YamlConfiguration();
+        List<Map<String, Object>> list = new ArrayList<>();
+        questions.forEach(q -> list.add(q.serialize()));
+        yml.set("questions", list);
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("enabled", enabled());
+        b.addProperty("rulesDelay", rulesDelay());
+        b.addProperty("yaml", yml.saveToString());
+        plugin.network().toServer("@lobby", "apply-form", b, true);
+    }
+
+    /** SMP : l'état de sa candidature, pour le joueur où qu'il soit (le lobby l'affiche dans Jouer). */
+    private void pushState(Application app) {
+        if (!lobbyGate()) {
+            return;
+        }
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("player", app.uuid().toString());
+        b.addProperty("status", Bukkit.getOfflinePlayer(app.uuid()).isOp() ? "EXEMPT" : app.status().name());
+        if (app.number() != null) {
+            b.addProperty("number", app.number());
+        }
+        if (app.reason() != null) {
+            b.addProperty("reason", app.reason());
+        }
+        b.addProperty("canReapply", app.canReapply(System.currentTimeMillis()));
+        b.addProperty("reapplyAt", app.reapplyAt());
+        if (app.stage() != null) {
+            b.addProperty("stage", app.stage().label());
+        }
+        if (app.publicNote() != null) {
+            b.addProperty("note", app.publicNote());
+        }
+        plugin.network().toPlayer(app.uuid(), "apply-state", b);
+    }
+
+    /** SMP : pas encore accepté, alors qu'il y a un lobby : il y retourne pour candidater (rien de son stuff ne bouge). */
+    private void redirect(Player p) {
+        UUID id = p.getUniqueId();
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o != p) {
+                o.hidePlayer(plugin, p);
+            }
+        }
+        Application app = apps.get(id);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) {
+                return;
+            }
+            pushForm();
+            plugin.network().connect(p, "@lobby");
+        }, 10L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (app != null) {
+                pushState(app);
+            } else {
+                com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+                b.addProperty("player", id.toString());
+                b.addProperty("status", "NONE");
+                plugin.network().toPlayer(id, "apply-state", b);
+            }
+            String why = app != null && app.status() == Application.Status.PENDING
+                    ? "<gray>Ta candidature <white>#" + app.number() + "</white> est en attente : tu entreras dès qu'un admin l'aura acceptée."
+                    : "<gray>Pour rejoindre le SMP, remplis ta candidature : onglet <white>Jouer</white>, bouton <white>Candidater</white>.";
+            plugin.network().notice(id, "<prefix>" + why);
+        }, 40L);
+    }
+
+    /** SMP : une candidature remplie au lobby. Même traitement qu'une candidature envoyée d'ici. */
+    private void remoteSubmitted(com.google.gson.JsonObject b) {
+        UUID id = UUID.fromString(b.get("player").getAsString());
+        String name = b.get("name").getAsString();
+        Application app = apps.computeIfAbsent(id, k -> new Application(id, name));
+        app.name(name);
+        long now = System.currentTimeMillis();
+        if (app.status() == Application.Status.ACCEPTED || app.status() == Application.Status.PENDING
+                || app.status() == Application.Status.REFUSED && !app.canReapply(now)) {
+            pushState(app);
+            return;
+        }
+        app.answers().clear();
+        String refusal = null;
+        for (com.google.gson.JsonElement e : b.getAsJsonArray("answers")) {
+            com.google.gson.JsonObject o = e.getAsJsonObject();
+            String q = o.get("q").getAsString();
+            String a = o.has("a") && !o.get("a").isJsonNull() ? o.get("a").getAsString() : "";
+            boolean bad = o.has("bad") && o.get("bad").getAsBoolean();
+            app.answers().add(new Application.Answer(q, a, bad));
+            if (bad && refusal == null) {
+                refusal = "Réponse « " + a + " » à « " + q + " »";
+            }
+        }
+        app.number(uniqueNumber());
+        app.submittedAt(now);
+        app.seen(null, 0);
+        app.publicNote(null);
+        app.adminNote(null);
+        app.stage(Application.Stage.RECEIVED);
+        app.attempts(app.attempts() + 1);
+        app.draft().clear();
+        if (refusal != null && autoRefuse()) {
+            app.status(Application.Status.REFUSED);
+            app.reason("Ta candidature ne remplit pas les conditions du serveur.");
+            app.adminNote("Refus automatique : " + refusal);
+            app.decided("Formulaire", now);
+            int hours = autoRefuseHours();
+            app.reapplyAt(hours == 0 ? 0 : now + hours * 3_600_000L);
+            saveData();
+            plugin.getLogger().info("Candidature #" + app.number() + " de " + name + " (lobby) refusée automatiquement (" + refusal + ").");
+            pushState(app);
+            return;
+        }
+        app.status(Application.Status.PENDING);
+        if (refusal != null) {
+            app.adminNote("⚠ Réponse éliminatoire : " + refusal);
+        }
+        saveData();
+        plugin.rules().accept(id);
+        plugin.getLogger().info("Nouvelle candidature #" + app.number() + " de " + name + " (remplie au lobby).");
+        notifyAdmins(app);
+        pushState(app);
+    }
+
+    /** Lobby : le formulaire du SMP. */
+    private void remoteForm(com.google.gson.JsonObject b) {
+        try {
+            YamlConfiguration y = new YamlConfiguration();
+            y.loadFromString(b.get("yaml").getAsString());
+            List<Question> list = new ArrayList<>(Question.load(y, "questions"));
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                questions = list;
+                remoteEnabled = b.get("enabled").getAsBoolean();
+                remoteRulesDelay = b.has("rulesDelay") ? b.get("rulesDelay").getAsInt() : -1;
+            });
+        } catch (Exception e) {
+            plugin.getLogger().warning("Formulaire de candidature du SMP illisible : " + e.getMessage());
+        }
+    }
+
+    /** Lobby : l'état de la candidature d'un joueur, donné par le SMP. */
+    private void remoteState(com.google.gson.JsonObject b) {
+        UUID id = UUID.fromString(b.get("player").getAsString());
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            com.google.gson.JsonObject before = remoteStates.put(id, b);
+            String status = b.get("status").getAsString();
+            String was = before == null ? null : before.get("status").getAsString();
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) {
+                return;
+            }
+            if (!status.equals(was)) {
+                switch (status) {
+                    case "ACCEPTED" -> {
+                        Text.send(p, "<prefix><" + GREEN + "><bold>Candidature acceptée !</bold></" + GREEN + "> <gray>Bienvenue : tu peux rejoindre le SMP (onglet <white>Jouer</white>).");
+                        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
+                    }
+                    case "REFUSED" -> {
+                        String r = b.has("reason") ? " : <white>" + Text.escape(b.get("reason").getAsString()) + "</white>" : ".";
+                        Text.send(p, "<prefix><gold>Ta candidature a été refusée" + r);
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+                    }
+                    case "PENDING" -> {
+                        if (b.has("number")) {
+                            Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> Candidature <white>#" + b.get("number").getAsString()
+                                    + "</white> reçue par le SMP. <gray>Tu seras prévenu ici dès qu'un admin aura décidé.");
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            } else if (b.has("note") && (before == null || !b.get("note").equals(before.get("note")))) {
+                Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> <white>" + Text.escape(b.get("note").getAsString()));
+            }
+            if (plugin.worldMenus() != null) {
+                plugin.worldMenus().refreshDuels(p);
+            }
+        });
+    }
+
+    /** Ce que le bouton du SMP affiche au lobby pour ce joueur : null = rien de spécial (« Rejoindre »). */
+    public record Gate(String label, String tip, Runnable action) {
+    }
+
+    public Gate gate(Player p) {
+        if (!remote || !enabled() || exempt(p)) {
+            return null;
+        }
+        com.google.gson.JsonObject st = remoteStates.get(p.getUniqueId());
+        if (st == null) {
+            return null; // inconnu : il essaie, et le SMP le renvoie ici s'il doit candidater
+        }
+        String status = st.get("status").getAsString();
+        String number = st.has("number") ? " <white>#" + st.get("number").getAsString() + "</white>" : "";
+        switch (status) {
+            case "ACCEPTED", "EXEMPT" -> {
+                return null;
+            }
+            case "PENDING" -> {
+                String stage = st.has("stage") ? "\n<gray>" + Text.escape(st.get("stage").getAsString()) : "";
+                return new Gate("Suivre ma candidature", "<gray>Candidature" + number + " en attente." + stage
+                        + "\n<gray>Ouvre son suivi et la discussion avec l'équipe.\n<dark_gray>Tu es aussi prévenu ici dès qu'un admin a décidé.",
+                        () -> plugin.network().connect(p, "@survie"));
+            }
+            case "REFUSED" -> {
+                if (!st.get("canReapply").getAsBoolean()) {
+                    long at = st.has("reapplyAt") ? st.get("reapplyAt").getAsLong() : Application.NEVER;
+                    String when = at == Application.NEVER ? "\n<gray>Pas de nouvelle candidature possible."
+                            : "\n<gray>Nouvelle candidature possible plus tard.";
+                    String reason = st.has("reason") ? "\n<white>" + Text.escape(st.get("reason").getAsString()) : "";
+                    return new Gate("Candidature refusée", "<gold>Candidature refusée." + reason + when, null);
+                }
+            }
+            default -> {
+            }
+        }
+        return new Gate("Candidater", "<gray>Le SMP est sur candidature : remplis le formulaire\n<gray>pour le rejoindre.", () -> beginRemote(p));
+    }
+
+    /** Lobby : ouvre le formulaire de candidature. */
+    public void beginRemote(Player p) {
+        if (!remote || !enabled()) {
+            return;
+        }
+        UUID id = p.getUniqueId();
+        Application app = apps.computeIfAbsent(id, k -> new Application(id, p.getName()));
+        app.name(p.getName());
+        if (app.status() != Application.Status.DRAFT) {
+            app.restart();
+        }
+        ApplyScreen.open(plugin, p, true, null);
+    }
+
+    /** Lobby : candidature remplie, envoyée au SMP. */
+    private void remoteSubmit(Player p, Application app) {
+        com.google.gson.JsonArray answers = new com.google.gson.JsonArray();
+        for (Question q : questions) {
+            String a = app.draft().get(q.id());
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("q", q.text());
+            o.addProperty("a", a == null ? "" : a);
+            o.addProperty("bad", q.refuses(a));
+            answers.add(o);
+        }
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("player", p.getUniqueId().toString());
+        b.addProperty("name", p.getName());
+        b.add("answers", answers);
+        plugin.network().toServer("@survie", "apply-submit", b, true);
+        app.draft().clear();
+        app.status(Application.Status.PENDING);
+        saveData();
+        com.google.gson.JsonObject st = new com.google.gson.JsonObject();
+        st.addProperty("player", p.getUniqueId().toString());
+        st.addProperty("status", "PENDING");
+        remoteStates.put(p.getUniqueId(), st);
+        p.closeDialog();
+        Text.send(p, "<prefix><" + GREEN + ">Candidature envoyée !</" + GREEN + "> <gray>Un admin va la lire : tu seras prévenu ici dès qu'il aura décidé.");
+        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+        if (plugin.worldMenus() != null) {
+            plugin.worldMenus().refreshDuels(p);
+        }
+    }
+
+    /** Lobby : demande au SMP l'état de sa candidature (et le formulaire s'il ne l'a pas encore). */
+    private void askRemote(Player p) {
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        if (net == null || !net.active()) {
+            return;
+        }
+        com.google.gson.JsonObject b = new com.google.gson.JsonObject();
+        b.addProperty("player", p.getUniqueId().toString());
+        b.addProperty("form", questions.isEmpty());
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) {
+                net.toServer("@survie", "apply-ask", b, false);
+            }
+        }, 20L);
     }
 
     public void shutdown() {
@@ -946,7 +1285,7 @@ public final class ApplicationManager implements Listener {
     /** La candidature en cours de remplissage du joueur (null s'il n'est pas en train de candidater). */
     public Application draftOf(Player p) {
         Application app = apps.get(p.getUniqueId());
-        return app != null && app.status() == Application.Status.DRAFT && isWaiting(p) ? app : null;
+        return app != null && app.status() == Application.Status.DRAFT && (isWaiting(p) || remote) ? app : null;
     }
 
     /** Efface les réponses et recommence le formulaire. */
@@ -1015,7 +1354,13 @@ public final class ApplicationManager implements Listener {
         }
         app.restart();
         saveData();
-        p.kick(Text.mm("<server>\n\n" + rulesKick()));
+        if (remote) {
+            // Au lobby : pas d'expulsion, la candidature est simplement annulée
+            p.closeDialog();
+            Text.send(p, "<prefix><gold>Règlement refusé : candidature annulée.</gold> <gray>Tu peux la recommencer quand tu veux (onglet Jouer).");
+            return;
+        }
+        dismiss(p, Text.mm("<server>\n\n" + rulesKick()));
     }
 
     /** Envoie la candidature (ou la refuse tout de suite si une réponse l'exige). */
@@ -1029,6 +1374,10 @@ public final class ApplicationManager implements Listener {
                 next(p);
                 return;
             }
+        }
+        if (remote) {
+            remoteSubmit(p, app);
+            return;
         }
         long now = System.currentTimeMillis();
         app.answers().clear();
@@ -1065,7 +1414,7 @@ public final class ApplicationManager implements Listener {
                             + "</white> refusée automatiquement <dark_gray>(" + Text.escape(refusal) + ")");
                 }
             }
-            p.kick(refusedMessage(app));
+            dismiss(p, refusedMessage(app));
             return;
         }
         app.status(Application.Status.PENDING);
@@ -1077,7 +1426,8 @@ public final class ApplicationManager implements Listener {
         plugin.rules().accept(p.getUniqueId());
         plugin.getLogger().info("Nouvelle candidature #" + app.number() + " de " + p.getName() + ".");
         notifyAdmins(app);
-        p.kick(Text.mm("<server>\n\n" + submittedKick().replace("<number>", app.number())));
+        pushState(app);
+        dismiss(p, Text.mm("<server>\n\n" + submittedKick().replace("<number>", app.number())));
     }
 
     // ───────────────────────────── Côté admins ─────────────────────────────
@@ -1155,6 +1505,7 @@ public final class ApplicationManager implements Listener {
     }
 
     private void notifyCandidate(Application app, String message) {
+        pushState(app);
         Player p = Bukkit.getPlayer(app.uuid());
         if (p != null && isWaiting(p)) {
             Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> <white>" + Text.escape(message));
@@ -1171,6 +1522,7 @@ public final class ApplicationManager implements Listener {
         app.welcomed(false);
         saveData();
         plugin.claims().mergePersonal(app.uuid(), faction);
+        pushState(app);
         plugin.getLogger().info("Candidature #" + app.number() + " de " + app.name() + " acceptée par " + by
                 + (faction == null ? "" : " (faction " + faction.name() + ")") + ".");
         Player p = Bukkit.getPlayer(app.uuid());
@@ -1232,10 +1584,11 @@ public final class ApplicationManager implements Listener {
         app.decided(by, now);
         saveData();
         plugin.getLogger().info("Candidature #" + app.number() + " de " + app.name() + " refusée par " + by + (app.reason() == null ? "" : " : " + app.reason()));
+        pushState(app);
         Player p = Bukkit.getPlayer(app.uuid());
         // Les admins sont exemptés : on ne les expulse pas
         if (p != null && !exempt(p)) {
-            p.kick(refusedMessage(app));
+            dismiss(p, refusedMessage(app));
         }
     }
 
@@ -1253,6 +1606,28 @@ public final class ApplicationManager implements Listener {
     public void delete(Application app) {
         apps.remove(app.uuid());
         saveData();
+    }
+
+    /**
+     * Fait sortir un candidat : vers le lobby s'il y en a un (avec le message dans le chat), sinon déconnecté avec ce
+     * message à l'écran.
+     */
+    public void dismiss(Player p, Component screen) {
+        if (lobbyGate()) {
+            // Il reste en salle d'attente (stuff mis de côté) jusqu'à son départ ; lobby injoignable : déconnecté
+            String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(screen).strip();
+            Screen.closeFor(p);
+            plugin.network().connect(p, "@lobby");
+            UUID id = p.getUniqueId();
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                plugin.network().notice(id, "<prefix><gray>" + Text.escape(plain.replaceAll("\\s*\\n+\\s*", " ")));
+                if (p.isOnline()) {
+                    p.kick(screen);
+                }
+            }, 60L);
+            return;
+        }
+        p.kick(screen);
     }
 
     public Component refusedMessage(Application app) {
@@ -1276,7 +1651,7 @@ public final class ApplicationManager implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED || !enabled()) {
+        if (remote || event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED || !enabled()) {
             return;
         }
         Application app = apps.get(event.getUniqueId());
@@ -1294,6 +1669,10 @@ public final class ApplicationManager implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
         UUID id = p.getUniqueId();
+        if (remote) {
+            askRemote(p);
+            return;
+        }
         Application app = apps.get(id);
         if (app != null) {
             app.name(p.getName());
@@ -1306,7 +1685,12 @@ public final class ApplicationManager implements Listener {
             }
         }
         if (mustApply(p)) {
-            enterWaiting(p);
+            boolean pending = app != null && app.status() == Application.Status.PENDING;
+            if (lobbyGate() && !snapshots.containsKey(id) && !pending) {
+                redirect(p);
+            } else {
+                enterWaiting(p);
+            }
             return;
         }
         if (snapshots.containsKey(id)) {

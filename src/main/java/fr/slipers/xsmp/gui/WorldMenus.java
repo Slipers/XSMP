@@ -156,7 +156,7 @@ public final class WorldMenus implements Listener {
     public WorldMenus(XSMPPlugin plugin) {
         this.plugin = plugin;
         this.tag = new NamespacedKey(plugin, "world_menu");
-        this.sizeKey = new NamespacedKey(plugin, "menu_scale");
+        this.sizeKey = new NamespacedKey(plugin, "menu_size");
         this.speedKey = new NamespacedKey(plugin, "menu_speed");
     }
 
@@ -192,6 +192,96 @@ public final class WorldMenus implements Listener {
 
     /** Ouvre le menu sur cet onglet (ou y passe s'il est déjà ouvert). Renvoie la raison si ce n'est pas possible ici. */
     String open(Player p, WorldHub.Tab tab) {
+        return open(p, tab, MenuScene.Theme.LUSH);
+    }
+
+    /** Menu du lobby (onglet Jouer), dans le décor tiré au sort à la connexion. Renvoie la raison si impossible. */
+    public String openLobby(Player p, MenuScene.Theme theme) {
+        return open(p, WorldHub.Tab.PLAY, theme);
+    }
+
+    /** Menu du lobby, sur l'onglet Duels si {@code duels} (retour d'un duel, duel qui se prépare). */
+    public String openLobby(Player p, MenuScene.Theme theme, boolean duels) {
+        return open(p, WorldHub.Tab.PLAY, theme); // les duels (compte à rebours, résultat) s'affichent dans Jouer
+    }
+
+    /** Redessine Jouer ou le classement s'il est affiché (défi reçu, file, compte à rebours...). */
+    public void refreshDuels(Player p) {
+        Open o = open.get(p.getUniqueId());
+        if (o != null && o.menu instanceof WorldHub hub && (hub.showing(WorldHub.Tab.PLAY) || hub.showing(WorldHub.Tab.DUELS))
+                && !settling.contains(p.getUniqueId())) {
+            hub.render();
+        }
+    }
+
+    /** Passe le menu ouvert sur Jouer (le duel se prépare : compte à rebours). */
+    public void showDuels(Player p) {
+        Open o = open.get(p.getUniqueId());
+        if (o != null && o.menu instanceof WorldHub hub) {
+            if (hub.showing(WorldHub.Tab.PLAY)) {
+                hub.render();
+            } else {
+                hub.show(WorldHub.Tab.PLAY);
+            }
+        }
+    }
+
+    /** Au lobby, le menu ne se ferme pas (sauf pour aller jouer : voir {@link #forceClose}). */
+    private boolean locked(Player p) {
+        return plugin.lobby() != null && plugin.lobby().locked(p);
+    }
+
+    /** Départ en duel : la caméra du menu recule et monte, l'écran passe au noir (la suite se passe dans l'arène). */
+    private record Depart(Location from, Vector back, TextDisplay curtain, int total, int[] step) {
+    }
+
+    private final Map<UUID, Depart> departs = new HashMap<>();
+
+    /**
+     * Fin du compte à rebours d'un duel : pendant {@code ticks}, la caméra s'éloigne du menu en reculant et en montant,
+     * et l'écran passe au noir. Le menu est fermé ensuite par le départ vers l'arène (qui reprend sur un écran noir).
+     */
+    public void depart(Player p, int ticks) {
+        Open o = open.get(p.getUniqueId());
+        if (o == null || settling.contains(p.getUniqueId())) {
+            return;
+        }
+        UUID id = p.getUniqueId();
+        intros.remove(id);
+        fades.remove(id);
+        Location from = o.camera.getLocation();
+        Vector back = from.getDirection().setY(0);
+        if (back.lengthSquared() < 1e-4) {
+            back = new Vector(0, 0, 1);
+        }
+        back.normalize().multiply(-3.4);
+        TextDisplay c = curtain(p, from);
+        o.camera.setTeleportDuration(2);
+        c.setTeleportDuration(2);
+        departs.put(id, new Depart(from, back, c, Math.max(4, ticks), new int[1]));
+        p.playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.5f, 0.8f);
+    }
+
+    private void departStep(Player p, Open o, Depart d) {
+        int t = ++d.step()[0];
+        double u = Math.min(1, t / (double) d.total());
+        double e = u * u * (3 - 2 * u);
+        Location at = d.from().clone().add(d.back().clone().multiply(e)).add(0, 1.4 * e, 0);
+        at.setPitch((float) (d.from().getPitch() + 14 * e));
+        o.camera.teleport(at);
+        if (d.curtain().isValid()) {
+            d.curtain().teleport(curtainAt(at));
+            int a = (int) Math.max(0, Math.min(255, (u - 0.3) / 0.6 * 255));
+            d.curtain().setBackgroundColor(Color.fromARGB(a, 0, 0, 0));
+        }
+    }
+
+    /** Ferme le menu même au lobby (départ en duel...). */
+    public void forceClose(Player p) {
+        close(p, true, false);
+    }
+
+    private String open(Player p, WorldHub.Tab tab, MenuScene.Theme theme) {
         Open current = open.get(p.getUniqueId());
         if (current != null) {
             if (current.menu instanceof WorldHub hub) {
@@ -208,7 +298,7 @@ public final class WorldMenus implements Listener {
             return "Tu viens de prendre un coup : attends quelques secondes.";
         }
         Double saved = p.getPersistentDataContainer().get(sizeKey, PersistentDataType.DOUBLE);
-        double size = saved == null ? 1.0 : saved;
+        double size = saved == null ? WorldMenu.BASE_SIZE : saved;
         // Orientation arrondie au cran que le jeu transmet aux clients (360/256 °) : sinon la caméra et les éléments
         // tout juste créés (un onglet changé) n'ont pas tout à fait la même, et le menu paraît incliné ou décalé
         float yaw = Math.round(p.getLocation().getYaw() * 256f / 360f) * (360f / 256f);
@@ -217,7 +307,7 @@ public final class WorldMenus implements Listener {
         eye.setYaw(yaw);
         // Le menu s'ouvre au fond d'une grotte luxuriante (pour lui seul), creusée sous lui ; trop près du fond du
         // monde, tout autour de lui
-        LushCave cave = LushCave.plan(eye, yaw);
+        LushCave cave = LushCave.plan(eye, yaw, theme);
         Location menuEye = cave.eye();
         Screen.closeFor(p);
         Location back = p.getLocation();
@@ -232,7 +322,8 @@ public final class WorldMenus implements Listener {
         ItemDisplay camera = p.getWorld().spawn(p.getEyeLocation(), ItemDisplay.class, d -> prepare(d, p));
         p.showEntity(plugin, camera);
 
-        WorldHub hub = new WorldHub(plugin, p, tag, menuEye, 1, size, setting(p, speedKey, 1.0), saved == null, tab);
+        // Plus d'écran de calibrage imposé : la taille par défaut convient à la plupart (réglable dans Paramètres)
+        WorldHub hub = new WorldHub(plugin, p, tag, menuEye, 1, size, setting(p, speedKey, 1.0), false, tab);
         hub.openSpace();
         // Grotte autour de lui : un rideau, transparent pour l'instant, pour le fondu au noir
         // Animation coupée dans ses paramètres : le menu s'ouvre directement dans la grotte
@@ -478,6 +569,9 @@ public final class WorldMenus implements Listener {
     // ───────────────────────────── Fermeture ─────────────────────────────
 
     public void close(Player p) {
+        if (locked(p)) {
+            return;
+        }
         close(p, true, false, true);
     }
 
@@ -495,6 +589,10 @@ public final class WorldMenus implements Listener {
         intros.remove(p.getUniqueId());
         settling.remove(p.getUniqueId());
         fades.remove(p.getUniqueId());
+        Depart dep = departs.remove(p.getUniqueId());
+        if (dep != null) {
+            dep.curtain().remove();
+        }
         if (o == null) {
             return;
         }
@@ -556,6 +654,10 @@ public final class WorldMenus implements Listener {
                 settling.remove(id);
                 BossBars.forget(id);
                 fades.remove(id);
+                Depart dep = departs.remove(id);
+                if (dep != null) {
+                    dep.curtain().remove();
+                }
                 o.menu.clear();
                 o.seat.remove();
                 o.camera.remove();
@@ -573,6 +675,12 @@ public final class WorldMenus implements Listener {
             }
             if (ticks % 20 == 0) {
                 Camera.hideHands(p, true); // un objet ramassé ou changé réapparaîtrait sinon
+            }
+            Depart dep = departs.get(id);
+            if (dep != null) {
+                departStep(p, o, dep);
+                o.menu.tick();
+                continue;
             }
             Integer fade = fades.get(id);
             if (fade != null) {
@@ -725,7 +833,9 @@ public final class WorldMenus implements Listener {
             return;
         }
         event.setCancelled(true);
-        Bukkit.getScheduler().runTask(plugin, () -> close(p));
+        if (!locked(p)) {
+            Bukkit.getScheduler().runTask(plugin, () -> close(p));
+        }
     }
 
     @EventHandler

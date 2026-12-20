@@ -85,12 +85,27 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.claim.GeometerCompass compass;
     private fr.slipers.xsmp.claim.Ritual ritual;
     private boolean hotSwapping;
+    private fr.slipers.xsmp.net.Network.Mode mode;
+    private fr.slipers.xsmp.net.Network network;
+    private fr.slipers.xsmp.lobby.Lobby lobby;
+    private fr.slipers.xsmp.duel.Duels duels;
+    private fr.slipers.xsmp.duel.Stakes stakes;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         addMissingConfigKeys();
         Text.init(this);
+        mode = resolveMode();
+        if (mode == null) {
+            waitForMode(); // premier lancement : lobby ou survie ?
+            return;
+        }
+        enableAll();
+    }
+
+    private void enableAll() {
+        boolean smp = mode == fr.slipers.xsmp.net.Network.Mode.SURVIVAL;
         // Installation à chaud : état laissé par l'ancienne version (voir HotSwap)
         String hotFrom = System.getProperty(HotSwap.PROP_FROM);
         String hotError = System.getProperty(HotSwap.PROP_ERROR);
@@ -102,6 +117,8 @@ public final class XSMPPlugin extends JavaPlugin {
 
         data = new DataStore(this);
         data.load();
+        network = new fr.slipers.xsmp.net.Network(this, mode);
+        network.start();
         discord = new DiscordNotifier(this);
         quietJoinsOnce();
         cleanupEvery10Once();
@@ -117,6 +134,9 @@ public final class XSMPPlugin extends JavaPlugin {
         friends = new fr.slipers.xsmp.social.Friends(this);
         friends.load();
         messages = new fr.slipers.xsmp.social.PrivateMessages(this);
+        duels = new fr.slipers.xsmp.duel.Duels(this);
+        // Au SMP : les mises ; au lobby : la fenêtre de mise du kit « SMP » (sur des copies)
+        stakes = new fr.slipers.xsmp.duel.Stakes(this);
         commands = new PlayerCommands(this);
         tablist = new TabListManager(this);
         vanish = new VanishManager(this);
@@ -155,27 +175,38 @@ public final class XSMPPlugin extends JavaPlugin {
         homes.load();
 
         PluginManager pm = getServer().getPluginManager();
-        pm.registerEvents(new AccessListener(this), this);
+        // Partout (lobby et SMP)
         pm.registerEvents(new fr.slipers.xsmp.util.CommandTreeGuard(getLogger()), this);
         pm.registerEvents(new fr.slipers.xsmp.gui.ScreenListener(this), this);
         pm.registerEvents(pack, this);
-        pm.registerEvents(deaths, this);
         pm.registerEvents(ranks, this);
         pm.registerEvents(new ChatListener(this), this);
-        pm.registerEvents(afk, this);
-        pm.registerEvents(restart, this);
-        pm.registerEvents(christmas, this);
         pm.registerEvents(worldMenus, this);
         pm.registerEvents(friends, this);
         pm.registerEvents(messages, this);
-        pm.registerEvents(new DeathListener(this), this);
+        pm.registerEvents(duels, this);
+        if (stakes != null) {
+            pm.registerEvents(stakes, this);
+        }
         pm.registerEvents(commands, this);
-        pm.registerEvents(discord, this);
         pm.registerEvents(tablist, this);
+        pm.registerEvents(vanish, this);
+        pm.registerEvents(settings, this);
+        if (!smp) {
+            lobby = new fr.slipers.xsmp.lobby.Lobby(this);
+            pm.registerEvents(lobby, this);
+        } else {
+        // SMP seulement
+        pm.registerEvents(new AccessListener(this), this);
+        pm.registerEvents(deaths, this);
+        pm.registerEvents(afk, this);
+        pm.registerEvents(restart, this);
+        pm.registerEvents(christmas, this);
+        pm.registerEvents(new DeathListener(this), this);
+        pm.registerEvents(discord, this);
         pm.registerEvents(topLuck, this);
         pm.registerEvents(mobs, this);
         pm.registerEvents(deathChests, this);
-        pm.registerEvents(vanish, this);
         pm.registerEvents(disguises, this);
         pm.registerEvents(protection, this);
         pm.registerEvents(cheatCheck, this);
@@ -183,7 +214,6 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(applications, this);
         pm.registerEvents(rules, this);
         pm.registerEvents(pickup, this);
-        pm.registerEvents(settings, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(inventories, this);
         pm.registerEvents(new fr.slipers.xsmp.feature.BigKnockback(), this);
@@ -194,11 +224,13 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(claims, this);
         pm.registerEvents(compass, this);
         pm.registerEvents(ritual, this);
+        }
 
         PluginCommand xsmp = getCommand("xsmp");
         if (xsmp != null) {
             XsmpCommand executor = new XsmpCommand(this);
-            xsmp.setExecutor(executor);
+            // « xsmp mode » et « xsmp proxy » d'abord (réglage du réseau), le reste comme avant
+            xsmp.setExecutor((sender, command, label, args) -> setupCommand(sender, args) || executor.onCommand(sender, command, label, args));
             xsmp.setTabCompleter(executor);
         }
         PluginCommand candidature = getCommand("candidature");
@@ -209,41 +241,58 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         commands.registerShortcuts();
 
-        if (hotFrom != null && hotFrozen) {
-            access.adoptFreeze();
-        }
-        access.start();
         pack.start();
         if (hotFrom != null) {
             pack.resendIfChanged(hotPack);
         }
-        deaths.start();
         ranks.start();
-        afk.start();
         tablist.start();
         vanish.start();
-        disguises.start();
-        mobs.start();
-        deathChests.start();
-        topLuck.start();
-        vocab.start();
-        applications.start();
         settings.start();
         worldMenus.start();
         friends.start();
-        performance.start();
-        chunkLimit.start();
-        map.start();
-        ritual.start();
-        compass.start();
-        restart.startDaily();
-        new fr.slipers.xsmp.feature.ServerTuning(this).retire();
-        // Ancienne pré-génération (retirée) : on oublie le travail en cours
-        new java.io.File(getDataFolder(), "pregeneration.yml").delete();
-        christmas.start();
+        duels.start();
+        if (stakes != null) {
+            stakes.start();
+        }
+        if (!smp) {
+            lobby.start();
+        } else {
+            if (hotFrom != null && hotFrozen) {
+                access.adoptFreeze();
+            }
+            access.start();
+            deaths.start();
+            afk.start();
+            disguises.start();
+            mobs.start();
+            deathChests.start();
+            topLuck.start();
+            vocab.start();
+            applications.start();
+            performance.start();
+            chunkLimit.start();
+            map.start();
+            ritual.start();
+            compass.start();
+            restart.startDaily();
+            new fr.slipers.xsmp.feature.ServerTuning(this).retire();
+            // Ancienne pré-génération (retirée) : on oublie le travail en cours
+            new java.io.File(getDataFolder(), "pregeneration.yml").delete();
+            christmas.start();
+        }
         updater.cleanup();
         updater.start();
 
+        if (!smp) {
+            getLogger().info("XSMP v" + updater.currentVersion() + " activé en mode LOBBY.");
+            if (hotFrom != null) {
+                announceHotSwap(hotFrom, hotError);
+            } else if (getConfig().getBoolean("updater.check-on-startup", true)) {
+                updater.startupCheck();
+            }
+            return;
+        }
         getLogger().info("XSMP v" + updater.currentVersion() + " activé : serveur " + (access.isOpen() ? "OUVERT" : "FERMÉ")
                 + " (mode " + access.mode().label() + ", " + data.schedule().size() + " créneau(x), "
                 + data.whitelist().size() + " joueur(s) en whitelist).");
@@ -281,6 +330,18 @@ public final class XSMPPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (stakes != null) {
+            stakes.shutdown();
+        }
+        if (duels != null) {
+            duels.shutdown();
+        }
+        if (lobby != null) {
+            lobby.shutdown();
+        }
+        if (network != null) {
+            network.shutdown();
+        }
         if (ritual != null) {
             ritual.shutdown();
         }
@@ -448,6 +509,140 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         data.setCleanupEvery10();
         data.save();
+    }
+
+    // ───────────────────────────── Réseau : lobby ou survie ─────────────────────────────
+
+    /** Rôle de ce serveur ; null au tout premier lancement, tant qu'un admin n'a pas choisi. */
+    private fr.slipers.xsmp.net.Network.Mode resolveMode() {
+        fr.slipers.xsmp.net.Network.Mode m = fr.slipers.xsmp.net.Network.Mode.parse(getConfig().getString("network.mode"));
+        if (m != null) {
+            return m;
+        }
+        // Un SMP qui avait déjà XSMP (avant le réseau) reste un SMP, sans rien demander
+        if (new File(getDataFolder(), "data.yml").isFile()) {
+            getConfig().set("network.mode", fr.slipers.xsmp.net.Network.Mode.SURVIVAL.key);
+            saveConfig();
+            return fr.slipers.xsmp.net.Network.Mode.SURVIVAL;
+        }
+        return null;
+    }
+
+    /** Premier lancement : rien ne tourne encore ; un admin choisit (console ou fenêtre à sa connexion). */
+    private void waitForMode() {
+        getLogger().warning("════════════════════════════════════════════════════════════════════");
+        getLogger().warning(" XSMP : premier lancement. Ce serveur est-il le LOBBY ou la SURVIE ?");
+        getLogger().warning(" Tape dans la console :  xsmp mode lobby   ou   xsmp mode survie");
+        getLogger().warning(" (ou connecte-toi en op : une fenêtre te le demande)");
+        getLogger().warning("════════════════════════════════════════════════════════════════════");
+        PluginCommand xsmp = getCommand("xsmp");
+        if (xsmp != null) {
+            xsmp.setExecutor((sender, command, label, args) -> {
+                if (!setupCommand(sender, args)) {
+                    sender.sendMessage("XSMP attend son mode : /xsmp mode lobby ou /xsmp mode survie");
+                }
+                return true;
+            });
+            xsmp.setTabCompleter((sender, command, label, args) -> args.length == 1 ? java.util.List.of("mode", "proxy")
+                    : args.length == 2 && args[0].equalsIgnoreCase("mode") ? java.util.List.of("lobby", "survie") : java.util.List.of());
+        }
+        PluginManager pm = getServer().getPluginManager();
+        pm.registerEvents(new fr.slipers.xsmp.gui.ScreenListener(this), this);
+        pm.registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler
+            public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+                Player p = event.getPlayer();
+                if (p.isOp()) {
+                    getServer().getScheduler().runTaskLater(XSMPPlugin.this, () -> {
+                        if (p.isOnline() && mode == null) {
+                            new fr.slipers.xsmp.net.ModeScreen(XSMPPlugin.this, p).open();
+                        }
+                    }, 40L);
+                }
+            }
+        }, this);
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (p.isOp()) {
+                new fr.slipers.xsmp.net.ModeScreen(this, p).open();
+            }
+        }
+    }
+
+    /**
+     * Choix du mode (premier lancement ou changement) : enregistré ; au premier lancement, XSMP démarre aussitôt
+     * dans ce mode (les joueurs connectés se reconnectent) ; sinon, il faut redémarrer.
+     */
+    public String chooseMode(fr.slipers.xsmp.net.Network.Mode chosen) {
+        getConfig().set("network.mode", chosen.key);
+        saveConfig();
+        if (mode != null) {
+            return mode == chosen ? "Ce serveur est déjà en mode " + chosen.key + "."
+                    : "Mode " + chosen.key + " enregistré : redémarre le serveur pour l'appliquer.";
+        }
+        mode = chosen;
+        getServer().getScheduler().runTask(this, () -> {
+            org.bukkit.event.HandlerList.unregisterAll(this);
+            fr.slipers.xsmp.gui.Screen.closeAll();
+            for (Player p : java.util.List.copyOf(getServer().getOnlinePlayers())) {
+                p.kick(Text.mm("<green>XSMP démarre en mode " + chosen.key + " : reconnecte-toi !"));
+            }
+            enableAll();
+        });
+        return null;
+    }
+
+    /** {@code xsmp mode lobby|survie} et {@code xsmp proxy <clé>} (console ou admin). Vrai si traité. */
+    private boolean setupCommand(org.bukkit.command.CommandSender sender, String[] args) {
+        if (args.length == 0 || !(args[0].equalsIgnoreCase("mode") || args[0].equalsIgnoreCase("proxy"))) {
+            return false;
+        }
+        if (sender instanceof Player p && !p.isOp() && !p.hasPermission(Perms.ADMIN)) {
+            return false;
+        }
+        if (args[0].equalsIgnoreCase("mode")) {
+            fr.slipers.xsmp.net.Network.Mode chosen = args.length > 1 ? fr.slipers.xsmp.net.Network.Mode.parse(args[1]) : null;
+            if (chosen == null) {
+                sender.sendMessage("Mode actuel : " + (mode == null ? "pas encore choisi" : mode.key) + ". Usage : xsmp mode lobby|survie");
+                return true;
+            }
+            String error = chooseMode(chosen);
+            sender.sendMessage(error == null ? "Mode " + chosen.key + " choisi : XSMP démarre." : error);
+            return true;
+        }
+        if (args.length < 2 || args[1].length() < 8) {
+            sender.sendMessage("Usage : xsmp proxy <clé> (la clé que la console du proxy affiche, fichier forwarding.secret de Velocity)");
+            return true;
+        }
+        String error = fr.slipers.xsmp.net.Network.configureBackend(args[1]);
+        sender.sendMessage(error == null
+                ? "Serveur réglé pour le proxy Velocity (clé enregistrée, online-mode=false). Redémarre-le pour l'appliquer ; ensuite, on n'y entre plus que par le proxy."
+                : "Réglage impossible : " + error);
+        return true;
+    }
+
+    public fr.slipers.xsmp.net.Network.Mode mode() {
+        return mode;
+    }
+
+    public boolean isLobby() {
+        return mode == fr.slipers.xsmp.net.Network.Mode.LOBBY;
+    }
+
+    public fr.slipers.xsmp.net.Network network() {
+        return network;
+    }
+
+    public fr.slipers.xsmp.lobby.Lobby lobby() {
+        return lobby;
+    }
+
+    /** Duels à enjeu (fenêtre de mise, mises gardées) : sur le SMP seulement. */
+    public fr.slipers.xsmp.duel.Stakes stakes() {
+        return stakes;
+    }
+
+    public fr.slipers.xsmp.duel.Duels duels() {
+        return duels;
     }
 
     /** Fichier jar du plugin (pour l'installation à chaud). */

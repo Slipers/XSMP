@@ -71,6 +71,12 @@ public final class PlayerCommands implements Listener {
                 "<monstre|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
         add(new Entry("ami", List.of("amis", "friend", "friends"), Material.POPPY, "Tes amis : demandes, liste, paix, barre de localisation",
                 "[ajouter|accepter|refuser|retirer|liste|paix|localisation] [joueur]", "xsmp.friends", new FriendCommand(plugin)));
+        add(new Entry("lobby", List.of("hub"), Material.COMPASS, "Aller au lobby du réseau",
+                "", "xsmp.network", new NetworkCommand(plugin, true)));
+        add(new Entry("serveur", List.of("smp", "survie", "servers", "serveurs"), Material.GRASS_BLOCK, "Aller sur le SMP (réseau)",
+                "[serveur]", "xsmp.network", new NetworkCommand(plugin, false)));
+        add(new Entry("duel", List.of("duels", "defi", "defier", "1v1"), Material.IRON_SWORD, "Duels au lobby : défier, regarder, file d'attente",
+                "<joueur> [kit] [1|3|5]", "xsmp.duel", new DuelCommand(plugin)));
         add(new Entry("msg", List.of("tell", "w", "m", "mp", "whisper"), Material.PAPER, "Message privé à un joueur",
                 "<joueur> <message>", "xsmp.msg", plugin.messages().msg()));
         add(new Entry("r", List.of("reply", "rep"), Material.PAPER, "Répondre au dernier message privé",
