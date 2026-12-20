@@ -132,8 +132,7 @@ final class Bot {
             body = at.getWorld().spawn(at, Mannequin.class, m -> {
                 m.setPersistent(false);
                 m.addScoreboardTag(TAG);
-                m.setProfile(ResolvableProfile.resolvableProfile()
-                        .skinPatch(s -> s.body(Key.key("entity/player/wide/" + level.skin))).build());
+                m.setProfile(skin(level));
                 m.setDescription(null);
                 m.customName(Text.mm("<" + level.color + ">" + level.botName()));
                 m.setCustomNameVisible(true);
@@ -148,6 +147,19 @@ final class Bot {
         yaw = at.getYaw();
         pitch = 0;
         body.setRotation(yaw, pitch);
+    }
+
+    /** Son apparence : un skin de base du jeu (aucun compte n'est imité). */
+    static ResolvableProfile skin(BotLevel level) {
+        return ResolvableProfile.resolvableProfile().skinPatch(s -> s.body(Key.key("entity/player/wide/" + level.skin))).build();
+    }
+
+    /** Un coup de bras (vu aussi dans le ralenti du coup final). */
+    private void swing() {
+        body.swingMainHand();
+        if (match != null) {
+            match.tape.swing(id);
+        }
     }
 
     void remove() {
@@ -525,7 +537,7 @@ final class Bot {
         if (soup >= 0) {
             stopUse();
             hold(soup);
-            body.swingMainHand();
+            swing();
             body.heal(Duels.SOUP_HEAL, EntityRegainHealthEvent.RegainReason.EATING);
             sound(Sound.ENTITY_GENERIC_DRINK, 0.6f, 1.3f);
             take(soup);
@@ -540,7 +552,7 @@ final class Bot {
         hold(slot);
         pitch = 85;
         body.setRotation(yaw, pitch);
-        body.swingMainHand();
+        swing();
         ItemStack potion = inv[slot].clone();
         Vector v = body.getVelocity().setY(0).multiply(0.8).add(new Vector(0, -0.6, 0));
         body.launchProjectile(SplashPotion.class, v, p -> p.setItem(potion));
@@ -626,7 +638,7 @@ final class Bot {
             swung();
         } else if (dist < reach() && r.nextInt(12) == 0) {
             // Un coup dans le vide, ça arrive
-            body.swingMainHand();
+            swing();
             sound(Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.6f, 1f);
             swung();
         }
@@ -639,7 +651,7 @@ final class Bot {
         if (l == 0 || dist < 5 || dist > 9 || match.arena.sumo || !body.isOnGround() || !level.atLeast(BotLevel.MEDIUM) || r.nextInt(10) != 0) {
             return false;
         }
-        body.swingMainHand();
+        swing();
         sound(Sound.ITEM_TRIDENT_RIPTIDE_1, 0.5f, 1.5f);
         body.setVelocity(body.getVelocity().add(body.getLocation().getDirection().setY(0).multiply(0.35 * l)));
         return true;
@@ -677,7 +689,7 @@ final class Bot {
         boolean lands = t.getNoDamageTicks() <= t.getMaximumNoDamageTicks() / 2;
         boolean ground = ((Entity) t).isOnGround();
 
-        body.swingMainHand();
+        swing();
         t.damage(damage, DamageSource.builder(smash ? DamageType.MACE_SMASH : DamageType.PLAYER_ATTACK)
                 .withCausingEntity(body).withDirectEntity(body).build());
         if (!present()) {
@@ -780,7 +792,7 @@ final class Bot {
         }
         stopUse();
         take(wind);
-        body.swingMainHand();
+        swing();
         pitch = 85;
         body.setRotation(yaw, pitch);
         body.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, body.getLocation(), 1);
@@ -877,7 +889,7 @@ final class Bot {
         Vector me = body.getLocation().toVector();
         Vector v = arc(eye(), seen.clone().subtract(flat(me, seen).multiply(2)), 1.5, 0.03);
         look(v);
-        body.swingMainHand();
+        swing();
         body.launchProjectile(EnderPearl.class, v);
         sound(Sound.ENTITY_ENDER_PEARL_THROW, 0.5f, 0.5f);
         take(slot);
@@ -926,7 +938,7 @@ final class Bot {
             Vector at = e.getLocation().toVector();
             if (safe && at.distance(eye) < 4.5 && at.distance(seen) < 3.5 && at.distance(me) > 1.5) {
                 look(at.clone().subtract(eye));
-                body.swingMainHand();
+                swing();
                 duels.blame(t.getUniqueId(), id);
                 nextAct = ticks + level.act;
                 Location l = e.getLocation();
@@ -967,7 +979,7 @@ final class Bot {
         }
         Location top = best.getLocation().add(0.5, 1, 0.5);
         look(top.toVector().subtract(eye));
-        body.swingMainHand();
+        swing();
         nextAct = ticks + level.act;
         if (best.getType().isAir()) {
             best.setType(Material.OBSIDIAN, false);
@@ -1004,7 +1016,7 @@ final class Bot {
             hold(meleeSlot(false));
             look(b.getLocation().toVector().add(new Vector(0.5, 0.5, 0.5)).subtract(eye()));
             if (mined % 4 == 0) {
-                body.swingMainHand();
+                swing();
             }
             // À l'épée, une toile tient environ 8 ticks
             if (++mined >= 8 + level.lazy) {
@@ -1026,7 +1038,7 @@ final class Bot {
         }
         hold(web);
         look(at.getLocation().toVector().add(new Vector(0.5, 0.2, 0.5)).subtract(eye()));
-        body.swingMainHand();
+        swing();
         at.setType(Material.COBWEB, false);
         duels.arenas.touch(at);
         at.getWorld().playSound(at.getLocation(), at.getBlockData().getSoundGroup().getPlaceSound(), 1f, 1f);
@@ -1074,7 +1086,7 @@ final class Bot {
         look(wall.getLocation().toVector().add(new Vector(0.5, 0.5, 0.5)).subtract(from));
         Location middle = wall.getLocation().add(0.5, 0.5, 0.5);
         if (mined % 4 == 0) {
-            body.swingMainHand();
+            swing();
             w.spawnParticle(Particle.BLOCK, middle, 4, 0.3, 0.3, 0.3, wall.getBlockData());
         }
         int need = (wall.getType() == Material.OBSIDIAN ? 35 : 10) + level.lazy;

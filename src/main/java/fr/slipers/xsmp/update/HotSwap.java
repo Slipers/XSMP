@@ -104,7 +104,12 @@ public final class HotSwap {
         unload(pm, old);
         Plugin fresh = null;
         try {
-            // Paper installe tout seul plugins/update/<jar> au chargement
+            // Paper n'installe pas toujours plugins/update/<jar> pendant que le serveur tourne : on le pose nous-mêmes
+            if (Files.exists(update)) {
+                Path from = update;
+                retry(() -> Files.copy(from, jar.toPath(), StandardCopyOption.REPLACE_EXISTING));
+                Files.deleteIfExists(update);
+            }
             fresh = load(pm, jar);
             if (!fresh.isEnabled()) {
                 throw new IllegalStateException("la nouvelle version ne s'est pas activée (voir la console)");

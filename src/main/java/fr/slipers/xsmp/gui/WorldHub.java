@@ -664,6 +664,12 @@ final class WorldHub extends WorldMenu {
         header(0, 0.5, (training ? "<#8fb8ff>Training</#8fb8ff> <dark_gray>·</dark_gray> " : "") + titles[duelStep]);
         rightText(half - 0.1, 0.5, 0.02, "<gray>Étape <white>" + Math.min(4, duelStep) + "</white>/4", 0.22);
         Duels.Stats st = d.stats(me);
+        if (training && duelStep == 1) {
+            int done = st.mastered();
+            fitText(0, 0.4, 0.02, done == Kit.ranked().size() ? Duels.MASTER_TAG + " <dark_gray>·</dark_gray> <gray>bot expert battu dans tous les kits"
+                    : "<gray>Défis : bot " + fr.slipers.xsmp.duel.BotLevel.EXPERT.colored() + " <gray>battu dans <white>" + done + "/" + Kit.ranked().size()
+                    + "</white> kits <dark_gray>· tous : le tag " + Duels.MASTER_TAG, 0.2, 3.2);
+        }
         switch (duelStep) {
             case 1 -> {
                 Kit[] kits = Kit.playable().toArray(new Kit[0]);
@@ -695,7 +701,7 @@ final class WorldHub extends WorldMenu {
                             });
                     item(x, y + 0.075, 0.03, new ItemStack(k.icon), 0.14);
                     fitText(x, y - 0.055, 0.02, "<white>" + k.label, 0.22, tx);
-                    fitText(x, y - 0.13, 0.02, training ? "<dark_gray>" + k.group.label : ks == null ? "<gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.18, tx);
+                    fitText(x, y - 0.13, 0.02, training ? beatenLine(st, k) : ks == null ? "<gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.18, tx);
                 }
                 if (smp) {
                     smpTile(d, pr, 1.46, -0.2);
@@ -737,6 +743,15 @@ final class WorldHub extends WorldMenu {
             }
             default -> duelPlayers(d, pr);
         }
+    }
+
+    /** Sous un kit, en Training : le plus fort bot battu avec ce kit. */
+    private static String beatenLine(Duels.Stats st, Kit k) {
+        if (k.custom()) {
+            return "<dark_gray>Hors défis";
+        }
+        fr.slipers.xsmp.duel.BotLevel b = st.beaten(k);
+        return b == null ? "<dark_gray>Aucun bot battu" : b == fr.slipers.xsmp.duel.BotLevel.EXPERT ? "<#8fb8ff>◎ " + b.colored() + " battu" : "<gray>✔ " + b.colored();
     }
 
     private void openWorkshop(Duels d) {
@@ -1076,12 +1091,16 @@ final class WorldHub extends WorldMenu {
                         bar(d.startBot(viewer, pr.kit, pr.rounds, l, map));
                     });
             item(x, y + 0.19, 0.03, new ItemStack(l.icon), 0.2);
+            fr.slipers.xsmp.duel.BotLevel best = d.stats(viewer.getUniqueId()).beaten(pr.kit);
+            if (best != null && best.ordinal() >= l.ordinal() && !pr.kit.custom()) {
+                fitText(x + 0.3, y + 0.29, 0.02, "<green>✔", 0.24, 0.1);
+            }
             fitText(x, y, 0.02, "<bold>" + l.colored(), 0.28, 0.7);
             for (int k = 0; k < l.about.length; k++) {
                 fitText(x, y - 0.13 - k * 0.09, 0.02, "<gray>" + l.about[k], 0.18, 0.7);
             }
         }
-        fitText(0, -0.66, 0.02, "<dark_gray>Pas d'ELO, rien dans tes stats", 0.19, 3);
+        fitText(0, -0.66, 0.02, "<dark_gray>Pas d'ELO, rien dans tes stats" + (pr.kit.custom() ? "" : " · ✔ : déjà battu avec ce kit"), 0.19, 3);
     }
 
     /** 4e étape, suite : les joueurs à défier (ou dont on peut regarder le duel). */
@@ -1158,6 +1177,10 @@ final class WorldHub extends WorldMenu {
         text(0, -0.05, 0.02, "<yellow><bold>" + s / 60 + ":" + String.format("%02d", s % 60), 0.6);
         int waiting = d.queueCount(q.kit(), q.size(), q.ranked());
         fitText(0, -0.28, 0.02, "<gray>" + waiting + (waiting > 1 ? " joueurs" : " joueur") + " en file pour ce kit", 0.22, 3);
+        long fill = d.fillIn(viewer.getUniqueId());
+        if (fill >= 0) {
+            fitText(0, -0.38, 0.02, "<#8fb8ff>Pas de 4e joueur : un bot complète dans " + fill + " s", 0.2, 3);
+        }
         button(0, -0.55, 0.9, 0.13, 0.28, "Quitter la file", "<gray>Arrêter de chercher.", () -> {
             d.leaveQueue(viewer);
             pickSound();
@@ -1501,6 +1524,8 @@ final class WorldHub extends WorldMenu {
 
     /** Onglet Classement : le kit dont on regarde le classement (null : tous les kits, à la moyenne). */
     private Kit rankKit;
+    /** Onglet Classement : à droite, ses derniers duels au lieu du classement. */
+    private boolean showHistory;
 
     /** Onglet Classement (lobby) : mes niveaux par kit, à gauche ; le classement d'un kit ou de tous, à droite. */
     private void ranking() {
@@ -1542,16 +1567,70 @@ final class WorldHub extends WorldMenu {
 
         double rx = 0.88;
         double rw = 1.6;
-        header(rx, 0.6, rankKit == null ? "Classement" : "Classement " + rankKit.label);
-        if (rankKit == null) {
-            fitText(rx, 0.47, 0.02, "<gray>Moyenne des kits placés <dark_gray>· clique un kit à gauche", 0.18, rw);
+        header(rx, 0.6, showHistory ? "Mes derniers duels" : rankKit == null ? "Classement" : "Classement " + rankKit.label);
+        hot(rx - 0.39, 0.47, 0.74, BH, showHistory ? DARK : BTN_DARK, DARK_HOVER, showHistory ? FRAME : WHITE,
+                rankKit == null ? "<gray>Les meilleurs, à la moyenne des kits placés.\n<gray>Clique un kit à gauche pour son classement."
+                        : "<gray>Revenir au classement de tous les kits.", () -> {
+                    if (!showHistory) {
+                        rankKit = null;
+                    }
+                    showHistory = false;
+                    pickSound();
+                    render();
+                });
+        fitText(rx - 0.39, 0.47, 0.02, showHistory ? "<gray>Classement" : "<white>Classement", 0.22, 0.7);
+        hot(rx + 0.39, 0.47, 0.74, BH, showHistory ? BTN_DARK : DARK, DARK_HOVER, showHistory ? WHITE : FRAME,
+                "<gray>Tes " + Duels.Past.KEEP + " derniers duels : adversaire, kit, map, score.", () -> {
+                    showHistory = true;
+                    pickSound();
+                    render();
+                });
+        fitText(rx + 0.39, 0.47, 0.02, showHistory ? "<white>Historique" : "<gray>Historique", 0.22, 0.7);
+        if (showHistory) {
+            history(st, rx, rw);
         } else {
-            button(rx, 0.47, 0.9, "Tous les kits", "<gray>Le classement à la moyenne des kits.", () -> {
-                rankKit = null;
-                pickSound();
-                render();
-            });
+            leaderboard(d, me, rx, rw);
         }
+        Friends.DuelSetting setting = d.setting(me);
+        TextDisplay[] who = new TextDisplay[1];
+        who[0] = button(rx, -0.7, 1.5, "Qui peut me défier : " + setting.label,
+                "<gray>Tout le monde, seulement mes amis, ou personne.\n<gray>Les joueurs que tu ignores ne peuvent jamais.", () -> {
+                    Friends.DuelSetting next = Friends.DuelSetting.values()[(d.setting(me).ordinal() + 1) % Friends.DuelSetting.values().length];
+                    d.setSetting(viewer, next);
+                    retext(who[0], "<white>Qui peut me défier : " + next.label);
+                    pickSound();
+                });
+    }
+
+    /** Ses derniers duels, le plus récent en haut ; le détail au survol. */
+    private void history(Duels.Stats st, double rx, double rw) {
+        List<Duels.Past> past = st.history();
+        if (past.isEmpty()) {
+            fitText(rx, 0.2, 0.02, "<gray>Pas encore de duel.", 0.21, rw);
+            return;
+        }
+        double step = 0.087;
+        for (int i = 0; i < past.size(); i++) {
+            Duels.Past h = past.get(i);
+            double y = 0.35 - i * step;
+            String mode = h.mode() == 0 ? "Classé" : h.mode() == 2 ? (h.bot() == null ? "Avec un bot" : "Bot " + h.bot().colored()) : "Non classé";
+            String tip = (h.won() ? "<green>Victoire" : "<red>Défaite") + " <white>" + h.score() + " <gray>contre <white>" + Text.escape(h.opponents())
+                    + (h.mates().isEmpty() ? "" : "\n<gray>Avec <white>" + Text.escape(h.mates()))
+                    + "\n" + h.kit().colored() + " <dark_gray>·</dark_gray> <gray>" + Text.escape(h.mapLabel()) + " <dark_gray>·</dark_gray> <gray>" + mode
+                    + "\n<dark_gray>" + Duels.ago(h.at());
+            hot(rx, y, rw, step - 0.014, DARK, DARK_HOVER, FRAME, tip, null);
+            fitText(rx - rw / 2 + 0.06, y + 0.003, 0.02, h.won() ? "<green><bold>V" : "<red><bold>D", 0.2, 0.08);
+            item(rx - rw / 2 + 0.15, y, 0.03, new ItemStack(h.kit().icon), step * 0.62);
+            fitText(rx - 0.33, y + 0.003, 0.02, "<white>" + Text.escape(h.opponents()), 0.19, 0.62);
+            fitText(rx + 0.1, y + 0.003, 0.02, "<white>" + h.score(), 0.19, 0.24);
+            fitText(rx + 0.38, y + 0.003, 0.02, "<gray>" + Text.escape(h.mapLabel()), 0.17, 0.32);
+            String right = h.mode() == 0 ? (h.elo() >= 0 ? "<green>+" : "<red>") + h.elo() : h.mode() == 2 ? "<#8fb8ff>bot" : "<dark_gray>-";
+            rightText(rx + rw / 2 - 0.04, y + 0.003, 0.02, right, 0.19);
+        }
+    }
+
+    /** Le classement d'un kit, ou de tous à la moyenne, et sa place. */
+    private void leaderboard(Duels d, UUID me, double rx, double rw) {
         List<Map.Entry<UUID, Duels.Stats>> top = d.top(rankKit, 8);
         if (top.isEmpty()) {
             fitText(rx, 0.2, 0.02, "<gray>Personne n'est encore classé.", 0.21, rw);
@@ -1571,15 +1650,6 @@ final class WorldHub extends WorldMenu {
         }
         int rank = d.rank(me, rankKit);
         fitText(rx, -0.52, 0.02, rank > 0 ? "<gray>Ta place : <white>#" + rank : "<dark_gray>Tu n'es pas encore dans ce classement", 0.2, rw);
-        Friends.DuelSetting setting = d.setting(me);
-        TextDisplay[] who = new TextDisplay[1];
-        who[0] = button(rx, -0.7, 1.5, "Qui peut me défier : " + setting.label,
-                "<gray>Tout le monde, seulement mes amis, ou personne.\n<gray>Les joueurs que tu ignores ne peuvent jamais.", () -> {
-                    Friends.DuelSetting next = Friends.DuelSetting.values()[(d.setting(me).ordinal() + 1) % Friends.DuelSetting.values().length];
-                    d.setSetting(viewer, next);
-                    retext(who[0], "<white>Qui peut me défier : " + next.label);
-                    pickSound();
-                });
     }
 
     /** Le duel se prépare : 5 secondes avant le départ vers l'arène. */
@@ -1659,7 +1729,8 @@ final class WorldHub extends WorldMenu {
             fitText(0, 0.14, 0.02, r.won() ? "<gold>Tu remportes la mise (" + Text.escape(r.stake() == null ? "" : r.stake()) + ") : elle t'attend au SMP"
                     : "<red>La mise part chez l'adversaire <dark_gray>·</dark_gray> <gray>ton vrai inventaire n'a pas bougé", 0.24, 3.2);
         } else if (r.bot() != null) {
-            fitText(0, 0.14, 0.02, "<gray>Entraînement : rien ne compte dans tes stats", 0.24, 3);
+            fitText(0, 0.14, 0.02, r.botId() != null && r.teams().stream().anyMatch(t -> t.size() > 1)
+                    ? "<gray>Avec un bot : rien ne compte dans tes stats" : "<gray>Entraînement : rien ne compte dans tes stats", 0.24, 3);
         } else {
             fitText(0, 0.14, 0.02, "<gray>Non classé : pas d'ELO en jeu", 0.24, 3);
         }

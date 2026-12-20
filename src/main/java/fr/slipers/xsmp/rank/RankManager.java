@@ -136,6 +136,10 @@ public final class RankManager implements Listener {
     private Component tags(UUID uuid) {
         Component faction = plugin.applications() == null ? null : plugin.applications().factionTag(uuid);
         Component vocab = vocabTag(uuid);
+        Component training = plugin.duels() == null ? null : plugin.duels().trainingTag(uuid);
+        if (training != null) {
+            vocab = vocab == null ? training : vocab.append(Component.space()).append(training);
+        }
         if (faction == null) {
             return vocab;
         }

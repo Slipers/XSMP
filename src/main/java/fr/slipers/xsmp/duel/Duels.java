@@ -116,6 +116,84 @@ public final class Duels implements Listener {
         public int globalElo() {
             return (int) Math.round(kits.values().stream().filter(KitStats::placed).mapToInt(k -> k.elo).average().orElse(-1));
         }
+
+        /** Training : le plus haut niveau de bot battu dans chaque kit. */
+        final Map<Kit, BotLevel> beaten = new EnumMap<>(Kit.class);
+        /** Ses derniers duels, le plus récent d'abord. */
+        final List<Past> history = new ArrayList<>();
+
+        /** Le plus haut niveau de bot qu'il a battu dans ce kit (null : aucun). */
+        public BotLevel beaten(Kit k) {
+            return beaten.get(k);
+        }
+
+        public List<Past> history() {
+            return List.copyOf(history);
+        }
+
+        /** Défis de Training réussis : les kits où il a battu le bot expert. */
+        public int mastered() {
+            return (int) Kit.ranked().stream().filter(k -> beaten.get(k) == BotLevel.EXPERT).count();
+        }
+
+        /** Le bot expert battu dans tous les kits : le tag « Maître du Training ». */
+        public boolean master() {
+            return mastered() == Kit.ranked().size();
+        }
+    }
+
+    /**
+     * Un duel passé, pour l'historique (vu par ce joueur) : {@code score} le sien d'abord, {@code mode} 0 classé,
+     * 1 non classé, 2 avec un bot ; {@code elo} : l'ELO gagné ou perdu (classé).
+     */
+    public record Past(long at, Kit kit, String map, boolean won, String score, String opponents, String mates, int mode, int elo, BotLevel bot) {
+        /** Duels gardés pour chacun. */
+        public static final int KEEP = 10;
+
+        /** La map (null : celle d'un fichier de maps retiré depuis). */
+        public ArenaTheme theme() {
+            return ArenaTheme.parse(map);
+        }
+
+        public String mapLabel() {
+            ArenaTheme t = theme();
+            return t != null ? t.label : map;
+        }
+
+        String encode() {
+            return at + "|" + kit.key + "|" + map + "|" + (won ? 1 : 0) + "|" + score + "|" + mode + "|" + elo + "|" + (bot == null ? "" : bot.key)
+                    + "|" + opponents + "|" + mates;
+        }
+
+        static Past decode(String s) {
+            String[] f = s.split("\\|", -1);
+            if (f.length != 10 || Kit.parse(f[1]) == null) {
+                return null;
+            }
+            try {
+                return new Past(Long.parseLong(f[0]), Kit.parse(f[1]), f[2], f[3].equals("1"), f[4], f[8], f[9], Integer.parseInt(f[5]),
+                        Integer.parseInt(f[6]), BotLevel.parse(f[7]));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
+    /** Couleur du tag « Maître du Training » (celle de la tuile Training). */
+    public static final String MASTER_TAG = "<#8fb8ff>◎ Maître du Training</#8fb8ff>";
+
+    /** Ceux qui ont le tag « Maître du Training » (lu par le chat, sur un autre fil). */
+    private final Set<UUID> masters = ConcurrentHashMap.newKeySet();
+
+    /** Tag après le pseudo (au lobby) : le bot expert battu dans tous les kits ; null sinon. */
+    public net.kyori.adventure.text.Component trainingTag(UUID id) {
+        return masters.contains(id) ? Text.mm(MASTER_TAG) : null;
+    }
+
+    /** « il y a 5 min », « il y a 3 h », « il y a 2 j ». */
+    public static String ago(long at) {
+        long s = Math.max(0, (System.currentTimeMillis() - at) / 1000);
+        return s < 60 ? "à l'instant" : s < 3600 ? "il y a " + s / 60 + " min" : s < 86_400 ? "il y a " + s / 3600 + " h" : "il y a " + s / 86_400 + " j";
     }
 
     public static final class KitStats {
@@ -184,7 +262,7 @@ public final class Duels implements Listener {
 
     public record Result(int matchId, Kit kit, int rounds, boolean ranked, boolean won, String scoreline, String opponents,
                          int eloBefore, int eloAfter, int games, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
-                         long at, String stake, MapPick map, BotLevel bot) {
+                         long at, String stake, MapPick map, BotLevel bot, UUID botId) {
     }
 
     private final Map<UUID, Result> results = new HashMap<>();
@@ -381,6 +459,11 @@ public final class Duels implements Listener {
         return lobby;
     }
 
+    /** Les arènes (au lobby ; null ailleurs). */
+    public Arenas arenas() {
+        return arenas;
+    }
+
     /** Duels possibles depuis ce serveur (au lobby, ou relié à un lobby). */
     public boolean available() {
         return lobby || plugin.network() != null && plugin.network().hasLobby();
@@ -462,12 +545,12 @@ public final class Duels implements Listener {
 
     /** Joueurs en duel entre eux en ce moment (au lobby). */
     public int playing() {
-        return (int) byPlayer.values().stream().filter(m -> m.active() && m.bot == null).count();
+        return (int) byPlayer.values().stream().filter(m -> m.active() && !m.training()).count();
     }
 
     /** Joueurs qui s'entraînent contre un bot en ce moment. */
     public int training() {
-        return (int) byPlayer.values().stream().filter(m -> m.active() && m.bot != null).count();
+        return (int) byPlayer.values().stream().filter(m -> m.active() && m.training()).count();
     }
 
     /** Le kit perso de ce joueur (vide au début) ; après un changement : {@link #customChanged}. */
@@ -1214,11 +1297,20 @@ public final class Duels implements Listener {
                         k.losses++;
                     }
                 }
+                String mates = String.join(" et ", m.teams.get(t).stream().filter(x -> !x.equals(id)).map(m::name).toList());
+                s.history.addFirst(new Past(System.currentTimeMillis(), m.kit, m.theme == null ? "" : m.theme.key(), won, m.score[t] + " - " + m.score[1 - t],
+                        m.teamNames(1 - t), mates, m.bot != null ? 2 : m.ranked ? 0 : 1, e == null ? 0 : e[1] - e[0], m.bot == null ? null : m.bot.level));
+                while (s.history.size() > Past.KEEP) {
+                    s.history.removeLast();
+                }
+                if (won && m.training()) {
+                    challenge(id, s, m.kit, m.bot.level);
+                }
                 KitStats k = s.peek(m.kit);
                 int cur = k == null ? Tier.START : k.elo;
                 results.put(id, new Result(m.id, m.kit, m.rounds, m.ranked, won, scoreline, m.teamNames(1 - t),
                         e == null ? cur : e[0], cur, k == null ? 0 : k.games(), m.teams, m.names, m.origins, now + (Match.STAY + Cinematic.LEAVE) * 50L, m.pot,
-                        m.map, m.bot == null ? null : m.bot.level));
+                        m.map, m.bot == null ? null : m.bot.level, m.bot == null ? null : m.bot.id));
             }
         }
         dirty = true;
@@ -1368,7 +1460,7 @@ public final class Duels implements Listener {
             Text.send(p, "<prefix><gray>Pas de revanche pour un duel à enjeu : relance-en un depuis le SMP (/duel enjeu).");
             return;
         }
-        if (r.bot() != null) {
+        if (r.bot() != null && r.teams().stream().allMatch(t -> t.size() == 1)) {
             // Un bot est toujours d'accord
             String err = startBot(p, r.kit(), r.rounds(), r.bot(), r.map(), r.origins());
             if (err != null) {
@@ -1381,6 +1473,7 @@ public final class Duels implements Listener {
         staying.add(p.getUniqueId());
         List<UUID> all = new ArrayList<>();
         r.teams().forEach(all::addAll);
+        all.remove(r.botId()); // le bot qui complétait un 2 contre 2 est toujours d'accord
         if (votes.containsAll(all)) {
             for (UUID id : all) {
                 Player o = Bukkit.getPlayer(id);
@@ -1397,7 +1490,17 @@ public final class Duels implements Listener {
                     origins.put(id, ri.origins().get(id));
                 }
             }
-            createMatch(r.kit(), r.rounds(), false, r.teams(), r.names(), origins, r.map());
+            if (r.botId() != null) {
+                // Un nouveau bot, au même niveau, à la même place
+                Bot bot = new Bot(this, r.bot());
+                List<List<UUID>> teams = r.teams().stream().map(t -> t.stream().map(id -> id.equals(r.botId()) ? bot.id : id).toList()).toList();
+                Map<UUID, String> names = new HashMap<>(r.names());
+                names.remove(r.botId());
+                names.put(bot.id, r.bot().botName());
+                createMatch(r.kit(), r.rounds(), false, teams, names, origins, r.map(), bot);
+            } else {
+                createMatch(r.kit(), r.rounds(), false, r.teams(), r.names(), origins, r.map());
+            }
         } else {
             for (UUID id : all) {
                 Player o = Bukkit.getPlayer(id);
@@ -1490,8 +1593,59 @@ public final class Duels implements Listener {
                 four.sort(Comparator.comparingInt(u -> -eloOf(stats(u), first.kit())));
                 queueMatch(first, List.of(List.of(four.get(0), four.get(3)), List.of(four.get(1), four.get(2))));
                 return;
+            } else if (list.size() == 3 && fillAfter() > 0 && list.stream().allMatch(id -> now - queue.get(id).since() >= fillAfter() * 1000L)) {
+                fillWithBot(first, list);
+                return;
             }
         }
+    }
+
+    /** Secondes à attendre à 3 dans une file 2 contre 2 avant qu'un bot complète (0 : jamais). */
+    private int fillAfter() {
+        return plugin.getConfig().getInt("duels.bot-2v2-secondes", 30);
+    }
+
+    /**
+     * Trois joueurs attendent un 2 contre 2 : un bot rejoint le plus fort, contre les deux autres. Son niveau suit leur
+     * ELO moyen dans ce kit. Avec un bot, rien ne compte (ni ELO, ni stats).
+     */
+    private void fillWithBot(QueueEntry q, List<UUID> three) {
+        List<UUID> sorted = new ArrayList<>(three);
+        sorted.sort(Comparator.comparingInt(u -> -eloOf(stats(u), q.kit())));
+        double avg = sorted.stream().mapToInt(u -> eloOf(stats(u), q.kit())).average().orElse(Tier.START);
+        BotLevel level = avg < 950 ? BotLevel.EASY : avg < 1150 ? BotLevel.MEDIUM : avg < 1350 ? BotLevel.HARD : BotLevel.EXPERT;
+        Bot bot = new Bot(this, level);
+        Map<UUID, String> names = new HashMap<>();
+        List<MapPick> picks = new ArrayList<>();
+        for (UUID id : sorted) {
+            picks.add(queue.get(id).map());
+            Player p = Bukkit.getPlayer(id);
+            names.put(id, p == null ? "?" : p.getName());
+        }
+        names.put(bot.id, level.botName());
+        for (UUID id : sorted) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                Text.send(p, "<prefix><#ff5c9e>⚔</#ff5c9e> Pas de 4e joueur : le bot " + level.colored() + " <gray>rejoint <white>"
+                        + Text.escape(names.get(sorted.getFirst())) + "</white>. " + q.kit().colored() + " <gray>(rien ne compte dans les stats)");
+            }
+        }
+        createMatch(q.kit(), q.rounds(), false, List.of(List.of(sorted.get(0), bot.id), List.of(sorted.get(1), sorted.get(2))), names,
+                new HashMap<>(), agree(picks, java.util.concurrent.ThreadLocalRandom.current()), bot);
+    }
+
+    /** File 2 contre 2 à trois : secondes avant que le bot complète (-1 : pas de bot prévu). */
+    public long fillIn(UUID id) {
+        QueueEntry q = queue.get(id);
+        if (q == null || q.size() != 2 || fillAfter() <= 0) {
+            return -1;
+        }
+        List<QueueEntry> same = queue.values().stream().filter(o -> o.kit() == q.kit() && o.size() == 2 && o.ranked() == q.ranked() && o.rounds() == q.rounds()).toList();
+        if (same.size() != 3) {
+            return -1;
+        }
+        long newest = same.stream().mapToLong(QueueEntry::since).max().orElse(System.currentTimeMillis());
+        return Math.max(0, fillAfter() - (System.currentTimeMillis() - newest) / 1000);
     }
 
     private static int range(QueueEntry q, long now) {
@@ -1588,6 +1742,7 @@ public final class Duels implements Listener {
         Match m = bySpectator.remove(id);
         if (m != null) {
             m.spectators.remove(id);
+            m.release(id);
         }
         Player p = Bukkit.getPlayer(id);
         String origin = spectatorOrigin.remove(id);
@@ -2251,6 +2406,36 @@ public final class Duels implements Listener {
         m.eliminate(id, by != null ? by : lastAttacker(id));
     }
 
+    /** Coups de bras et explosions, pour le ralenti du coup final. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwing(io.papermc.paper.event.player.PlayerArmSwingEvent event) {
+        Match m = lobby ? byPlayer.get(event.getPlayer().getUniqueId()) : null;
+        if (m != null && m.fighting(event.getPlayer().getUniqueId())) {
+            m.tape.swing(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onExplode(org.bukkit.event.entity.EntityExplodeEvent event) {
+        boom(event.getLocation());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockExplode(org.bukkit.event.block.BlockExplodeEvent event) {
+        boom(event.getBlock().getLocation().add(0.5, 0.5, 0.5));
+    }
+
+    private void boom(Location at) {
+        if (!lobby) {
+            return;
+        }
+        for (Match m : matches) {
+            if (m.arena != null && m.state == Match.State.FIGHT && m.arena.inside(at)) {
+                m.tape.boom(at);
+            }
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         Player p = event.getPlayer();
@@ -2523,6 +2708,25 @@ public final class Duels implements Listener {
                     }
                 }
             }
+            ConfigurationSection tr = s.getConfigurationSection("entrainement");
+            if (tr != null) {
+                for (String k : tr.getKeys(false)) {
+                    Kit kit = Kit.parse(k);
+                    BotLevel level = BotLevel.parse(tr.getString(k));
+                    if (kit != null && level != null) {
+                        st.beaten.put(kit, level);
+                    }
+                }
+            }
+            if (st.master()) {
+                masters.add(id);
+            }
+            for (String h : s.getStringList("historique")) {
+                Past past = Past.decode(h);
+                if (past != null && st.history.size() < Past.KEEP) {
+                    st.history.add(past);
+                }
+            }
             if (!s.getStringList("favoris").isEmpty()) {
                 favorites.put(id, new java.util.LinkedHashSet<>(s.getStringList("favoris")));
             }
@@ -2580,6 +2784,10 @@ public final class Duels implements Listener {
             yml.set(base + ".defaites", s.losses);
             yml.set(base + ".serie", s.streak);
             yml.set(base + ".record", s.best);
+            s.beaten.forEach((kit, level) -> yml.set(base + ".entrainement." + kit.key, level.key));
+            if (!s.history.isEmpty()) {
+                yml.set(base + ".historique", s.history.stream().map(Past::encode).toList());
+            }
             if (!favorites.getOrDefault(id, Set.of()).isEmpty()) {
                 yml.set(base + ".favoris", List.copyOf(favorites.get(id)));
             }
@@ -2615,9 +2823,62 @@ public final class Duels implements Listener {
                         .append(" <dark_gray>(").append(k.elo).append(" ELO, ").append(k.wins).append("V ").append(k.losses).append("D)");
             }
         });
+        StringBuilder past = new StringBuilder();
+        if (!s.history.isEmpty()) {
+            past.append("\n<gray>Derniers duels :");
+            for (Past h : s.history) {
+                past.append("\n<gray>   ").append(pastLine(h));
+            }
+        }
+        int done = s.mastered();
+        String training = done == 0 && s.beaten.isEmpty() ? "" : "\n<gray>Défis de Training : <white>" + done + "/" + Kit.ranked().size()
+                + "</white> kits où le bot expert est battu" + (s.master() ? " <dark_gray>·</dark_gray> " + MASTER_TAG : "");
         return "<white>" + Text.escape(s.name) + " <dark_gray>·</dark_gray> <gray>Niveau " + (global < 0 ? "<gray>à placer" : Tier.of(global).colored()
                 + " <gray>(" + global + (r > 0 ? ", #" + r : "") + ")") + " <dark_gray>·</dark_gray> <green>" + s.wins + " V</green> <red>" + s.losses + " D</red> <dark_gray>·</dark_gray> <gray>série <white>" + s.streak
-                + " <gray>(record " + s.best + ")" + kits;
+                + " <gray>(record " + s.best + ")" + kits + training + past;
+    }
+
+    /** Une ligne de l'historique : « V 2 - 1 Épée contre Bob · Dojo · +14 · il y a 3 h ». */
+    public static String pastLine(Past h) {
+        String mode = h.mode() == 0 ? (h.elo() >= 0 ? "<green>+" : "<red>") + h.elo() + " ELO" : h.mode() == 2 ? "<#8fb8ff>avec un bot" : "<gray>non classé";
+        return (h.won() ? "<green><bold>V</bold>" : "<red><bold>D</bold>") + " <white>" + h.score() + "</white> " + h.kit().colored() + " <gray>contre <white>"
+                + Text.escape(h.opponents()) + "</white>" + (h.mates().isEmpty() ? "" : " <gray>avec <white>" + Text.escape(h.mates()) + "</white>")
+                + " <dark_gray>·</dark_gray> <gray>" + Text.escape(h.mapLabel()) + " <dark_gray>·</dark_gray> " + mode + " <dark_gray>·</dark_gray> <gray>" + ago(h.at());
+    }
+
+    /** Bot battu en Training : retenu s'il est plus fort que les précédents dans ce kit. */
+    private void challenge(UUID id, Stats s, Kit kit, BotLevel level) {
+        if (!Kit.ranked().contains(kit)) {
+            return; // le kit perso : chacun a le sien
+        }
+        BotLevel before = s.beaten.get(kit);
+        if (before != null && before.ordinal() >= level.ordinal()) {
+            return;
+        }
+        boolean wasMaster = s.master();
+        s.beaten.put(kit, level);
+        if (s.master()) {
+            masters.add(id);
+        }
+        Player p = Bukkit.getPlayer(id);
+        if (p == null || level != BotLevel.EXPERT) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) {
+                return;
+            }
+            if (s.master() && !wasMaster) {
+                Text.send(p, "<prefix><#8fb8ff>◎</#8fb8ff> Bot expert battu dans <white>tous les kits</white> : tu gagnes le tag " + MASTER_TAG + "<gray> !");
+                p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1.2f);
+                if (plugin.ranks() != null) {
+                    plugin.ranks().refresh(p);
+                }
+            } else {
+                Text.send(p, "<prefix><#8fb8ff>◎</#8fb8ff> Défi de Training réussi : bot " + BotLevel.EXPERT.colored() + "<gray> battu en " + kit.colored()
+                        + " <gray>(<white>" + s.mastered() + "/" + Kit.ranked().size() + "</white>).");
+            }
+        }, 40L);
     }
 
     /** Joueurs qu'on peut défier : ceux du réseau (et d'ici), amis d'abord. */

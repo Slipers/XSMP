@@ -546,6 +546,9 @@ duels:
     enabled: true
     # Sans résultat du lobby au bout de ce délai (lobby planté), chacun récupère sa mise
     remboursement-minutes: 60
+  # À trois dans une file 2 contre 2 depuis ce temps (secondes) : un bot complète
+  # (rien ne compte, ni ELO ni stats). 0 = jamais.
+  bot-2v2-secondes: 30
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

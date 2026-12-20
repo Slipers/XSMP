@@ -54,7 +54,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "vacances", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "arenes", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -105,6 +105,15 @@ public final class XsmpCommand implements TabExecutor {
             case "topluck", "luck", "xray" -> topLuck(sender, label, args);
             case "mobs", "mob", "spawn" -> mobs(sender, label, args);
             case "chunks", "chunk", "entites", "entités" -> chunks(sender, label, args);
+            case "arenes", "arènes", "arenas", "arene", "arène" -> {
+                if (plugin.duels() == null || plugin.duels().arenas() == null) {
+                    Text.send(sender, "<prefix><gray>Les arènes sont au lobby.");
+                } else if (args.length < 2 || !List.of("verifier", "vérifier", "check", "reparer", "réparer").contains(args[1].toLowerCase(Locale.ROOT))) {
+                    Text.send(sender, "<prefix><gray>/" + label + " arenes verifier <dark_gray>—</dark_gray> compare chaque arène construite à son plan et répare celles qui sont libres.");
+                } else {
+                    plugin.duels().arenas().verify(line -> Text.send(sender, "<prefix>" + line));
+                }
+            }
             case "optimiser", "optimise", "optimize", "tuning", "pregen" -> Text.send(sender,
                     "<prefix><gray>Les réglages optimisés et la pré-génération ont été retirés de XSMP <dark_gray>(pour pré-générer : Chunky).");
             case "coffres", "coffre", "deathchests", "tombes" -> deathChests(sender);
@@ -1087,6 +1096,9 @@ public final class XsmpCommand implements TabExecutor {
         }
         if ((sub.equals("rang") || sub.equals("rank")) && args.length == 3) {
             return filter(List.of("admin", "matheux", "modo", "prepa"), args[2]);
+        }
+        if ((sub.equals("arenes") || sub.equals("arènes") || sub.equals("arenas")) && args.length == 2) {
+            return filter(List.of("verifier"), args[1]);
         }
         if ((sub.equals("rangs") || sub.equals("ranks")) && args.length == 2) {
             return filter(List.of("setup", "migrer"), args[1]);

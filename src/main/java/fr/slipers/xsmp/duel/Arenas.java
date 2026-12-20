@@ -391,6 +391,133 @@ public final class Arenas implements Listener {
         }
     }
 
+    // ───────────────────────────── Vérification (/xsmp arenes) ─────────────────────────────
+
+    /** Différences entre une arène et son plan : blocs en trop (par sorte), blocs manquants ou changés. */
+    private record Check(Map<Arena.Pos, BlockData> fix, Map<Material, Integer> extra, int extraCount, int missing) {
+    }
+
+    /**
+     * Compare chaque arène construite à son plan, bloc par bloc, dans toute sa zone et toute la hauteur du monde :
+     * terrain naturel, restes d'une ancienne version, blocs perdus. Les arènes libres sont réparées tout de suite ;
+     * celles en plein duel sont seulement signalées. {@code say} reçoit le compte rendu (une ligne par arène, puis le
+     * total).
+     */
+    public void verify(Consumer<String> say) {
+        List<Arena> list = all.stream().filter(a -> a.ready).toList();
+        if (list.isEmpty()) {
+            say.accept("<gray>Aucune arène construite pour le moment : chacune se construit au premier duel sur sa map.");
+            say.accept("<gray>Arènes vérifiées : <white>0</white>, blocs en trop : <white>0</white>, manquants : <white>0</white>.");
+            return;
+        }
+        say.accept("<gray>Vérification de <white>" + list.size() + "</white> arène" + (list.size() > 1 ? "s" : "") + "…");
+        List<CompletableFuture<int[]>> all = new ArrayList<>();
+        for (Arena a : list) {
+            int r = a.reach() + 8;
+            Map<Long, org.bukkit.ChunkSnapshot> shots = new java.util.HashMap<>();
+            for (int x = (a.cx - r) >> 4; x <= (a.cx + r) >> 4; x++) {
+                for (int z = (a.cz - r) >> 4; z <= (a.cz + r) >> 4; z++) {
+                    // Les tronçons d'une arène construite restent chargés (voir keepLoaded)
+                    shots.put(key(x, z), a.world.getChunkAt(x, z).getChunkSnapshot(true, false, false));
+                }
+            }
+            List<Arena> near = this.all.stream().filter(o -> o != a && o.world == a.world).toList();
+            int minY = a.world.getMinHeight();
+            boolean free = !a.busy;
+            CompletableFuture<int[]> done = new CompletableFuture<>();
+            all.add(done);
+            CompletableFuture.supplyAsync(() -> compare(a, near, shots, r, minY)).whenComplete((c, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                if (ex != null || c == null) {
+                    say.accept("<red>" + a.theme.label + " : vérification impossible (" + ex + ").");
+                    done.complete(new int[]{0, 0});
+                    return;
+                }
+                String where = a.theme.label + (a.sumo ? " (sumo)" : "") + " <dark_gray>x " + a.cx;
+                if (c.fix().isEmpty()) {
+                    say.accept("<green>✔ <white>" + where + "</white> <gray>: conforme.");
+                } else {
+                    StringBuilder kinds = new StringBuilder();
+                    c.extra().entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(4)
+                            .forEach(e -> kinds.append(kinds.isEmpty() ? "" : ", ").append(e.getKey().getKey().getKey()).append(" ×").append(e.getValue()));
+                    boolean repair = free && !a.busy;
+                    say.accept("<yellow>⚠ <white>" + where + "</white> <gray>: <white>" + c.extraCount() + "</white> bloc" + (c.extraCount() > 1 ? "s" : "")
+                            + " en trop" + (kinds.isEmpty() ? "" : " <dark_gray>(" + kinds + ")") + "<gray>, <white>" + c.missing() + "</white> manquant"
+                            + (c.missing() > 1 ? "s" : "") + " ou changé" + (c.missing() > 1 ? "s" : "") + (repair ? " <green>→ réparée." : " <gray>(en plein duel : refais la vérification après)."));
+                    plugin.getLogger().warning("Arène " + a.theme.label + " (x " + a.cx + ") : " + c.extraCount() + " blocs en trop, " + c.missing() + " manquants"
+                            + (repair ? ", réparée." : "."));
+                    if (repair) {
+                        a.busy = true;
+                        jobs.add(new Job(a, c.fix().entrySet().iterator(), () -> {
+                            a.dress();
+                            a.busy = false;
+                        }));
+                    }
+                }
+                done.complete(new int[]{c.extraCount(), c.missing()});
+            }));
+        }
+        CompletableFuture.allOf(all.toArray(CompletableFuture[]::new)).thenRun(() -> Bukkit.getScheduler().runTask(plugin, () -> {
+            int extra = all.stream().mapToInt(f -> f.join()[0]).sum();
+            int missing = all.stream().mapToInt(f -> f.join()[1]).sum();
+            say.accept("<gray>Arènes vérifiées : <white>" + list.size() + "</white>, blocs en trop : <white>" + extra + "</white>, manquants : <white>" + missing + "</white>.");
+        }));
+    }
+
+    private static long key(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xffffffffL);
+    }
+
+    /** Sur un autre fil : chaque colonne de la zone, du bas du monde jusqu'à son plus haut bloc. */
+    private static Check compare(Arena a, List<Arena> near, Map<Long, org.bukkit.ChunkSnapshot> shots, int r, int minY) {
+        Map<Arena.Pos, BlockData> plan = a.plan();
+        Map<Arena.Pos, BlockData> fix = new java.util.LinkedHashMap<>();
+        Map<Material, Integer> extra = new java.util.EnumMap<>(Material.class);
+        BlockData air = Material.AIR.createBlockData();
+        int extraCount = 0;
+        int missing = 0;
+        for (int x = a.cx - r; x <= a.cx + r; x++) {
+            for (int z = a.cz - r; z <= a.cz + r; z++) {
+                org.bukkit.ChunkSnapshot s = shots.get(key(x >> 4, z >> 4));
+                if (s == null) {
+                    continue;
+                }
+                int top = s.getHighestBlockYAt(x & 15, z & 15);
+                for (int y = minY; y <= top; y++) {
+                    Material have = s.getBlockType(x & 15, y, z & 15);
+                    if (have.isAir()) {
+                        continue;
+                    }
+                    Arena.Pos p = new Arena.Pos(x, y, z);
+                    if (plan.containsKey(p) || near.stream().anyMatch(o -> o.plan().containsKey(p))) {
+                        continue;
+                    }
+                    fix.put(p, air);
+                    extra.merge(have, 1, Integer::sum);
+                    extraCount++;
+                }
+            }
+        }
+        for (Map.Entry<Arena.Pos, BlockData> e : plan.entrySet()) {
+            Arena.Pos p = e.getKey();
+            org.bukkit.ChunkSnapshot s = shots.get(key(p.x() >> 4, p.z() >> 4));
+            if (s == null || p.y() < minY) {
+                continue;
+            }
+            Material have = s.getBlockType(p.x() & 15, p.y(), p.z() & 15);
+            Material want = e.getValue().getMaterial();
+            if (have != want && !(have.isAir() && want.isAir())) {
+                fix.put(p, e.getValue());
+                if (!want.isAir()) {
+                    missing++;
+                } else {
+                    extra.merge(have, 1, Integer::sum);
+                    extraCount++;
+                }
+            }
+        }
+        return new Check(fix, extra, extraCount, missing);
+    }
+
     // ───────────────────────────── Ce qui change pendant un duel ─────────────────────────────
 
     /** Un joueur a posé ou cassé ce bloc (autorisé par le duel) : à remettre en fin de duel. */

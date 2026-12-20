@@ -92,6 +92,10 @@ public final class Match {
     private long roundSeed;
     private int round;
     private final List<Cinematic> cinematics = new ArrayList<>();
+    /** Les derniers instants du combat, pour le ralenti du coup final ; le ralenti en cours. */
+    final Replay.Tape tape = new Replay.Tape();
+    private Replay replay;
+    private boolean replayPending;
     private final Set<UUID> arrived = new HashSet<>();
 
     Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
@@ -300,15 +304,25 @@ public final class Match {
         return bot != null && bot.id.equals(id);
     }
 
-    /** Où le bot commence chaque manche. */
-    private Location botSpawn() {
-        int side = team(bot.id);
-        return arena.spawn(side, arena.lanes(side, 1)[0]);
+    /** Un duel de Training : seul contre un bot (pas un 2 contre 2 complété par un bot). */
+    boolean training() {
+        return bot != null && teams.get(team(bot.id)).size() == 1;
     }
 
-    /** L'adversaire du bot, s'il est encore debout. */
+    /** Où le bot commence chaque manche (à sa place dans son équipe). */
+    private Location botSpawn() {
+        int side = team(bot.id);
+        List<UUID> mine = teams.get(side);
+        int[] lanes = arena.lanes(side, mine.size());
+        return arena.spawn(side, lanes[Math.min(mine.indexOf(bot.id), lanes.length - 1)]);
+    }
+
+    /** L'adversaire du bot : le plus proche encore debout. */
     private Player botTarget() {
-        return online(teams.get(1 - team(bot.id))).stream().filter(p -> alive.contains(p.getUniqueId())).findFirst().orElse(null);
+        Location at = bot.present() ? bot.body().getLocation() : null;
+        return online(teams.get(1 - team(bot.id))).stream().filter(p -> alive.contains(p.getUniqueId()))
+                .min(java.util.Comparator.comparingDouble(p -> at == null || p.getWorld() != at.getWorld() ? 0 : p.getLocation().distanceSquared(at)))
+                .orElse(null);
     }
 
     public boolean has(UUID id) {
@@ -430,6 +444,7 @@ public final class Match {
             return;
         }
         round++;
+        tape.clear();
         roundSeed = ThreadLocalRandom.current().nextLong();
         alive.clear();
         hits.clear();
@@ -526,6 +541,7 @@ public final class Match {
         if (!alive.remove(victim)) {
             return;
         }
+        tape.kill(victim, killer != null ? killer : duels.lastAttacker(victim));
         Player v = Bukkit.getPlayer(victim);
         String how = killer != null && !killer.equals(victim) ? "<gray> par <white>" + Text.escape(name(killer)) : "";
         for (Player p : members()) {
@@ -580,7 +596,23 @@ public final class Match {
             }
         }
         if (over) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> duels.finish(this, team), 30L);
+            // Le ralenti du coup final, puis la fin (feux d'artifice) ; on enregistre encore un peu après le coup
+            replayPending = true;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                replayPending = false;
+                if (state != State.ROUND_END) {
+                    return; // forfait entre-temps : déjà fini
+                }
+                replay = Replay.of(plugin, this, tape, () -> {
+                    replay = null;
+                    duels.finish(this, team);
+                });
+                if (replay != null) {
+                    replay.start();
+                } else {
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> duels.finish(this, team), 18L);
+                }
+            }, 12L);
         } else {
             // Une seconde après : tout le monde est projeté en l'air et reposé sur sa trappe (l'arène se remet à neuf
             // pendant le vol), puis la manche suivante commence
@@ -631,6 +663,9 @@ public final class Match {
 
     /** Un joueur s'en va (déconnexion, retour au SMP) : à terre, et forfait si son équipe n'a plus personne. */
     void leave(UUID id) {
+        if (replay != null) {
+            replay.release(id);
+        }
         if (!has(id) || state == State.ENDED) {
             return;
         }
@@ -654,9 +689,11 @@ public final class Match {
 
     void hit(UUID attacker, UUID victim, double damage) {
         dealt.merge(attacker, damage, Double::sum);
+        tape.hurt(victim);
         if (kit == Kit.BOXING && fighting(attacker)) {
             int n = hits.merge(attacker, 1, Integer::sum);
             if (n >= BOXING_HITS) {
+                tape.kill(victim, attacker);
                 for (UUID id : teams.get(team(victim))) {
                     alive.remove(id);
                 }
@@ -750,6 +787,9 @@ public final class Match {
                 if (bot != null && fighting(bot.id)) {
                     botTick();
                 }
+                if (state == State.FIGHT) {
+                    tape.record(this);
+                }
                 if (kit == Kit.BOXING && stateTicks % 5 == 0) {
                     for (Player p : members()) {
                         p.sendActionBar(Text.mm(boxingBar()));
@@ -757,6 +797,9 @@ public final class Match {
                 }
             }
             case ROUND_END -> {
+                if (replayPending) {
+                    tape.record(this); // juste après le coup final : le vainqueur, pour la fin du ralenti
+                }
                 if (relaunchAt >= 0 && stateTicks - relaunchAt > Cinematic.RELAUNCH + 40) {
                     relaunchAt = -1; // quelqu'un n'est pas retombé (déconnecté...) : on y va
                     stopCinematics();
@@ -844,6 +887,17 @@ public final class Match {
     void stopCinematics() {
         cinematics.forEach(Cinematic::stop);
         cinematics.clear();
+        if (replay != null) {
+            replay.stop();
+            replay = null;
+        }
+    }
+
+    /** Ce spectateur ne regarde plus : il quitte le ralenti s'il y en a un. */
+    void release(UUID id) {
+        if (replay != null) {
+            replay.release(id);
+        }
     }
 
     /** Pour le résumé : dégâts infligés par ce joueur. */
