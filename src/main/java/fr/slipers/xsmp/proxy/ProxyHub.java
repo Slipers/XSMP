@@ -101,6 +101,7 @@ public final class ProxyHub {
     private volatile String lastServers = "";
     private ScheduledTask task;
     private boolean dirty;
+    private ProxyUpdater updater;
 
     ProxyHub(Object plugin, ProxyServer proxy, Logger logger, Path dataDir) {
         this.plugin = plugin;
@@ -114,6 +115,8 @@ public final class ProxyHub {
     void start() {
         load();
         loadInventories();
+        updater = new ProxyUpdater(plugin, proxy, logger, dataDir, () -> broadcastServers(true));
+        updater.start();
         proxy.getChannelRegistrar().register(channel);
         checkVelocityConfig();
         task = proxy.getScheduler().buildTask(plugin, this::tick).delay(2, TimeUnit.SECONDS).repeat(5, TimeUnit.SECONDS).schedule();
@@ -123,6 +126,9 @@ public final class ProxyHub {
     void shutdown() {
         if (task != null) {
             task.cancel();
+        }
+        if (updater != null) {
+            updater.shutdown();
         }
         save();
         if (inventoriesDirty) {
@@ -454,6 +460,13 @@ public final class ProxyHub {
         });
         JsonObject body = new JsonObject();
         body.add("servers", list);
+        // Version de XSMP sur le proxy (et celle téléchargée, à installer au redémarrage) : affichée aux admins
+        if (updater != null) {
+            body.addProperty("proxyVersion", updater.current());
+            if (updater.pending() != null) {
+                body.addProperty("proxyPending", updater.pending());
+            }
+        }
         return body;
     }
 

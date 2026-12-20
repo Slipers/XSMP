@@ -99,6 +99,9 @@ public final class Network implements Listener, PluginMessageListener {
     private final Deque<Object[]> outbox = new ArrayDeque<>();
     private volatile boolean active;
     private volatile String self;
+    /** Version de XSMP sur le proxy, et celle qu'il a téléchargée (installée à son prochain redémarrage). */
+    private volatile String proxyVersion;
+    private volatile String proxyPending;
     private BukkitTask task;
 
     public Network(XSMPPlugin plugin, Mode mode) {
@@ -409,6 +412,32 @@ public final class Network implements Listener, PluginMessageListener {
                 flush();
             }
         }, 2L);
+        if (p.hasPermission(fr.slipers.xsmp.Perms.ADMIN)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> proxyNotice(p), 100L);
+        }
+    }
+
+    /** Aux admins : le proxy a une mise à jour à installer, ou n'est pas à la même version que ce serveur. */
+    private void proxyNotice(Player p) {
+        if (!p.isOnline() || !active || proxyVersion == null) {
+            return;
+        }
+        String mine = plugin.getPluginMeta().getVersion();
+        if (proxyPending != null) {
+            Text.send(p, "<prefix><yellow>Le proxy a téléchargé XSMP v" + Text.escape(proxyPending)
+                    + "</yellow> <gray>: elle s'installera à son prochain redémarrage.");
+        } else if (fr.slipers.xsmp.update.Version.compare(proxyVersion, mine) < 0) {
+            Text.send(p, "<prefix><yellow>Le proxy est encore en XSMP v" + Text.escape(proxyVersion) + "</yellow> <gray>(ce serveur : v"
+                    + Text.escape(mine) + "). Mets à jour son jar ou redémarre-le.");
+        }
+    }
+
+    public String proxyVersion() {
+        return proxyVersion;
+    }
+
+    public String proxyPending() {
+        return proxyPending;
     }
 
     private void hello(Player p) {
@@ -479,6 +508,8 @@ public final class Network implements Listener, PluginMessageListener {
         if (!b.has("servers")) {
             return;
         }
+        proxyVersion = b.has("proxyVersion") ? b.get("proxyVersion").getAsString() : null;
+        proxyPending = b.has("proxyPending") ? b.get("proxyPending").getAsString() : null;
         Map<String, ServerEntry> next = new LinkedHashMap<>();
         for (JsonElement e : b.getAsJsonArray("servers")) {
             JsonObject o = e.getAsJsonObject();

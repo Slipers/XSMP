@@ -354,7 +354,7 @@ Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourn
 
 ### Installation pas à pas (même hébergeur, même compte)
 
-1. **Crée les 3 serveurs** sur ton panel : *Velocity* (proxy, **1 Go** suffit, 2 Go c'est large), *Paper 26.4.1* pour le lobby (4 Go), ton SMP actuel (10 Go). Il faut **Java 25** sur les trois, proxy compris.
+1. **Crée les 3 serveurs** sur ton panel : *Velocity* (proxy, **1 Go** suffit, 2 Go c'est large), *Paper 26.4.1* pour le lobby (4 Go), ton SMP actuel (10 Go). Il faut **Java 25** sur les trois, proxy compris. Sur Pterodactyl, importe l'egg [`pterodactyl/egg-velocity-xsmp.json`](pterodactyl/egg-velocity-xsmp.json) pour le proxy (Java 25, clé de forwarding aléatoire), voir [GUIDE-RESEAU.md](GUIDE-RESEAU.md).
 2. **Mets `XSMP.jar`** dans `plugins/` des trois serveurs. Sur le lobby, n'ajoute rien d'autre (pas de LiteBans, pas de LuckPerms obligatoire).
 3. **Premier démarrage du lobby** : XSMP demande dans la console « lobby ou survie ? ». Tape `xsmp mode lobby` (ou connecte-toi en op : une fenêtre te le demande). En mode lobby, XSMP coupe la whitelist de Minecraft (`white-list=false`) : tout le monde doit pouvoir entrer au lobby. Ton SMP actuel, lui, est reconnu tout seul (`survie`) puisqu'il a déjà ses données.
 4. **Proxy** : démarre-le une fois. XSMP passe `player-info-forwarding-mode` en `"modern"` dans `velocity.toml` s'il le faut. Ouvre `velocity.toml` et déclare tes serveurs (adresses internes données par le panel) :
@@ -373,6 +373,8 @@ Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourn
 
 8. **Duels** : rien à installer, ils tournent sur le lobby. Au premier démarrage, le lobby crée ses mondes d'arènes (`xsmp_arenes*`) : avec Paper 26 ils sont rangés dans `world/dimensions/minecraft/` du lobby, et XSMP les **efface et les reconstruit à chaque démarrage** (inutile de les sauvegarder). Choisis les arènes dans `config.yml` du lobby (`duels.arenes`, voir plus bas).
 9. **Duels à enjeu** : réglés dans `config.yml` **du SMP** (`duels.enjeu`). Les objets misés y restent en sécurité jusqu'au résultat (`plugins/XSMP/enjeux.yml`).
+
+**Mises à jour du proxy** : il télécharge seul chaque nouvelle version (toutes les 10 minutes) et l'installe à son prochain redémarrage ; `restart-when-empty=true` dans `plugins/xsmp/mise-a-jour.properties` le fait redémarrer tout seul quand personne n'est connecté (seulement si le panel le relance). Détails dans [GUIDE-RESEAU.md](GUIDE-RESEAU.md).
 
 Revenir sans proxy : sur le lobby et le SMP, remets `online-mode=true` dans `server.properties` et `proxies.velocity.enabled: false` dans `config/paper-global.yml`.
 

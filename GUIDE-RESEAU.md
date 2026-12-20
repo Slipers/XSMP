@@ -26,6 +26,17 @@ Note pour chaque serveur **l'adresse interne et le port** donnés par le panel (
 
 Le **port du proxy** est celui que les joueurs utiliseront. C'est souvent le port principal de ton offre ; tu peux donner un autre port au SMP.
 
+### Panel Pterodactyl : l'egg du proxy
+
+L'egg Velocity habituel de Pterodactyl (ptero-eggs) a deux défauts pour XSMP : il ne propose pas Java 25, et il fabrique la clé `forwarding.secret` à partir de l'heure d'installation, ce qui la rend devinable. Utilise plutôt [`pterodactyl/egg-velocity-xsmp.json`](pterodactyl/egg-velocity-xsmp.json) : même egg, mais avec Java 25 et une clé vraiment aléatoire.
+
+1. *Admin* → *Nests* → bouton **Import Egg** : choisis le fichier, et le nest *Minecraft*.
+2. Crée le serveur proxy avec l'egg **Velocity (XSMP)**.
+3. Ne coche pas **Force Outgoing IP** (dans l'egg) : sinon le proxy ne peut plus joindre le lobby et le SMP sur la même machine.
+4. L'egg règle tout seul la ligne `bind` de `velocity.toml` avec le port du serveur.
+
+Si ton proxy a déjà été installé avec l'egg d'origine : arrête-le, supprime `forwarding.secret`, redémarre (Velocity en crée une aléatoire), puis retape la nouvelle ligne `xsmp proxy ...` sur le lobby et le SMP.
+
 ## 2. Le lobby
 
 1. Mets `XSMP.jar` dans `plugins/` du lobby. N'ajoute rien d'autre : LiteBans reste sur le SMP, LuckPerms n'est pas obligatoire.
@@ -103,8 +114,13 @@ Cette commande règle tout : Velocity activé avec la clé dans `config/paper-gl
 
 ## Mises à jour
 
-- Le lobby et le SMP se mettent à jour tout seuls, comme avant.
-- **Le proxy, non** : à chaque nouvelle version de XSMP, remplace `plugins/XSMP.jar` du proxy par le nouveau (même fichier que sur les releases GitHub), puis redémarre le proxy. Garde la même version partout : par exemple, la tuile SMP des duels a besoin d'un proxy à jour.
+- Le lobby et le SMP se mettent à jour tout seuls, comme avant (installation à chaud).
+- **Le proxy aussi**, depuis la 2.0.1 : toutes les 10 minutes, il regarde s'il y a une nouvelle release, la télécharge et remplace son `XSMP.jar`. Velocity ne sait pas recharger un plugin : la nouvelle version s'installe au **prochain redémarrage du proxy**. Les admins sont prévenus en jeu (sur le lobby et le SMP) quand le proxy a une version à installer, ou quand il est en retard.
+- Réglages dans `plugins/xsmp/mise-a-jour.properties` du proxy :
+  - `restart-when-empty=true` : le proxy redémarre tout seul pour installer la mise à jour dès que personne n'est connecté depuis 2 minutes. **Seulement si ton panel relance le proxy quand il s'arrête** (sinon le réseau reste éteint).
+  - `enabled=false` coupe les mises à jour du proxy ; `check-minutes` règle la fréquence.
+- La 2.0.0 ne sait pas encore se mettre à jour sur le proxy : pour passer de la 2.0.0 à la 2.0.1 (ou plus), remplace son jar une dernière fois à la main.
+- Sur un proxy sous Windows, le jar est verrouillé : la nouvelle version attend dans `plugins/xsmp/`, à mettre à la main (la console le dit).
 
 ## Sauvegardes
 
