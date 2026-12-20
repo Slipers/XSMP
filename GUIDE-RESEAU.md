@@ -81,10 +81,11 @@ Cette commande règle tout : Velocity activé avec la clé dans `config/paper-gl
 
 ## 5. Vérifier
 
-1. Connecte-toi à l'**adresse du proxy** (son IP et son port). Tu dois arriver au lobby, dans le menu plein écran.
-2. Console du proxy : `XSMP réseau prêt : 2 serveur(s) connu(s)`.
-3. Console du lobby et du SMP : `Réseau : connecté au proxy`, à la première connexion d'un joueur.
-4. Dans le menu : onglet *Jouer* → **Rejoindre** le SMP. Puis `/lobby` pour revenir.
+Au démarrage, le proxy liste les serveurs de `velocity.toml`, mais il ne sait pas encore lequel est le lobby et lequel est le SMP : **chaque serveur se présente au proxy à la première connexion d'un joueur passé par le proxy**. Avant la toute première connexion, `0 serveur(s) connu(s)` (2.0.0 et 2.0.1) ou « aucun serveur ne s'est encore présenté » est donc normal.
+
+1. Connecte-toi à l'**adresse du proxy** (son IP et son port). Tu dois arriver au lobby, dans le menu plein écran. Console du proxy : `le serveur « lobby » s'est présenté : c'est le lobby` ; console du lobby : `Réseau : connecté au proxy`.
+2. Dans le menu : onglet *Jouer* → **Rejoindre** le SMP. Console du proxy : `... s'est présenté : c'est un serveur de survie (SMP)`, puis `réseau complet` ; console du SMP : `Réseau : connecté au proxy`.
+3. `/lobby` pour revenir. Au prochain démarrage du proxy, il se souvient des deux (`déjà reconnus : ...`).
 
 ## 6. Donner la nouvelle adresse aux joueurs
 
@@ -137,7 +138,9 @@ Cette commande règle tout : Velocity activé avec la clé dans `config/paper-gl
 | « Unable to verify player details » | Les clés ne correspondent pas : recopie la ligne `xsmp proxy ...` affichée par le proxy dans la console du lobby et du SMP, puis redémarre-les. |
 | « This server requires you to connect with Velocity » | Normal : le joueur a utilisé l'adresse du lobby ou du SMP. Il doit passer par l'adresse du proxy. |
 | Le proxy ne démarre pas | Section `[forced-hosts]` avec les exemples de Velocity : vide-la. Java 25 bien choisi ? |
-| Le SMP n'apparaît pas dans le menu du lobby | Console du proxy : `XSMP réseau prêt : 2 serveur(s) connu(s)`. Le SMP doit avoir `XSMP.jar` et être allumé. |
+| Le SMP n'apparaît pas dans le menu du lobby | Le SMP doit être dans `[servers]` de `velocity.toml`, avoir `XSMP.jar` et être allumé. Tant qu'il ne s'est pas présenté, le proxy devine d'après le nom (« lobby » ou « hub » = lobby, tout autre nom = SMP) : un SMP nommé `smp` ou `factions` apparaît donc quand même avec **Rejoindre**. |
+| Impossible de se connecter au proxy, alors qu'il est allumé | Sur Pterodactyl, l'adresse affichée dans la console (*Address*) est l'**alias** du nœud et peut être fausse. Connecte-toi avec l'IP publique de la machine (celle du panel, en général) et le port du proxy, et mets aussi cette IP publique dans `[servers]` de `velocity.toml`, puis redémarre le proxy. |
+| `0 serveur(s) connu(s)` au démarrage du proxy | Normal avant la première connexion d'un joueur : voir l'étape 5. |
 | La tuile SMP reste grisée pour tout le monde | Le proxy est-il à jour ? Le SMP doit avoir tourné une fois avec un joueur connecté depuis la mise à jour. |
 
 ## Revenir sans proxy

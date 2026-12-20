@@ -120,7 +120,34 @@ public final class ProxyHub {
         proxy.getChannelRegistrar().register(channel);
         checkVelocityConfig();
         task = proxy.getScheduler().buildTask(plugin, this::tick).delay(2, TimeUnit.SECONDS).repeat(5, TimeUnit.SECONDS).schedule();
-        logger.info("XSMP réseau prêt : {} serveur(s) connu(s) ({}).", roles.size(), roles);
+        logNetwork();
+    }
+
+    /**
+     * État du réseau au démarrage : les serveurs de velocity.toml, et ceux qui se sont déjà présentés. Un serveur ne se
+     * présente (« je suis le lobby / le SMP ») qu'à la première connexion d'un joueur passé par le proxy.
+     */
+    private void logNetwork() {
+        List<String> declared = proxy.getAllServers().stream().map(ProxyHub::name).sorted().toList();
+        List<String> known = new ArrayList<>();
+        for (String n : declared) {
+            String r = roles.get(n);
+            if (r != null) {
+                known.add(n + " = " + (LOBBY.equals(r) ? "lobby" : "SMP"));
+            }
+        }
+        logger.info("XSMP réseau prêt : {} serveur(s) dans velocity.toml ({}).", declared.size(), String.join(", ", declared));
+        if (known.isEmpty()) {
+            logger.info("XSMP : aucun serveur ne s'est encore présenté, c'est normal au début : chacun se présente quand un joueur"
+                    + " s'y connecte par le proxy (avec XSMP installé et la ligne « xsmp proxy ... » tapée dans sa console).");
+        } else {
+            logger.info("XSMP : déjà reconnus : {}.{}", String.join(", ", known), networkComplete() ? "" : " Il en manque : un lobby et un SMP sont nécessaires.");
+        }
+    }
+
+    /** Au moins un lobby et un SMP se sont présentés. */
+    private boolean networkComplete() {
+        return roles.containsValue(LOBBY) && roles.values().stream().anyMatch(r -> !LOBBY.equals(r));
     }
 
     void shutdown() {
@@ -653,8 +680,12 @@ public final class ProxyHub {
         switch (type) {
             case "hello" -> {
                 String mode = body.get("mode").getAsString();
+                boolean wasComplete = networkComplete();
                 if (!mode.equals(roles.put(server, mode))) {
-                    logger.info("XSMP : le serveur « {} » est un {}.", server, LOBBY.equals(mode) ? "lobby" : "serveur de survie");
+                    logger.info("XSMP : le serveur « {} » s'est présenté : c'est {}.", server, LOBBY.equals(mode) ? "le lobby" : "un serveur de survie (SMP)");
+                    if (!wasComplete && networkComplete()) {
+                        logger.info("XSMP : réseau complet, le lobby et le SMP sont reconnus.");
+                    }
                     dirty = true;
                     broadcastServers(true);
                 }

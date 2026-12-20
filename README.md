@@ -369,7 +369,7 @@ Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourn
    Les noms comptent peu : XSMP apprend tout seul lequel est le lobby. Redémarre le proxy.
 5. **La clé** : la console du proxy affiche `xsmp proxy <clé>`. Tape cette ligne **dans la console du lobby ET du SMP**, puis redémarre-les. XSMP règle `config/paper-global.yml` (Velocity activé + clé) et `online-mode=false` dans `server.properties`. Les comptes restent vérifiés par le proxy.
 6. **Adresse des joueurs** : donne-leur l'adresse (et le port) **du proxy**. Le lobby et le SMP ne doivent plus être joignables en direct : la clé l'empêche déjà, mais si ton panel le permet, ne publie pas leurs ports.
-7. Vérifie dans la console du proxy : `XSMP réseau prêt : 2 serveur(s) connu(s)`, et sur chaque serveur : `Réseau : connecté au proxy` (à la première connexion d'un joueur).
+7. Vérifie en te connectant au proxy : chaque serveur **se présente au proxy à la première connexion d'un joueur** (console du proxy : `le serveur « ... » s'est présenté`, puis `réseau complet` une fois le lobby et le SMP reconnus ; sur chaque serveur : `Réseau : connecté au proxy`). Avant la toute première connexion, `0 serveur(s) connu(s)` est normal.
 
 8. **Duels** : rien à installer, ils tournent sur le lobby. Au premier démarrage, le lobby crée ses mondes d'arènes (`xsmp_arenes*`) : avec Paper 26 ils sont rangés dans `world/dimensions/minecraft/` du lobby, et XSMP les **efface et les reconstruit à chaque démarrage** (inutile de les sauvegarder). Choisis les arènes dans `config.yml` du lobby (`duels.arenes`, voir plus bas).
 9. **Duels à enjeu** : réglés dans `config.yml` **du SMP** (`duels.enjeu`). Les objets misés y restent en sécurité jusqu'au résultat (`plugins/XSMP/enjeux.yml`).
