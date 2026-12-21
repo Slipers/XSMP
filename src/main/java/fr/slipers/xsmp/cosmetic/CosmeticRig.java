@@ -60,8 +60,6 @@ public final class CosmeticRig {
     private Vector sent;
     /** Objets créés ou retirés, ou nouveaux spectateurs : il faut redire à leurs jeux sur qui ils sont montés. */
     private boolean changed;
-    /** Repliés (taille nulle) : ils restent accrochés, prêts à revenir. */
-    private boolean tucked;
 
     public CosmeticRig(Plugin plugin) {
         this(plugin, 3);
@@ -135,9 +133,6 @@ public final class CosmeticRig {
             if (riding) {
                 tr = new Transformation(new Vector3f(tr.getTranslation()).sub(0, (float) pose.lift(), 0), tr.getLeftRotation(), tr.getScale(), tr.getRightRotation());
             }
-            if (tucked) {
-                tr = new Transformation(tr.getTranslation(), tr.getLeftRotation(), new Vector3f(), tr.getRightRotation());
-            }
             if (d == null) {
                 d = spawn(part, loc, tr, riding);
                 parts.put(part, d);
@@ -153,11 +148,6 @@ public final class CosmeticRig {
         if (wanted.contains(Part.LANTERN) && lantern != null && tick % 25 == 0 && ThreadLocalRandom.current().nextInt(3) == 0) {
             sparkle(Particle.FIREFLY, lantern.clone().add(new Vector(0, -0.1 * pose.scale(), 0)), 1, 0.08 * pose.scale());
         }
-    }
-
-    /** Replie les objets (ou les ressort) : le jeu les rétrécit et les fait revenir en douceur. */
-    public void tuck(boolean tucked) {
-        this.tucked = tucked;
     }
 
     /** Montre les objets à ces joueurs-là, et seulement à eux. */

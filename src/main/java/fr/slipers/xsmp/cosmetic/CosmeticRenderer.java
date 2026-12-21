@@ -32,9 +32,9 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Montre les cosmétiques portés, à tous ceux qui voient le joueur (lobby, duels, SMP). Le chapeau et la couronne
- * remplacent le casque, pour les autres seulement (la protection du vrai casque reste) ; l'auréole, les ailes, les
- * épées et la lanterne le suivent (voir {@link CosmeticRig}).
+ * Montre les cosmétiques portés, à tous ceux qui voient le joueur (lobby, duels, SMP), et à lui-même. Le chapeau et la
+ * couronne remplacent le casque à l'affichage (la protection du vrai casque reste) ; l'auréole, les ailes, les épées et
+ * la lanterne le suivent (voir {@link CosmeticRig}).
  */
 public final class CosmeticRenderer implements Listener {
 
@@ -44,18 +44,11 @@ public final class CosmeticRenderer implements Listener {
     private final Cosmetics cosmetics;
     /** Les cosmétiques de chaque porteur vus par les autres. */
     private final Map<UUID, CosmeticRig> rigs = new HashMap<>();
-    /**
-     * Ceux qu'il voit lui-même (en vue de derrière ou de face). Ils sont repliés quand il tourne vite la tête (le serveur
-     * les tourne avec un temps de retard : ils passeraient devant sa caméra) et absents pendant les caméras des duels et
-     * les menus.
-     */
+    /** Ceux qu'il voit lui-même (en vue de derrière ou de face) ; absents pendant les caméras des duels et les menus. */
     private final Map<UUID, CosmeticRig> selfRigs = new HashMap<>();
     /** Quand raccrocher les objets d'un porteur (le jeu des autres, ou le sien, doit d'abord les connaître). */
     private final Map<UUID, Long> mountAt = new HashMap<>();
     private final Map<UUID, Long> selfMountAt = new HashMap<>();
-    /** Orientation de la tête au tick précédent, et dernier tick où il l'a tournée vite. */
-    private final Map<UUID, Float> lastYaw = new HashMap<>();
-    private final Map<UUID, Long> turnedAt = new HashMap<>();
     /** Vitesse (blocs par tick) de chaque joueur, lissée. */
     private final Map<UUID, Vector> velocity = new HashMap<>();
     private final Map<UUID, Location> last = new HashMap<>();
@@ -171,11 +164,6 @@ public final class CosmeticRenderer implements Listener {
             Vector v = velocity.getOrDefault(id, new Vector()).multiply(0.5).add(step.multiply(0.5));
             velocity.put(id, v);
             float bodyYaw = p.getBodyYaw();
-            float headYaw = at.getYaw();
-            Float headBefore = lastYaw.put(id, headYaw);
-            if (headBefore != null && Math.abs(wrap(headYaw - headBefore)) > 6) {
-                turnedAt.put(id, ticks);
-            }
             if (follow.isEmpty()) {
                 drop(rigs, id);
                 drop(selfRigs, id);
@@ -219,7 +207,6 @@ public final class CosmeticRenderer implements Listener {
                             own = new CosmeticRig(plugin, 1);
                             selfRigs.put(id, own);
                         }
-                        own.tuck(ticks - turnedAt.getOrDefault(id, Long.MIN_VALUE / 2) < 10);
                         own.update(pose, follow);
                         own.viewers(List.of(p));
                         remount(p, own, selfMountAt);
@@ -246,8 +233,6 @@ public final class CosmeticRenderer implements Listener {
         }
         mountAt.keySet().retainAll(online);
         selfMountAt.keySet().retainAll(online);
-        lastYaw.keySet().retainAll(online);
-        turnedAt.keySet().retainAll(online);
         last.keySet().retainAll(online);
         velocity.keySet().retainAll(online);
         hats.keySet().retainAll(online);
@@ -267,16 +252,6 @@ public final class CosmeticRenderer implements Listener {
             pending.remove(id);
             mount(p, rig);
         }
-    }
-
-    private static float wrap(float degrees) {
-        float d = degrees % 360;
-        if (d >= 180) {
-            d -= 360;
-        } else if (d < -180) {
-            d += 360;
-        }
-        return d;
     }
 
     /** Accroche les objets au joueur dans le jeu de chacun de ceux qui les voient. */
@@ -315,7 +290,10 @@ public final class CosmeticRenderer implements Listener {
 
     // ───────────────────────────── Chapeau ─────────────────────────────
 
-    /** Envoie (ou retire) le faux chapeau de ce porteur à chacun de ceux qui le voient. */
+    /**
+     * Envoie (ou retire) le faux chapeau de ce porteur à chacun de ceux qui le voient, et à lui-même (sauf en créatif :
+     * son jeu pourrait en faire un vrai objet).
+     */
     private void hat(Player owner) {
         if (!owner.isOnline()) {
             return;
@@ -325,10 +303,7 @@ public final class CosmeticRenderer implements Listener {
         boolean on = head != null && head.worn() && shown(owner);
         Set<UUID> had = hats.computeIfAbsent(owner.getUniqueId(), k -> new HashSet<>());
         for (Player v : Bukkit.getOnlinePlayers()) {
-            if (v == owner) {
-                continue;
-            }
-            if (on && sees(v, owner)) {
+            if (on && sees(v, owner) && (v != owner || owner.getGameMode() != GameMode.CREATIVE)) {
                 v.sendEquipmentChange(owner, EquipmentSlot.HEAD, item(head));
                 had.add(v.getUniqueId());
             } else if (had.remove(v.getUniqueId())) {
@@ -353,6 +328,12 @@ public final class CosmeticRenderer implements Listener {
     private static ItemStack real(Player owner) {
         ItemStack helmet = owner.getInventory().getHelmet();
         return helmet == null ? ItemStack.empty() : helmet;
+    }
+
+    /** Il voit son propre chapeau (son jeu peut l'avoir remplacé par le vrai casque). */
+    private boolean wearsHat(Player p) {
+        Set<UUID> had = hats.get(p.getUniqueId());
+        return had != null && had.contains(p.getUniqueId());
     }
 
     private void hatSoon(Player owner) {
@@ -384,6 +365,33 @@ public final class CosmeticRenderer implements Listener {
                 }
             }, 3L);
         }
+    }
+
+    /** Son inventaire touché ou son mode changé : son jeu a pu reprendre le vrai casque, on remet le chapeau. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player p && wearsHat(p)) {
+            hatSoon(p);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player p && wearsHat(p)) {
+            hatSoon(p);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player p && wearsHat(p)) {
+            hatSoon(p);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMode(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
+        hatSoon(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
