@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.util.Vector;
 
 /**
  * Un duel au lobby : deux équipes (1 ou 2 joueurs, ou un bot), un kit, 1, 3 ou 5 manches. Déroulé : on attend que tout
@@ -96,6 +97,8 @@ public final class Match {
     private FinalBlow finale;
     private FinalBlow.Fall fall;
     private UUID fallBy;
+    /** Le coup final : foudre, son de victoire, message et titre, joués après le ralenti (au point où le perdant est tombé). */
+    private java.util.function.Consumer<Location> afterBlow;
     private final Set<UUID> arrived = new HashSet<>();
 
     Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
@@ -309,6 +312,11 @@ public final class Match {
         return bot != null && teams.get(team(bot.id)).size() == 1;
     }
 
+    /** Entraînement au combo : le bot est un mannequin qui ne se défend pas. */
+    boolean dummy() {
+        return bot != null && bot.dummy;
+    }
+
     /** Où le bot commence chaque manche (à sa place dans son équipe). */
     private Location botSpawn() {
         int side = team(bot.id);
@@ -445,6 +453,7 @@ public final class Match {
         }
         round++;
         fall = null;
+        afterBlow = null;
         roundSeed = ThreadLocalRandom.current().nextLong();
         alive.clear();
         hits.clear();
@@ -510,10 +519,25 @@ public final class Match {
         }
         p.getInventory().setContents(items);
         p.getInventory().setHeldItemSlot(0);
+        retro(plugin, p, kit == Kit.RETRO);
         if (kit == Kit.BOXING) {
             p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
         }
         p.updateInventory();
+    }
+
+    /** Rétro 1.8 : vitesse d'attaque énorme, donc plus de temps de recharge ; retirée au retour au lobby. */
+    static void retro(org.bukkit.plugin.Plugin plugin, Player p, boolean on) {
+        org.bukkit.attribute.AttributeInstance speed = p.getAttribute(Attribute.ATTACK_SPEED);
+        if (speed == null) {
+            return;
+        }
+        org.bukkit.NamespacedKey key = new org.bukkit.NamespacedKey(plugin, "retro");
+        speed.removeModifier(key);
+        if (on) {
+            speed.addModifier(new org.bukkit.attribute.AttributeModifier(key, 1000, org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,
+                    org.bukkit.inventory.EquipmentSlotGroup.ANY));
+        }
     }
 
     private void freezeTick() {
@@ -544,31 +568,59 @@ public final class Match {
         fallBy = killer != null && !killer.equals(victim) ? killer : duels.lastAttacker(victim);
         fall = fallOf(victim, fallBy);
         Player v = Bukkit.getPlayer(victim);
+        boolean bodyBot = isBot(victim) && bot.body() != null;
+        Location fallen = bodyBot ? bot.body().getLocation() : v != null && v.isOnline() ? v.getLocation() : null;
         String how = killer != null && !killer.equals(victim) ? "<gray> par <white>" + Text.escape(name(killer)) : "";
-        for (Player p : members()) {
-            p.sendMessage(Text.mm("<dark_gray>☠ <white>" + Text.escape(name(victim)) + "</white> est à terre" + how + "<gray>."));
-        }
-        if (isBot(victim) && bot.body() != null) {
-            bot.body().getWorld().strikeLightningEffect(bot.body().getLocation());
+        UUID striker = fallBy;
+        java.util.function.Consumer<Location> fx = at -> {
+            for (Player p : members()) {
+                p.sendMessage(Text.mm("<dark_gray>☠ <white>" + Text.escape(name(victim)) + "</white> est à terre" + how + "<gray>."));
+            }
+            Location strike = at != null ? at : fallen;
+            if (strike != null && strike.getWorld() != null) {
+                duels.effectOf(striker).play(plugin, strike);
+            }
+            Player vv = Bukkit.getPlayer(victim);
+            if (vv != null && vv.isOnline()) {
+                vv.showTitle(Title.title(Text.mm("<red><bold>À terre"), Text.mm("<gray>Fin de la manche en spectateur"),
+                        Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(300))));
+            }
+            Player k = killer == null ? null : Bukkit.getPlayer(killer);
+            if (k != null) {
+                k.playSound(k, Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.6f);
+            }
+        };
+        boolean last = fall != null && arena != null && plugin.getConfig().getBoolean("duels.ralenti", true) && endsMatch();
+        if (bodyBot) {
             bot.remove();
         }
         if (v != null && v.isOnline()) {
-            World w = v.getWorld();
-            w.strikeLightningEffect(v.getLocation());
             v.getInventory().clear();
             v.setGameMode(GameMode.SPECTATOR);
             Location view = arena.center().add(0, 6, 0);
             view.setPitch(35);
             view.setYaw(v.getLocation().getYaw());
             v.teleport(view);
-            v.showTitle(Title.title(Text.mm("<red><bold>À terre"), Text.mm("<gray>Fin de la manche en spectateur"),
-                    Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(300))));
         }
-        Player k = killer == null ? null : Bukkit.getPlayer(killer);
-        if (k != null) {
-            k.playSound(k, Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.6f);
+        if (last) {
+            afterBlow = fx; // le coup final : tout ça après le ralenti
+        } else {
+            fx.accept(null);
         }
         checkRound();
+    }
+
+    /** Vrai si ce joueur à terre fait gagner le duel (dernier de son équipe, dernière manche). */
+    private boolean endsMatch() {
+        if (state != State.FIGHT && state != State.FREEZE) {
+            return false;
+        }
+        boolean a = teams.get(0).stream().anyMatch(alive::contains);
+        boolean b = teams.get(1).stream().anyMatch(alive::contains);
+        if (a && b) {
+            return false;
+        }
+        return score[a ? 0 : 1] + 1 >= winsNeeded();
     }
 
     /** Le joueur à terre tel qu'il était (avant de passer spectateur), pour son corps au ralenti. */
@@ -617,10 +669,24 @@ public final class Match {
             FinalBlow.Fall down = fall;
             fall = null;
             Runnable next = () -> {
+                Location at = finale != null ? finale.where() : null;
                 finale = null;
-                if (state == State.ROUND_END) {
-                    duels.finish(this, team); // sinon : forfait entre-temps, déjà fini
+                java.util.function.Consumer<Location> fx = afterBlow;
+                afterBlow = null;
+                if (state != State.ROUND_END) {
+                    return; // forfait entre-temps : déjà fini
                 }
+                if (fx == null) {
+                    duels.finish(this, team);
+                    return;
+                }
+                // Après le ralenti : la foudre et le son de victoire, puis les feux d'artifice
+                fx.accept(at);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (state == State.ROUND_END) {
+                        duels.finish(this, team);
+                    }
+                }, 12L);
             };
             if (down != null && arena != null && plugin.getConfig().getBoolean("duels.ralenti", true)) {
                 finale = new FinalBlow(plugin, this, down, fallBy, next);
@@ -804,7 +870,11 @@ public final class Match {
                     }
                 }
                 if (bot != null && fighting(bot.id)) {
-                    botTick();
+                    if (dummy()) {
+                        dummyTick();
+                    } else {
+                        botTick();
+                    }
                 }
                 if (kit == Kit.BOXING && stateTicks % 5 == 0) {
                     for (Player p : members()) {
@@ -916,5 +986,122 @@ public final class Match {
     /** Pour le résumé : dégâts infligés par ce joueur. */
     double dealt(UUID id) {
         return dealt.getOrDefault(id, 0.0);
+    }
+
+    // ───────────────────────────── Statistiques du combat ─────────────────────────────
+
+    /** Un combo s'arrête après ce temps (ticks) sans nouveau coup, ou dès qu'on est touché. */
+    static final int COMBO_GAP = 30;
+    /** Durée d'une séance d'entraînement au combo (secondes). */
+    static final int DUMMY_SECONDS = 60;
+
+    /** Ce que chacun a fait pendant le duel (toutes manches) : flèches tirées et touchées, critiques, combos, dégâts reçus. */
+    static final class Fight {
+        int shot;
+        int hit;
+        int crits;
+        int combo;
+        int best;
+        long last = -1000;
+        double taken;
+    }
+
+    private final Map<UUID, Fight> fights = new HashMap<>();
+
+    Fight fight(UUID id) {
+        return fights.computeIfAbsent(id, k -> new Fight());
+    }
+
+    /** Un coup qui porte : à l'arc, au corps à corps (combo), critique ou non. La victime perd son combo. */
+    void landed(UUID by, UUID victim, boolean melee, boolean crit, boolean arrow) {
+        if (by == null || by.equals(victim) || team(by) == team(victim)) {
+            return;
+        }
+        Fight f = fight(by);
+        long now = Bukkit.getCurrentTick();
+        if (arrow) {
+            f.hit++;
+        }
+        if (crit) {
+            f.crits++;
+        }
+        if (melee) {
+            f.combo = now - f.last <= COMBO_GAP ? f.combo + 1 : 1;
+            f.last = now;
+            f.best = Math.max(f.best, f.combo);
+        }
+        if (!dummy()) {
+            fight(victim).combo = 0;
+        }
+        if (dummy() && isBot(victim) && bot.present()) {
+            bot.body().setDescription(Text.mm("<#ffcf5c>Combo <white>" + f.combo));
+            Player p = Bukkit.getPlayer(by);
+            if (p != null && melee) {
+                p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, (float) Math.min(2, 0.7 + f.combo * 0.08));
+            }
+        }
+    }
+
+    void taken(UUID id, double damage) {
+        fight(id).taken += damage;
+    }
+
+    /** Le mannequin : face au joueur, ramené au centre s'il s'éloigne ; la séance s'arrête au bout du temps. */
+    private void dummyTick() {
+        UUID me = humans().isEmpty() ? null : humans().getFirst();
+        Player p = me == null ? null : Bukkit.getPlayer(me);
+        if (!bot.present() || p == null) {
+            return;
+        }
+        org.bukkit.entity.Mannequin b = bot.body();
+        Location at = b.getLocation();
+        if (at.getY() < arena.fallY() || at.getWorld() != arena.world() || at.distanceSquared(arena.center()) > 18 * 18) {
+            bot.place(botSpawn());
+        } else if (!arena.sumo) {
+            keepInside(b);
+        }
+        Vector look = p.getLocation().toVector().subtract(b.getLocation().toVector());
+        if (look.lengthSquared() > 1.0E-4) {
+            Location dir = b.getLocation().setDirection(look);
+            b.setRotation(dir.getYaw(), 0);
+            b.setBodyYaw(dir.getYaw());
+        }
+        Fight f = fight(me);
+        long now = Bukkit.getCurrentTick();
+        if (f.combo > 0 && now - f.last > COMBO_GAP) {
+            comboOver(p, f.combo);
+            f.combo = 0;
+            b.setDescription(Text.mm("<gray>Frappe-moi !"));
+        }
+        int left = Math.max(0, DUMMY_SECONDS - stateTicks / 20);
+        if (stateTicks % 5 == 0) {
+            int record = duels.stats(me).comboRecord;
+            p.sendActionBar(Text.mm("<#ffcf5c>Combo <white>" + f.combo + " <dark_gray>·</dark_gray> <gray>Meilleur <white>" + f.best
+                    + " <dark_gray>·</dark_gray> <gray>Record <white>" + record + " <dark_gray>·</dark_gray> <gray>" + left + " s"));
+        }
+        if (stateTicks >= DUMMY_SECONDS * 20) {
+            if (f.combo > 0) {
+                comboOver(p, f.combo);
+                f.combo = 0;
+            }
+            int side = team(me);
+            score[side] = 1;
+            state = State.ROUND_END;
+            duels.finish(this, side);
+        }
+    }
+
+    /** Un combo fini sur le mannequin : nouveau record ? */
+    private void comboOver(Player p, int n) {
+        Duels.Stats s = duels.stats(p.getUniqueId());
+        if (n > s.comboRecord && n >= 2) {
+            s.comboRecord = n;
+            duels.touch();
+            p.showTitle(Title.title(Text.mm(""), Text.mm("<#ffcf5c>Nouveau record : <white>" + n + " coups"),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(300))));
+            p.playSound(p, Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+        } else if (n >= 2) {
+            p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.8f);
+        }
     }
 }

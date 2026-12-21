@@ -684,8 +684,12 @@ final class WorldHub extends WorldMenu {
                     double x = (i % 5 - 2) * step + shift;
                     double y = 0.21 - i / 5 * 0.41;
                     if (k.custom()) {
-                        // Deux places : la tuile finit la ligne
-                        ownTile(d, pr, x + step / 2, y, tw + step);
+                        // Deux places (la tuile finit la ligne), une seule si elle est déjà au bout
+                        if (i % 5 == 4) {
+                            ownTile(d, pr, x, y, tw);
+                        } else {
+                            ownTile(d, pr, x + step / 2, y, tw + step);
+                        }
                         continue;
                     }
                     Duels.KitStats ks = st.peek(k);
@@ -1081,11 +1085,14 @@ final class WorldHub extends WorldMenu {
         fitText(0, 0.34, 0.02, pr.kit.colored() + " <dark_gray>·</dark_gray> <gray>" + rounds(pr.rounds)
                 + " <dark_gray>·</dark_gray> <gray>" + map.label(), 0.26, 3);
         BotLevel[] levels = BotLevel.values();
+        int tiles = levels.length + 1;
+        double sp = 0.72;
+        double tw = 0.66;
         for (int i = 0; i < levels.length; i++) {
             BotLevel l = levels[i];
-            double x = (i - (levels.length - 1) / 2.0) * 0.84;
+            double x = (i - (tiles - 1) / 2.0) * sp;
             double y = -0.14;
-            hot(x, y, 0.76, 0.72, DARK, DARK_HOVER, pr.bot == l ? WHITE : FRAME,
+            hot(x, y, tw, 0.72, DARK, DARK_HOVER, pr.bot == l ? WHITE : FRAME,
                     "<gray>Lancer le duel contre le bot " + l.colored() + "<gray>.", () -> {
                         pr.bot = l;
                         bar(d.startBot(viewer, pr.kit, pr.rounds, l, map));
@@ -1095,11 +1102,19 @@ final class WorldHub extends WorldMenu {
             if (best != null && best.ordinal() >= l.ordinal() && !pr.kit.custom()) {
                 fitText(x + 0.3, y + 0.29, 0.02, "<green>✔", 0.24, 0.1);
             }
-            fitText(x, y, 0.02, "<bold>" + l.colored(), 0.28, 0.7);
+            fitText(x, y, 0.02, "<bold>" + l.colored(), 0.28, tw - 0.06);
             for (int k = 0; k < l.about.length; k++) {
-                fitText(x, y - 0.13 - k * 0.09, 0.02, "<gray>" + l.about[k], 0.18, 0.7);
+                fitText(x, y - 0.13 - k * 0.09, 0.02, "<gray>" + l.about[k], 0.18, tw - 0.06);
             }
         }
+        // L'entraînement au combo : un mannequin qui ne se défend pas, une minute
+        double dx = (levels.length - (tiles - 1) / 2.0) * sp;
+        hot(dx, -0.14, tw, 0.72, DARK, DARK_HOVER, FRAME, "<gray>Une minute contre un mannequin qui ne se défend pas.\n<gray>Enchaîne les coups sans pause : bats ton record.",
+                () -> bar(d.startDummy(viewer, pr.kit, map)));
+        item(dx, -0.14 + 0.19, 0.03, new ItemStack(org.bukkit.Material.ARMOR_STAND), 0.2);
+        fitText(dx, -0.14, 0.02, "<bold><#ffcf5c>Combo", 0.28, tw - 0.06);
+        fitText(dx, -0.27, 0.02, "<gray>Mannequin, 1 min", 0.18, tw - 0.06);
+        fitText(dx, -0.36, 0.02, "<gray>Record <white>" + d.stats(viewer.getUniqueId()).comboRecord, 0.18, tw - 0.06);
         fitText(0, -0.66, 0.02, "<dark_gray>Pas d'ELO, rien dans tes stats" + (pr.kit.custom() ? "" : " · ✔ : déjà battu avec ce kit"), 0.19, 3);
     }
 
@@ -1525,7 +1540,9 @@ final class WorldHub extends WorldMenu {
     /** Onglet Classement : le kit dont on regarde le classement (null : tous les kits, à la moyenne). */
     private Kit rankKit;
     /** Onglet Classement : à droite, ses derniers duels au lieu du classement. */
-    private boolean showHistory;
+    /** Vue de droite de l'onglet : 0 classement, 1 historique, 2 défis du jour, 3 effets de victoire. */
+    private int rightView;
+    private static final Color DONE = Color.fromARGB(255, 90, 200, 110);
 
     /** Onglet Classement (lobby) : mes niveaux par kit, à gauche ; le classement d'un kit ou de tous, à droite. */
     private void ranking() {
@@ -1553,6 +1570,7 @@ final class WorldHub extends WorldMenu {
                     + " <dark_gray>·</dark_gray> <red>" + ks.losses + " défaite" + (ks.losses > 1 ? "s" : "")) + "\n<gray>Clique : le classement " + k.label + ".";
             hot(lx, y, lw, step - 0.016, on ? BTN_DARK : DARK, DARK_HOVER, on ? WHITE : FRAME, tip, () -> {
                 rankKit = rankKit == k ? null : k;
+                rightView = 0;
                 pickSound();
                 render();
             });
@@ -1567,29 +1585,33 @@ final class WorldHub extends WorldMenu {
 
         double rx = 0.88;
         double rw = 1.6;
-        header(rx, 0.6, showHistory ? "Mes derniers duels" : rankKit == null ? "Classement" : "Classement " + rankKit.label);
-        hot(rx - 0.39, 0.47, 0.74, BH, showHistory ? DARK : BTN_DARK, DARK_HOVER, showHistory ? FRAME : WHITE,
-                rankKit == null ? "<gray>Les meilleurs, à la moyenne des kits placés.\n<gray>Clique un kit à gauche pour son classement."
-                        : "<gray>Revenir au classement de tous les kits.", () -> {
-                    if (!showHistory) {
-                        rankKit = null;
-                    }
-                    showHistory = false;
-                    pickSound();
-                    render();
-                });
-        fitText(rx - 0.39, 0.47, 0.02, showHistory ? "<gray>Classement" : "<white>Classement", 0.22, 0.7);
-        hot(rx + 0.39, 0.47, 0.74, BH, showHistory ? BTN_DARK : DARK, DARK_HOVER, showHistory ? WHITE : FRAME,
-                "<gray>Tes " + Duels.Past.KEEP + " derniers duels : adversaire, kit, map, score.", () -> {
-                    showHistory = true;
-                    pickSound();
-                    render();
-                });
-        fitText(rx + 0.39, 0.47, 0.02, showHistory ? "<white>Historique" : "<gray>Historique", 0.22, 0.7);
-        if (showHistory) {
-            history(st, rx, rw);
-        } else {
-            leaderboard(d, me, rx, rw);
+        header(rx, 0.6, rightView == 1 ? "Mes derniers duels" : rightView == 2 ? "Défis du jour" : rightView == 3 ? "Effets de victoire"
+                : rankKit == null ? "Classement" : "Classement " + rankKit.label);
+        String[] views = {"Classement", "Historique", "Défis", "Effets"};
+        String[] tips = {rankKit == null ? "<gray>Les meilleurs, à la moyenne des kits placés.\n<gray>Clique un kit à gauche pour son classement."
+                : "<gray>Revenir au classement de tous les kits.",
+                "<gray>Tes " + Duels.Past.KEEP + " derniers duels : adversaire, kit, map, score.",
+                "<gray>Trois défis par jour, les mêmes pour tous.\n<gray>Ils débloquent des effets de victoire.",
+                "<gray>L'effet joué sur le perdant quand tu le mets à terre."};
+        for (int i = 0; i < views.length; i++) {
+            int v = i;
+            boolean on = rightView == i;
+            double bx = rx - 0.6 + i * 0.4;
+            hot(bx, 0.47, 0.37, BH, on ? BTN_DARK : DARK, DARK_HOVER, on ? WHITE : FRAME, tips[i], () -> {
+                if (v == 0 && rightView == 0) {
+                    rankKit = null;
+                }
+                rightView = v;
+                pickSound();
+                render();
+            });
+            fitText(bx, 0.47, 0.02, (on ? "<white>" : "<gray>") + views[i], 0.2, 0.33);
+        }
+        switch (rightView) {
+            case 1 -> history(st, rx, rw);
+            case 2 -> dailies(d, st, rx, rw);
+            case 3 -> effects(d, st, rx, rw);
+            default -> leaderboard(d, me, rx, rw);
         }
         Friends.DuelSetting setting = d.setting(me);
         TextDisplay[] who = new TextDisplay[1];
@@ -1600,6 +1622,50 @@ final class WorldHub extends WorldMenu {
                     retext(who[0], "<white>Qui peut me défier : " + next.label);
                     pickSound();
                 });
+    }
+
+    /** Les trois défis du jour et son avancée. */
+    private void dailies(Duels d, Duels.Stats st, double rx, double rw) {
+        List<fr.slipers.xsmp.duel.Daily.Goal> goals = d.dailyGoals();
+        int[] prog = st.daily();
+        for (int i = 0; i < goals.size(); i++) {
+            fr.slipers.xsmp.duel.Daily.Goal g = goals.get(i);
+            int n = Math.min(i < prog.length ? prog[i] : 0, g.target());
+            boolean done = n >= g.target();
+            double y = 0.29 - i * 0.21;
+            hot(rx, y, rw, 0.18, DARK, DARK_HOVER, done ? DONE : FRAME, "<gray>" + g.hint(), null);
+            item(rx - rw / 2 + 0.1, y, 0.03, new ItemStack(g.icon()), 0.12);
+            fitText(rx + 0.08, y + 0.04, 0.02, (done ? "<green>✔ " : "<white>") + Text.escape(g.label()), 0.2, rw - 0.3);
+            int cells = 12;
+            int full = n * cells / g.target();
+            fitText(rx + 0.08, y - 0.045, 0.02, (done ? "<green>" : "<#ffcf5c>") + "■".repeat(full) + "<dark_gray>" + "■".repeat(cells - full)
+                    + " <gray>" + n + "/" + g.target(), 0.18, rw - 0.3);
+        }
+        fitText(rx, -0.38, 0.02, "<gray>Nouveaux défis dans <white>" + fr.slipers.xsmp.duel.Daily.renewIn()
+                + " <dark_gray>·</dark_gray> <gray>Réussis en tout : <white>" + st.dailyDone, 0.18, rw);
+    }
+
+    /** Les effets de victoire : celui choisi, ceux débloqués, et comment débloquer les autres. */
+    private void effects(Duels d, Duels.Stats st, double rx, double rw) {
+        fr.slipers.xsmp.duel.VictoryEffect[] all = fr.slipers.xsmp.duel.VictoryEffect.values();
+        fr.slipers.xsmp.duel.VictoryEffect mine = d.effectOf(viewer.getUniqueId());
+        double step = 0.125;
+        for (int i = 0; i < all.length; i++) {
+            fr.slipers.xsmp.duel.VictoryEffect e = all[i];
+            boolean open = e.unlocked(st);
+            boolean on = e == mine;
+            double y = 0.33 - i * step;
+            String tip = "<gray>" + e.about + (open ? on ? "\n<green>Ton effet actuel." : "\n<gray>Clique pour le choisir."
+                    : "\n<red>Se débloque avec " + e.requirement() + ".");
+            hot(rx, y, rw, step - 0.02, on ? BTN_DARK : DARK, DARK_HOVER, on ? WHITE : FRAME, tip, open ? () -> {
+                d.chooseEffect(viewer, e);
+                pickSound();
+                render();
+            } : null);
+            item(rx - rw / 2 + 0.08, y, 0.03, new ItemStack(e.icon), step * 0.6);
+            fitText(rx - 0.3, y + 0.003, 0.02, (open ? "<white>" : "<dark_gray>") + e.label, 0.2, 0.7);
+            rightText(rx + rw / 2 - 0.05, y + 0.003, 0.02, on ? "<green>✔ choisi" : open ? "<gray>débloqué" : "<dark_gray>" + e.requirement(), 0.17);
+        }
     }
 
     /** Ses derniers duels, le plus récent en haut ; le détail au survol. */
@@ -1717,9 +1783,17 @@ final class WorldHub extends WorldMenu {
     /** Fin du duel : victoire ou défaite, ELO, revanche, retour au serveur d'où l'on vient. */
     private void duelResult(Duels d, Duels.Result r) {
         UUID me = viewer.getUniqueId();
-        text(0, 0.5, 0.02, r.won() ? "<#7dff8a><bold>VICTOIRE" : "<#ff6b6b><bold>DÉFAITE", 0.7);
-        fitText(0, 0.28, 0.02, r.kit().colored() + " <dark_gray>·</dark_gray> <white>" + r.scoreline() + " <gray>contre <white>" + Text.escape(r.opponents()), 0.3, 3.2);
-        if (r.ranked()) {
+        if (r.dummy()) {
+            text(0, 0.5, 0.02, "<#ffcf5c><bold>ENTRAÎNEMENT", 0.7);
+            int best = r.fight() == null ? 0 : r.fight().combo();
+            fitText(0, 0.28, 0.02, r.kit().colored() + " <dark_gray>·</dark_gray> <gray>Meilleur combo <white>" + best + " coups", 0.3, 3.2);
+        } else {
+            text(0, 0.5, 0.02, r.won() ? "<#7dff8a><bold>VICTOIRE" : "<#ff6b6b><bold>DÉFAITE", 0.7);
+            fitText(0, 0.28, 0.02, r.kit().colored() + " <dark_gray>·</dark_gray> <white>" + r.scoreline() + " <gray>contre <white>" + Text.escape(r.opponents()), 0.3, 3.2);
+        }
+        if (r.dummy()) {
+            fitText(0, 0.14, 0.02, "<gray>Ton record : <white>" + r.comboRecord() + " coups <dark_gray>·</dark_gray> <gray>rien ne compte dans tes stats", 0.24, 3);
+        } else if (r.ranked()) {
             int delta = r.eloAfter() - r.eloBefore();
             String before = Tier.describe(r.eloBefore(), r.games() - 1);
             String after = Tier.describe(r.eloAfter(), r.games());
@@ -1734,7 +1808,11 @@ final class WorldHub extends WorldMenu {
         } else {
             fitText(0, 0.14, 0.02, "<gray>Non classé : pas d'ELO en jeu", 0.24, 3);
         }
-        double y = -0.05;
+        if (r.fight() != null && !r.dummy()) {
+            hot(0, 0.05, 2.3, 0.09, DARK, DARK_HOVER, FRAME, r.fight().details(), null);
+            fitText(0, 0.053, 0.02, r.fight().line(), 0.2, 2.2);
+        }
+        double y = -0.1;
         if (!r.kit().stake()) {
             boolean asked = d.rematchAsked(me);
             boolean offered = d.rematchOffered(me);

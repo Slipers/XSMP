@@ -134,7 +134,10 @@ final class Bot {
                 m.addScoreboardTag(TAG);
                 m.setProfile(skin(level));
                 m.setDescription(null);
-                m.customName(Text.mm("<" + level.color + ">" + level.botName()));
+                m.customName(Text.mm(dummy ? "<#ffcf5c>" + DUMMY_NAME : "<" + level.color + ">" + level.botName()));
+                if (dummy) {
+                    m.setDescription(Text.mm("<gray>Frappe-moi !"));
+                }
                 m.setCustomNameVisible(true);
                 m.setCanPickupItems(false);
             });
@@ -159,10 +162,13 @@ final class Bot {
     }
 
     private int shownHp = -1;
+    /** Le mannequin de l'entraînement au combo : il ne bouge pas, ne frappe pas, ne perd pas de vie. */
+    boolean dummy;
+    static final String DUMMY_NAME = "Mannequin";
 
     /** Ses cœurs sous son nom, comme ceux des joueurs (score sous le pseudo). */
     private void showHearts() {
-        if (!duels.heartsShown()) {
+        if (!duels.heartsShown() || dummy) {
             return;
         }
         int hp = (int) Math.ceil(body.getHealth() + body.getAbsorptionAmount());
@@ -626,6 +632,9 @@ final class Bot {
     // ───────────────────────────── Corps à corps ─────────────────────────────
 
     private double charge() {
+        if (match != null && match.kit == Kit.RETRO) {
+            return ticks - lastAttack >= 2 ? 1 : 0.3; // pas de temps de recharge, comme en 1.8
+        }
         return Math.min(1, (ticks - lastAttack + 0.5) * attackSpeed(hand()) / 20);
     }
 

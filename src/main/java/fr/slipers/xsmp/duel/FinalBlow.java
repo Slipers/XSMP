@@ -178,7 +178,6 @@ final class FinalBlow {
             v.showEntity(plugin, c);
             cameras.put(vid, c);
             v.playSound(v, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1f, 0.6f);
-            v.playSound(v, Sound.ITEM_TRIDENT_THUNDER, 0.45f, 1.5f);
         }
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::step, 1L, 1L);
     }
@@ -427,6 +426,11 @@ final class FinalBlow {
     }
 
     // ───────────────────────────── Fin ─────────────────────────────
+
+    /** Là où le perdant est tombé. */
+    Location where() {
+        return pos == null ? fall.at() : pos.toLocation(fall.at().getWorld());
+    }
 
     /** Fini : chacun retrouve ses yeux, puis la suite (feux d'artifice). */
     private void end() {

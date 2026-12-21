@@ -10,7 +10,8 @@ import java.util.Map;
 /**
  * Les décors du menu plein écran. La grotte ({@link LushCave}) est toujours creusée de la même façon ; seul son
  * habillage change : mousse et azalées, ou désert (au choix sur le SMP, réglage Affichage → « Décor désert »), Nether,
- * End ou Deep Dark du Warden (au lobby, l'un des cinq est tiré au sort à chaque connexion).
+ * End, Deep Dark du Warden, glace, cerisiers ou temple sous-marin (au lobby, l'un des huit est tiré au sort à chaque
+ * connexion).
  */
 public final class MenuScene {
 
@@ -32,7 +33,16 @@ public final class MenuScene {
                 new Arrival(Sound.BLOCK_SCULK_CATALYST_BLOOM, 1f, 0.9f, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 0.25f, 0.8f)),
         DESERT(desert(), new Sound[]{Sound.BLOCK_SAND_IDLE, Sound.BLOCK_DRY_GRASS_AMBIENT, Sound.BLOCK_DEADBUSH_IDLE,
                 Sound.BLOCK_SAND_STEP},
-                new Arrival(Sound.BLOCK_SAND_FALL, 0.8f, 0.9f, Sound.BLOCK_DRY_GRASS_AMBIENT, 0.9f, 1.0f));
+                new Arrival(Sound.BLOCK_SAND_FALL, 0.8f, 0.9f, Sound.BLOCK_DRY_GRASS_AMBIENT, 0.9f, 1.0f)),
+        ICE(ice(), new Sound[]{Sound.BLOCK_POWDER_SNOW_STEP, Sound.BLOCK_SNOW_STEP, Sound.BLOCK_AMETHYST_BLOCK_CHIME,
+                Sound.BLOCK_GLASS_STEP},
+                new Arrival(Sound.BLOCK_POWDER_SNOW_BREAK, 0.8f, 1.0f, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.6f, 1.6f)),
+        CHERRY(cherry(), new Sound[]{Sound.BLOCK_AZALEA_LEAVES_FALL, Sound.BLOCK_CHERRY_LEAVES_STEP, Sound.BLOCK_PINK_PETALS_STEP,
+                Sound.BLOCK_BUBBLE_COLUMN_BUBBLE_POP},
+                new Arrival(Sound.BLOCK_PINK_PETALS_PLACE, 0.9f, 1.0f, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.4f)),
+        OCEAN(ocean(), new Sound[]{Sound.BLOCK_BUBBLE_COLUMN_BUBBLE_POP, Sound.BLOCK_CONDUIT_AMBIENT_SHORT,
+                Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT, Sound.BLOCK_WET_GRASS_STEP},
+                new Arrival(Sound.BLOCK_CONDUIT_ACTIVATE, 0.6f, 1.0f, Sound.BLOCK_BUBBLE_COLUMN_BUBBLE_POP, 0.8f, 1.2f));
 
         /** Petit son à l'arrivée dans le lobby : deux sons du décor, le second un peu après. */
         public record Arrival(Sound first, float firstVolume, float firstPitch, Sound second, float secondVolume, float secondPitch) {
@@ -135,6 +145,75 @@ public final class MenuScene {
         m.put("cave_vines", "cave_air");
         m.put("cave_vines_plant", "cave_air");
         m.put("spore_blossom", "lantern[hanging=true]");
+        m.put("hanging_roots", "cave_air");
+        m.put("glow_lichen", "cave_air");
+        return Map.copyOf(m);
+    }
+
+    /** Une grotte de glace : glace tassée et bleue, neige, lac gelé, lanternes d'âme. */
+    private static Map<String, String> ice() {
+        Map<String, String> m = new HashMap<>();
+        m.put("stone", "packed_ice");
+        m.put("moss_block", "snow_block");
+        m.put("clay", "blue_ice");
+        m.put("rooted_dirt", "calcite");
+        m.put("tuff", "packed_ice");
+        m.put("azalea_leaves", "snow_block");
+        m.put("flowering_azalea_leaves", "blue_ice");
+        m.put("water", "ice");
+        m.put("moss_carpet", "snow[layers=1]");
+        m.put("short_grass", "snow[layers=2]");
+        m.put("azalea", "soul_lantern");
+        m.put("flowering_azalea", "blue_ice");
+        m.put("small_dripleaf", "snow[layers=3]");
+        m.put("big_dripleaf", "packed_ice");
+        m.put("cave_vines", "cave_air");
+        m.put("cave_vines_plant", "cave_air");
+        m.put("spore_blossom", "soul_lantern[hanging=true]");
+        m.put("hanging_roots", "cave_air");
+        m.put("glow_lichen", "cave_air");
+        return Map.copyOf(m);
+    }
+
+    /** Un jardin de cerisiers : feuilles roses, pétales au sol, tulipes, une petite mare. */
+    private static Map<String, String> cherry() {
+        Map<String, String> m = new HashMap<>();
+        m.put("moss_block", "grass_block");
+        m.put("clay", "pink_terracotta");
+        m.put("rooted_dirt", "dirt");
+        m.put("azalea_leaves", "cherry_leaves");
+        m.put("flowering_azalea_leaves", "cherry_leaves");
+        m.put("moss_carpet", "pink_petals[flower_amount=4]");
+        m.put("azalea", "pink_tulip");
+        m.put("flowering_azalea", "allium");
+        m.put("small_dripleaf", "pink_petals[flower_amount=2]");
+        m.put("big_dripleaf", "cherry_sapling");
+        m.put("cave_vines", "cave_air");
+        m.put("cave_vines_plant", "cave_air");
+        m.put("hanging_roots", "cave_air");
+        m.put("glow_lichen", "cave_air");
+        return Map.copyOf(m);
+    }
+
+    /** Un temple sous-marin : prismarine, lanternes aquatiques, sable, coraux et cornichons de mer (sans eau). */
+    private static Map<String, String> ocean() {
+        Map<String, String> m = new HashMap<>();
+        m.put("stone", "prismarine_bricks");
+        m.put("moss_block", "sand");
+        m.put("clay", "dark_prismarine");
+        m.put("rooted_dirt", "gravel");
+        m.put("tuff", "prismarine");
+        m.put("azalea_leaves", "prismarine");
+        m.put("flowering_azalea_leaves", "sea_lantern");
+        m.put("moss_carpet", "cave_air");
+        m.put("short_grass", "cave_air");
+        m.put("azalea", "tube_coral[waterlogged=false]");
+        m.put("flowering_azalea", "brain_coral_block");
+        m.put("small_dripleaf", "sea_pickle[pickles=3,waterlogged=false]");
+        m.put("big_dripleaf", "fire_coral[waterlogged=false]");
+        m.put("cave_vines", "cave_air");
+        m.put("cave_vines_plant", "cave_air");
+        m.put("spore_blossom", "sea_lantern");
         m.put("hanging_roots", "cave_air");
         m.put("glow_lichen", "cave_air");
         return Map.copyOf(m);

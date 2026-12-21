@@ -37,6 +37,8 @@ public enum Kit {
     SPEAR("lance", "Lance", Group.TECHNICAL, Material.DIAMOND_SPEAR, "Lance à ruée et bouclier : frappe de loin, fonce sur l'autre."),
     SOUP("soupe", "Soupe", Group.CLASSIC, Material.MUSHROOM_STEW, "Clic droit sur une soupe : 3,5 cœurs d'un coup. Pas de régénération."),
     WEB("toiles", "Toiles", Group.SURVIVAL, Material.COBWEB, "Toiles d'araignée, seau d'eau et perles : piège l'autre."),
+    /** Le combat d'avant la 1.9 : pas de temps de recharge entre les coups, pas de bouclier. */
+    RETRO("retro", "Rétro 1.8", Group.CLASSIC, Material.GOLDEN_SWORD, "Comme en 1.8 : pas de temps de recharge, clique vite. Canne à pêche, pas de bouclier."),
     /** Le kit qu'un joueur compose lui-même ({@link CustomKit}) : les deux adversaires se battent avec. */
     CUSTOM("perso", "Kit perso", Group.OWN, Material.SMITHING_TABLE, "Le kit que tu composes toi-même : ton adversaire se bat avec le même."),
     /** Duel à enjeu : chacun se bat avec une copie de son inventaire du SMP (jamais dans les listes de kits). */
@@ -143,6 +145,7 @@ public enum Kit {
             case "soup", "soupes" -> SOUP;
             case "web", "cobweb", "toile" -> WEB;
             case "custom", "personnalise", "monkit" -> CUSTOM;
+            case "18", "1.8", "oldpvp", "old", "classique18" -> RETRO;
             default -> null;
         };
     }
@@ -161,6 +164,14 @@ public enum Kit {
                 armor(c, "DIAMOND", ench(Enchantment.PROTECTION, 1));
                 c[0] = item(Material.DIAMOND_SWORD, 1, ench(Enchantment.SHARPNESS, 1));
                 c[1] = item(Material.GOLDEN_APPLE, 4);
+            }
+            case RETRO -> {
+                armor(c, "DIAMOND", ench(Enchantment.PROTECTION, 1));
+                c[0] = item(Material.DIAMOND_SWORD, 1, ench(Enchantment.SHARPNESS, 1));
+                c[1] = item(Material.FISHING_ROD, 1);
+                c[2] = item(Material.BOW, 1, ench(Enchantment.POWER, 1));
+                c[3] = item(Material.GOLDEN_APPLE, 6);
+                c[9] = item(Material.ARROW, 16);
             }
             case AXE -> {
                 armor(c, "DIAMOND", ench(Enchantment.PROTECTION, 1));
