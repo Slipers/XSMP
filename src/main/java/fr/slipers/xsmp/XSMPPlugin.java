@@ -91,6 +91,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.lobby.Lobby lobby;
     private fr.slipers.xsmp.duel.Duels duels;
     private fr.slipers.xsmp.duel.Stakes stakes;
+    private fr.slipers.xsmp.cosmetic.Cosmetics cosmetics;
 
     @Override
     public void onEnable() {
@@ -139,6 +140,7 @@ public final class XSMPPlugin extends JavaPlugin {
         duels = new fr.slipers.xsmp.duel.Duels(this);
         // Au SMP : les mises ; au lobby : la fenêtre de mise du kit « SMP » (sur des copies)
         stakes = new fr.slipers.xsmp.duel.Stakes(this);
+        cosmetics = new fr.slipers.xsmp.cosmetic.Cosmetics(this);
         commands = new PlayerCommands(this);
         tablist = new TabListManager(this);
         vanish = new VanishManager(this);
@@ -188,6 +190,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(friends, this);
         pm.registerEvents(messages, this);
         pm.registerEvents(duels, this);
+        pm.registerEvents(cosmetics, this);
         if (stakes != null) {
             pm.registerEvents(stakes, this);
         }
@@ -257,6 +260,7 @@ public final class XSMPPlugin extends JavaPlugin {
         worldMenus.start();
         friends.start();
         duels.start();
+        cosmetics.start();
         if (stakes != null) {
             stakes.start();
         }
@@ -341,6 +345,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (duels != null) {
             duels.shutdown();
+        }
+        if (cosmetics != null) {
+            cosmetics.shutdown();
         }
         if (lobby != null) {
             lobby.shutdown();
@@ -665,6 +672,10 @@ public final class XSMPPlugin extends JavaPlugin {
     /** Duels à enjeu (fenêtre de mise, mises gardées) : sur le SMP seulement. */
     public fr.slipers.xsmp.duel.Stakes stakes() {
         return stakes;
+    }
+
+    public fr.slipers.xsmp.cosmetic.Cosmetics cosmetics() {
+        return cosmetics;
     }
 
     public fr.slipers.xsmp.duel.Duels duels() {

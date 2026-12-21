@@ -54,7 +54,7 @@ public final class XsmpCommand implements TabExecutor {
     }
 
     private static final List<String> ADMIN_SUBCOMMANDS = List.of("status", "auto", "open", "close", "vacances", "whitelist", "restart", "reload",
-            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "arenes", "coffres", "candidatures", "pickup", "web", "claims", "rituel");
+            "version", "rang", "rangs", "morts", "commandes", "pack", "topluck", "mobs", "chunks", "arenes", "coffres", "candidatures", "pickup", "web", "claims", "rituel", "xcoins");
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -123,6 +123,7 @@ public final class XsmpCommand implements TabExecutor {
             case "pickup", "ramassage", "ramasser" -> pickup(sender, label, args);
             case "claims", "claim", "territoires" -> claims(sender, label, args);
             case "rituel", "ritual", "autel" -> ritual(sender, label, args);
+            case "xcoins", "xcoin", "coins" -> xcoins(sender, label, args);
             case "web", "editeur", "éditeur", "editor" -> plugin.webEditor().command(sender, label, args);
             case "commandes", "commands", "cmds" -> {
                 if (sender instanceof Player player) {
@@ -793,6 +794,58 @@ public final class XsmpCommand implements TabExecutor {
         }
     }
 
+    /** /xsmp xcoins <joueur> [n|+n|-n] : voir ou changer le solde d'un joueur (les comptes sont au lobby). */
+    private void xcoins(CommandSender sender, String label, String[] args) {
+        fr.slipers.xsmp.cosmetic.Cosmetics cos = plugin.cosmetics();
+        if (cos == null) {
+            return;
+        }
+        if (args.length < 2) {
+            Text.send(sender, "<prefix><gray>/" + label + " xcoins <joueur> [nombre|+n|-n]");
+            return;
+        }
+        String name = args[1];
+        java.util.UUID id = null;
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            id = online.getUniqueId();
+            name = online.getName();
+        } else if (plugin.network() != null && plugin.network().idOf(name) != null) {
+            id = plugin.network().idOf(name);
+        } else {
+            var known = Bukkit.getOfflinePlayerIfCached(name);
+            if (known != null) {
+                id = known.getUniqueId();
+                name = known.getName() == null ? name : known.getName();
+            }
+        }
+        if (id == null) {
+            Text.send(sender, "<prefix><red>Joueur inconnu : <white>" + Text.escape(args[1]));
+            return;
+        }
+        if (args.length < 3) {
+            var w = cos.wallet(id);
+            Text.send(sender, "<prefix><gray>" + Text.escape(name) + " : <white>" + (w == null ? 0 : w.coins()) + " XCoins"
+                    + (cos.authority() ? "" : " <dark_gray>(copie du lobby)"));
+            return;
+        }
+        String v = args[2];
+        boolean relative = v.startsWith("+") || v.startsWith("-");
+        long value;
+        try {
+            value = Long.parseLong(v.startsWith("+") ? v.substring(1) : v);
+        } catch (NumberFormatException e) {
+            Text.send(sender, "<prefix><red>Nombre invalide : " + Text.escape(v));
+            return;
+        }
+        long now = cos.adminSet(id, name, value, relative);
+        if (now < 0) {
+            Text.send(sender, "<prefix><gray>Envoyé au lobby (il tient les comptes) : <white>" + Text.escape(name) + " " + Text.escape(v) + " XCoins");
+        } else {
+            Text.send(sender, "<prefix><gray>XCoins de " + Text.escape(name) + " : <white>" + now);
+        }
+    }
+
     private void help(CommandSender sender, String label) {
         String l = "/" + label;
         Text.send(sender, "<newline><gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>v" + plugin.updater().currentVersion() + " — commandes admin");
@@ -819,6 +872,7 @@ public final class XsmpCommand implements TabExecutor {
         line(sender, l, "web [code]", "Éditeur web : formulaire et réglages des candidatures");
         line(sender, l, "claims [demandes|voir|discussion|montrer|credits]", "Territoires : demandes (avancement, discussion, contours), crédits, réglages");
         line(sender, l, "rituel [placer|retirer|tp|compas|livre]", "Autel du rituel des claims (GUI)");
+        line(sender, l, "xcoins <joueur> [n|+n|-n]", "Voir ou changer les XCoins d'un joueur");
         Text.send(sender, "<dark_gray>Commandes joueurs : " + Text.escape(l + " <commande>") + " ou en raccourci ("
                 + String.join(", ", plugin.commands().entries().stream().map(e -> "/" + e.id()).toList()) + ")");
     }
@@ -1143,6 +1197,12 @@ public final class XsmpCommand implements TabExecutor {
         }
         if ((sub.equals("pickup") || sub.equals("ramassage") || sub.equals("ramasser")) && args.length == 2) {
             return filter(List.of("on", "off"), args[1]);
+        }
+        if (sub.equals("xcoins") && args.length == 2) {
+            return filter(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
+        }
+        if (sub.equals("xcoins") && args.length == 3) {
+            return filter(List.of("+100", "-100", "0"), args[2]);
         }
         if (sub.equals("claims") && args.length == 2) {
             return filter(List.of("demandes", "voir", "discussion", "montrer", "credits"), args[1]);

@@ -1,0 +1,412 @@
+package fr.slipers.xsmp.cosmetic;
+
+import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
+import fr.slipers.xsmp.XSMPPlugin;
+import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Montre les cosmétiques portés, à tous ceux qui voient le joueur (lobby, duels, SMP). Le chapeau et la couronne
+ * remplacent le casque, pour les autres seulement (la protection du vrai casque reste) ; l'auréole, les ailes, les
+ * épées et la lanterne le suivent (voir {@link CosmeticRig}).
+ */
+public final class CosmeticRenderer implements Listener {
+
+    private static final double RANGE = 96;
+
+    private final XSMPPlugin plugin;
+    private final Cosmetics cosmetics;
+    /** Les cosmétiques de chaque porteur vus par les autres. */
+    private final Map<UUID, CosmeticRig> rigs = new HashMap<>();
+    /**
+     * Ceux qu'il voit lui-même (en vue de derrière ou de face). Ils sont repliés quand il tourne vite la tête (le serveur
+     * les tourne avec un temps de retard : ils passeraient devant sa caméra) et absents pendant les caméras des duels et
+     * les menus.
+     */
+    private final Map<UUID, CosmeticRig> selfRigs = new HashMap<>();
+    /** Quand raccrocher les objets d'un porteur (le jeu des autres, ou le sien, doit d'abord les connaître). */
+    private final Map<UUID, Long> mountAt = new HashMap<>();
+    private final Map<UUID, Long> selfMountAt = new HashMap<>();
+    /** Orientation de la tête au tick précédent, et dernier tick où il l'a tournée vite. */
+    private final Map<UUID, Float> lastYaw = new HashMap<>();
+    private final Map<UUID, Long> turnedAt = new HashMap<>();
+    /** Vitesse (blocs par tick) de chaque joueur, lissée. */
+    private final Map<UUID, Vector> velocity = new HashMap<>();
+    private final Map<UUID, Location> last = new HashMap<>();
+    /** Qui voit le faux chapeau de qui (le porteur, puis ceux qui le voient). */
+    private final Map<UUID, Set<UUID>> hats = new HashMap<>();
+    private final Map<Cosmetic, ItemStack> items = new EnumMap<>(Cosmetic.class);
+    private BukkitTask task;
+    private long ticks;
+
+    CosmeticRenderer(XSMPPlugin plugin, Cosmetics cosmetics) {
+        this.plugin = plugin;
+        this.cosmetics = cosmetics;
+    }
+
+    void start() {
+        // Restes d'un arrêt brutal (normalement jamais sauvegardés)
+        for (var w : Bukkit.getWorlds()) {
+            for (Entity e : w.getEntities()) {
+                if (e.getScoreboardTags().contains(CosmeticRig.TAG)) {
+                    e.remove();
+                }
+            }
+        }
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    void shutdown() {
+        if (task != null) {
+            task.cancel();
+        }
+        rigs.values().forEach(CosmeticRig::remove);
+        rigs.clear();
+        selfRigs.values().forEach(CosmeticRig::remove);
+        selfRigs.clear();
+        mountAt.clear();
+        selfMountAt.clear();
+        for (UUID owner : List.copyOf(hats.keySet())) {
+            Player p = Bukkit.getPlayer(owner);
+            if (p != null) {
+                clearHat(p);
+            }
+        }
+        hats.clear();
+    }
+
+    /** Ce joueur a changé de cosmétiques : son chapeau tout de suite (le reste suit au tick). */
+    void refresh(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        if (p != null) {
+            Bukkit.getScheduler().runTask(plugin, () -> hat(p));
+        }
+    }
+
+    private ItemStack item(Cosmetic c) {
+        return items.computeIfAbsent(c, Cosmetic::item);
+    }
+
+    // ───────────────────────────── Qui montrer ─────────────────────────────
+
+    /** Le porteur est montré (ni spectateur, ni invisible, ni caché, ni dans le menu du lobby). */
+    private boolean shown(Player p) {
+        if (!p.isOnline() || p.isDead() || p.getGameMode() == GameMode.SPECTATOR || p.isInvisible()
+                || p.hasPotionEffect(PotionEffectType.INVISIBILITY) || p.isSleeping()) {
+            return false;
+        }
+        if (plugin.vanish() != null && plugin.vanish().isVanished(p)) {
+            return false;
+        }
+        return !(plugin.isLobby() && plugin.worldMenus() != null && plugin.worldMenus().isOpen(p));
+    }
+
+    /**
+     * Il regarde autre chose que lui-même : caméra d'un duel ou du coup final (vol figé, écran noir), siège d'un menu ou
+     * d'une cinématique, spectateur d'un autre.
+     */
+    private static boolean filmed(Player p) {
+        return p.getFlySpeed() == 0 || p.hasPotionEffect(PotionEffectType.BLINDNESS) || p.getSpectatorTarget() != null
+                || p.getVehicle() instanceof org.bukkit.entity.Display || p.getVehicle() instanceof org.bukkit.entity.ArmorStand
+                || p.getVehicle() instanceof org.bukkit.entity.Interaction;
+    }
+
+    private boolean sees(Player viewer, Player owner) {
+        return viewer.getWorld() == owner.getWorld() && viewer.getLocation().distanceSquared(owner.getLocation()) < RANGE * RANGE
+                && (viewer == owner || viewer.canSee(owner));
+    }
+
+    // ───────────────────────────── Chaque tick ─────────────────────────────
+
+    private void tick() {
+        ticks++;
+        Set<UUID> online = new HashSet<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            UUID id = p.getUniqueId();
+            online.add(id);
+            Cosmetics.Wallet w = cosmetics.wallet(id);
+            boolean shown = w != null && !w.worn.isEmpty() && shown(p);
+            List<Cosmetic> follow = new ArrayList<>();
+            if (shown) {
+                boolean back = !p.isGliding() && !p.isSwimming() && !p.isRiptiding();
+                for (Cosmetic c : w.worn.values()) {
+                    if (!c.worn() && (c.slot != Cosmetic.Slot.BACK || back)) {
+                        follow.add(c);
+                    }
+                }
+            }
+            Location at = p.getLocation();
+            Location before = last.put(id, at);
+            // Vitesse lissée (un grand saut, une téléportation : remise à zéro)
+            Vector step = before != null && before.getWorld() == at.getWorld() ? at.toVector().subtract(before.toVector()) : new Vector();
+            if (step.lengthSquared() > 4) {
+                step = new Vector();
+            }
+            Vector v = velocity.getOrDefault(id, new Vector()).multiply(0.5).add(step.multiply(0.5));
+            velocity.put(id, v);
+            float bodyYaw = p.getBodyYaw();
+            float headYaw = at.getYaw();
+            Float headBefore = lastYaw.put(id, headYaw);
+            if (headBefore != null && Math.abs(wrap(headYaw - headBefore)) > 6) {
+                turnedAt.put(id, ticks);
+            }
+            if (follow.isEmpty()) {
+                drop(rigs, id);
+                drop(selfRigs, id);
+                mountAt.remove(id);
+                selfMountAt.remove(id);
+            } else {
+                double speed = Math.hypot(v.getX(), v.getZ());
+                boolean airborne = p.isFlying() || !((org.bukkit.entity.Entity) p).isOnGround() && !p.isInsideVehicle() && !p.isClimbing() && !p.isInWater();
+                boolean sneaking = p.isSneaking();
+                double eye = p.getEyeHeight();
+                boolean ride = Riders.works();
+                // Objets accrochés au joueur dans le jeu des autres : ils le suivent sans retard. Sinon (secours), ils
+                // suivent avec le même retard que celui qu'a le joueur lui-même dans leur jeu.
+                CosmeticRig rig = rigs.get(id);
+                boolean fresh = rig == null;
+                if (fresh) {
+                    rig = new CosmeticRig(plugin, ride ? 2 : 3);
+                    rigs.put(id, rig);
+                }
+                CosmeticRig.Pose pose = new CosmeticRig.Pose(at, bodyYaw, eye, sneaking, airborne, speed, 1, ride ? p.getHeight() : 0);
+                rig.update(pose, follow);
+                // À chaque tick : un porteur caché (caméra d'un duel, joueur masqué) emporte aussitôt ses objets
+                List<Player> viewers = new ArrayList<>();
+                for (Player o : Bukkit.getOnlinePlayers()) {
+                    if (o != p && sees(o, p)) {
+                        viewers.add(o);
+                    }
+                }
+                rig.viewers(viewers);
+                if (ride) {
+                    // Objets nouveaux ou nouveaux spectateurs : on les accroche deux ticks plus tard, une fois que leurs
+                    // jeux les ont reçus. Et redit chaque seconde (un joueur revenu à portée recrée le porteur sans eux).
+                    remount(p, rig, mountAt);
+                    // Les siens, dans son jeu à lui seul (sans accrochage, ils le suivraient en retard : pas de copie)
+                    if (filmed(p)) {
+                        drop(selfRigs, id);
+                        selfMountAt.remove(id);
+                    } else {
+                        CosmeticRig own = selfRigs.get(id);
+                        if (own == null) {
+                            own = new CosmeticRig(plugin, 1);
+                            selfRigs.put(id, own);
+                        }
+                        own.tuck(ticks - turnedAt.getOrDefault(id, Long.MIN_VALUE / 2) < 10);
+                        own.update(pose, follow);
+                        own.viewers(List.of(p));
+                        remount(p, own, selfMountAt);
+                    }
+                } else {
+                    drop(selfRigs, id);
+                }
+            }
+            if (ticks % 20 == Math.floorMod(id.hashCode(), 20)) {
+                hat(p);
+            }
+            if (shown && ticks % 50 == Math.floorMod(id.hashCode(), 50)) {
+                sparkle(p, w);
+            }
+        }
+        for (Map<UUID, CosmeticRig> map : List.of(rigs, selfRigs)) {
+            map.entrySet().removeIf(e -> {
+                if (online.contains(e.getKey())) {
+                    return false;
+                }
+                e.getValue().remove();
+                return true;
+            });
+        }
+        mountAt.keySet().retainAll(online);
+        selfMountAt.keySet().retainAll(online);
+        lastYaw.keySet().retainAll(online);
+        turnedAt.keySet().retainAll(online);
+        last.keySet().retainAll(online);
+        velocity.keySet().retainAll(online);
+        hats.keySet().retainAll(online);
+    }
+
+    /**
+     * Objets nouveaux ou nouveaux spectateurs : on les accroche deux ticks plus tard, une fois que les jeux les ont reçus.
+     * Et redit chaque seconde (un joueur revenu à portée, ou réapparu, recrée le porteur sans eux).
+     */
+    private void remount(Player p, CosmeticRig rig, Map<UUID, Long> pending) {
+        UUID id = p.getUniqueId();
+        if (rig.takeChanged()) {
+            pending.put(id, ticks + 2);
+        }
+        Long due = pending.get(id);
+        if (due != null && ticks >= due || ticks % 20 == Math.floorMod(id.hashCode(), 20)) {
+            pending.remove(id);
+            mount(p, rig);
+        }
+    }
+
+    private static float wrap(float degrees) {
+        float d = degrees % 360;
+        if (d >= 180) {
+            d -= 360;
+        } else if (d < -180) {
+            d += 360;
+        }
+        return d;
+    }
+
+    /** Accroche les objets au joueur dans le jeu de chacun de ceux qui les voient. */
+    private void mount(Player owner, CosmeticRig rig) {
+        List<org.bukkit.entity.ItemDisplay> riders = List.copyOf(rig.displays());
+        for (UUID vid : rig.viewerIds()) {
+            Player v = Bukkit.getPlayer(vid);
+            if (v != null && v.getWorld() == owner.getWorld()) {
+                Riders.send(v, owner, riders);
+            }
+        }
+    }
+
+    private static void drop(Map<UUID, CosmeticRig> map, UUID id) {
+        CosmeticRig rig = map.remove(id);
+        if (rig != null) {
+            rig.remove();
+        }
+    }
+
+    /** Une petite étincelle au-dessus de la couronne ou du chapeau, de temps en temps (vue par les autres). */
+    private void sparkle(Player p, Cosmetics.Wallet w) {
+        Cosmetic head = w.worn.get(Cosmetic.Slot.HEAD);
+        if (head == null || !head.worn() || ThreadLocalRandom.current().nextInt(3) != 0) {
+            return;
+        }
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        Vector at = p.getEyeLocation().toVector().add(new Vector(r.nextDouble(-0.25, 0.25), 0.45 + r.nextDouble(0.15), r.nextDouble(-0.25, 0.25)));
+        Particle particle = head == Cosmetic.CROWN ? Particle.WAX_ON : Particle.WAX_OFF;
+        for (Player v : Bukkit.getOnlinePlayers()) {
+            if (v != p && sees(v, p)) {
+                v.spawnParticle(particle, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0);
+            }
+        }
+    }
+
+    // ───────────────────────────── Chapeau ─────────────────────────────
+
+    /** Envoie (ou retire) le faux chapeau de ce porteur à chacun de ceux qui le voient. */
+    private void hat(Player owner) {
+        if (!owner.isOnline()) {
+            return;
+        }
+        Cosmetics.Wallet w = cosmetics.wallet(owner.getUniqueId());
+        Cosmetic head = w == null ? null : w.worn.get(Cosmetic.Slot.HEAD);
+        boolean on = head != null && head.worn() && shown(owner);
+        Set<UUID> had = hats.computeIfAbsent(owner.getUniqueId(), k -> new HashSet<>());
+        for (Player v : Bukkit.getOnlinePlayers()) {
+            if (v == owner) {
+                continue;
+            }
+            if (on && sees(v, owner)) {
+                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, item(head));
+                had.add(v.getUniqueId());
+            } else if (had.remove(v.getUniqueId())) {
+                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, real(owner));
+            }
+        }
+    }
+
+    private void clearHat(Player owner) {
+        Set<UUID> had = hats.remove(owner.getUniqueId());
+        if (had == null) {
+            return;
+        }
+        for (UUID id : had) {
+            Player v = Bukkit.getPlayer(id);
+            if (v != null) {
+                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, real(owner));
+            }
+        }
+    }
+
+    private static ItemStack real(Player owner) {
+        ItemStack helmet = owner.getInventory().getHelmet();
+        return helmet == null ? ItemStack.empty() : helmet;
+    }
+
+    private void hatSoon(Player owner) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> hat(owner), 2L);
+    }
+
+    /** Le vrai casque change : le jeu le renvoie à tous, le chapeau repasse par-dessus. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onArmor(PlayerArmorChangeEvent event) {
+        if (event.getSlot() == EquipmentSlot.HEAD) {
+            hatSoon(event.getPlayer());
+        }
+    }
+
+    /** Quelqu'un commence à voir le porteur : le jeu lui envoie le vrai casque, puis on remet le chapeau. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTrack(PlayerTrackEntityEvent event) {
+        if (event.getEntity() instanceof Player owner) {
+            Set<UUID> had = hats.get(owner.getUniqueId());
+            if (had != null) {
+                had.remove(event.getPlayer().getUniqueId());
+            }
+            hatSoon(owner);
+            // Son jeu recrée le porteur sans ses objets accrochés : on les raccroche
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                CosmeticRig rig = rigs.get(owner.getUniqueId());
+                if (rig != null && owner.isOnline() && Riders.works()) {
+                    mount(owner, rig);
+                }
+            }, 3L);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorld(PlayerChangedWorldEvent event) {
+        hats.remove(event.getPlayer().getUniqueId());
+        hatSoon(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        hatSoon(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        drop(rigs, id);
+        drop(selfRigs, id);
+        mountAt.remove(id);
+        selfMountAt.remove(id);
+        hats.remove(id);
+        for (Set<UUID> s : hats.values()) {
+            s.remove(id);
+        }
+    }
+}

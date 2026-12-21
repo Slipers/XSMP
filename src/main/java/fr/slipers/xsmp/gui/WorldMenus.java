@@ -163,6 +163,16 @@ public final class WorldMenus implements Listener {
 
     public void start() {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+        if (plugin.cosmetics() != null) {
+            // Solde ou cosmétiques changés (gain, achat, admin) : l'onglet Cosmétiques se met à jour
+            plugin.cosmetics().onChange(id -> {
+                Player p = Bukkit.getPlayer(id);
+                Open o = p == null ? null : open.get(id);
+                if (o != null && o.menu instanceof WorldHub hub && hub.showing(WorldHub.Tab.COSMETICS) && !settling.contains(id)) {
+                    hub.render();
+                }
+            });
+        }
     }
 
     /** Fin du tick : les changements de menu groupés partent d'un coup (voir Camera.bundleTick). */

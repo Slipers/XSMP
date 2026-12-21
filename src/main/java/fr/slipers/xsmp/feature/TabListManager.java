@@ -86,12 +86,30 @@ public final class TabListManager implements Listener {
     }
 
     private Component status(ZonedDateTime now) {
+        // Au lobby, l'état affiché est celui du SMP (ses horaires, son mode Noël...), pas celui du lobby lui-même
+        fr.slipers.xsmp.net.Network net = plugin.network();
+        if (plugin.isLobby() && net != null && net.active()) {
+            var smp = net.servers().stream().filter(s -> !s.lobby() && s.status() != null).findFirst().orElse(null);
+            if (smp != null) {
+                if (smp.open()) {
+                    long closes = smp.status().has("closesAt") ? smp.status().get("closesAt").getAsLong() : -1;
+                    String until = closes > 0 ? "jusqu'à " + Durations.formatDate(at(closes, now), now) : "";
+                    return Text.msg("tab-status-open", Text.ph("until", until));
+                }
+                String reopen = smp.opensAt() > 0 ? Durations.formatDate(at(smp.opensAt(), now), now) : "prochainement";
+                return Text.msg("tab-status-closed", Text.ph("reopen", reopen));
+            }
+        }
         if (plugin.access().isOpen()) {
             String until = plugin.access().nextClosing().map(t -> "jusqu'à " + Durations.formatDate(t, now)).orElse("");
             return Text.msg("tab-status-open", Text.ph("until", until));
         }
         String reopen = plugin.access().nextOpening(now).map(t -> Durations.formatDate(t, now)).orElse("prochainement");
         return Text.msg("tab-status-closed", Text.ph("reopen", reopen));
+    }
+
+    private static ZonedDateTime at(long epochMillis, ZonedDateTime now) {
+        return java.time.Instant.ofEpochMilli(epochMillis).atZone(now.getZone());
     }
 
     private void update(Player player, TagResolver common) {

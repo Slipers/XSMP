@@ -185,6 +185,20 @@ abstract class WorldMenu {
     protected void animate() {
     }
 
+    /** Fermeture du menu : pour ce qu'un menu gère lui-même, hors du dessin (un personnage...). */
+    protected void onClear() {
+    }
+
+    /** Le point (x, y) du panneau, à la profondeur z, tourné vers l'œil (pour poser une entité devant le panneau). */
+    final Location place(double x, double y, double z) {
+        return at(x, y, z, textYaw);
+    }
+
+    /** Blocs par unité du panneau à la profondeur z. */
+    final double blocks(double z) {
+        return scale(z);
+    }
+
     // ───────────────────────────── Cycle de vie ─────────────────────────────
 
     /**
@@ -318,6 +332,7 @@ abstract class WorldMenu {
 
     /** Supprime tout (fermeture). */
     final void clear() {
+        onClear();
         clearContent();
         if (cursor != null) {
             cursor.remove();
@@ -368,6 +383,10 @@ abstract class WorldMenu {
     /** Position de la flèche (coordonnées du panneau). */
     protected final double cursorX() {
         return cx;
+    }
+
+    protected final double cursorY() {
+        return cy;
     }
 
     /** Chaque tick : la flèche suit les mouvements de la souris, le bouton dessous s'éclaire. */
@@ -755,12 +774,15 @@ abstract class WorldMenu {
 
     /** Objet (icône) centré en (x, y), d'environ {@code size} unités. */
     protected final ItemDisplay item(double x, double y, double z, ItemStack stack, double size) {
-        double k = scale(z);
+        // Un bloc est un vrai cube : en vue d'inventaire, son coin arrière s'enfonce d'environ 0,54 fois sa taille. Sans
+        // l'avancer d'autant, il passe derrière le fond de sa case et paraît rogné (bloc d'herbe, cible du carrousel).
+        double depth = stack.getType().isBlock() ? z + size * 0.55 : z;
+        double k = scale(depth);
         ItemDisplay d = spawn(anchor(itemYaw), ItemDisplay.class, e -> {
             e.setItemStack(stack);
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GUI);
             float s = (float) (size * k);
-            e.setTransformation(straight(offset(x, y, z, true), s, x));
+            e.setTransformation(straight(offset(x, y, depth, true), s, x));
         });
         entities.add(d);
         return d;

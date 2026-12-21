@@ -331,6 +331,7 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/xsmp pickup [on\|off]` | Ramasser ou non les objets au sol, rien que pour toi (sans argument : inverse). Pratique pour inspecter un coffre de mort ou une base sans rien prendre. Gardé après déconnexion, aussi dans le panneau `/xsmp` |
 | `/xsmp web [code]` | Éditeur web du formulaire et des réglages des candidatures : sans argument, donne le lien ; avec le code donné par le site, affiche le récap à appliquer |
 | `/xsmp claims` | Territoires (GUI) : demandes, autel, crédits, chunks, réglages. Aussi : `demandes`, `voir <id>`, `discussion <id>`, `montrer <id>` (contours en particules), `credits <faction\|joueur> <n\|+n\|-n>` |
+| `/xsmp xcoins <joueur> [n\|+n\|-n]` | XCoins d'un joueur : sans nombre, son solde ; sinon le change (au SMP, la demande part au lobby, qui tient les comptes) |
 | `/xsmp rituel` | Autels du rituel (GUI) : `placer` (autel intact là où tu es), `autels` (liste), `tp [n°]`, `nouveau [confirmer]` (fait tomber un nouvel autel), `restaurer <n°> [confirmer]`, `user [n°] confirmer` (l'autel s'use d'un cran), `supprimer [n°] confirmer`, `compas <joueur>`, `livre [joueur]` |
 
 **Permissions :** `xsmp.admin` (op), `xsmp.announce` (op), `xsmp.vanish` / `xsmp.vanish.see` (op), `xsmp.invsee` / `xsmp.invsee.edit` / `xsmp.invsee.copy` (op), `xsmp.knockback` (op), `xsmp.sus` (op), `xsmp.profile` (op), `xsmp.home` (op), `xsmp.bypass` (accès serveur fermé, à donner via LuckPerms), `xsmp.rank.admin` (op) / `xsmp.rank.matheux` / `xsmp.rank.modo` (données par les groupes LuckPerms), `xsmp.chat.emoji`, `xsmp.coords`, `xsmp.playtime`, `xsmp.stats`, `xsmp.seen`, `xsmp.afk`, `xsmp.death`, `xsmp.emojis`, `xsmp.restartwhen`, `xsmp.settings`, `xsmp.map`, `xsmp.claim`, `xsmp.rules` (tout le monde).
@@ -385,6 +386,23 @@ Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourn
 **Mises à jour du proxy** : il télécharge seul chaque nouvelle version (toutes les 10 minutes) et l'installe à son prochain redémarrage ; `restart-when-empty=true` dans `plugins/xsmp/mise-a-jour.properties` le fait redémarrer tout seul quand personne n'est connecté (seulement si le panel le relance). Détails dans [GUIDE-RESEAU.md](GUIDE-RESEAU.md).
 
 Revenir sans proxy : sur le lobby et le SMP, remets `online-mode=true` dans `server.properties` et `proxies.velocity.enabled: false` dans `config/paper-global.yml`.
+
+## Cosmétiques et XCoins (lobby)
+
+Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui tourne doucement ; à droite, les cosmétiques, ton solde au-dessus. Un clic sur un cosmétique l'essaie sur le personnage, puis le bouton du bas l'achète, le met ou l'enlève. Un seul par emplacement (tête, dos, compagnon).
+
+| Cosmétique | Emplacement | Prix |
+|---|---|---|
+| Haut-de-forme | tête | 300 |
+| Auréole lumineuse | tête | 500 |
+| Épées croisées | dos | 600 |
+| Lanterne-luciole | compagnon | 800 |
+| Couronne royale | tête | 900 |
+| Ailes de dragon | dos | 1 200 |
+
+- **Vus par tout le monde**, au lobby, en duel et sur le SMP. Le haut-de-forme et la couronne se voient à la place du casque (pour les autres seulement : la protection du vrai casque reste), avec une petite étincelle de temps en temps. Les autres sont **animés** : les ailes battent (plus vite en courant, à grands coups en sautant ou en volant), l'auréole tourne en flottant au-dessus de la tête, la lanterne suit le joueur en se balançant, les épées bougent au rythme de la marche. Rien ne se voit en spectateur, invisible, en vanish ni dans le menu du lobby ; les objets du dos se rangent en vol à élytres et à la nage.
+- **XCoins** : ils se gagnent en jouant, jamais en payant. 5 par tranche de 10 min de jeu actif (rien en AFK), 10 à la première connexion du jour (+5 par jour de série, 40 au plus), 15 par duel gagné et 3 par duel perdu (pas contre un bot), 20 par défi du jour, 10 par progrès du SMP. Chaque gain s'affiche discrètement au-dessus de la barre d'objets.
+- Le lobby tient les comptes (`plugins/XSMP/cosmetiques.yml`) ; le SMP lui envoie ce qui s'y gagne et en reçoit ce que chacun porte. Modèles 3D et pièce XCoin dans le pack de ressources.
 
 ## Duels (lobby)
 

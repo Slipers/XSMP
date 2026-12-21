@@ -1397,6 +1397,11 @@ public final class Duels implements Listener {
                     }
                 }
                 dailyProgress(id, s, m, won);
+                if (m.bot == null && plugin.cosmetics() != null) {
+                    // XCoins : un vrai duel, gagné ou perdu (pas l'entraînement contre un bot)
+                    plugin.cosmetics().gain(id, m.name(id), won ? fr.slipers.xsmp.cosmetic.Cosmetics.DUEL_WIN : fr.slipers.xsmp.cosmetic.Cosmetics.DUEL_LOSS,
+                            won ? "duel gagné" : "duel joué");
+                }
                 int[] e = elo.get(id);
                 if (e != null) {
                     KitStats k = s.kit(m.kit); // seulement en classé : un non classé ne crée pas de niveau
@@ -3050,6 +3055,9 @@ public final class Duels implements Listener {
             if (s.daily[i] >= g.target()) {
                 s.dailyDone++;
                 done.add(g.label());
+                if (plugin.cosmetics() != null) {
+                    plugin.cosmetics().gain(id, s.name, fr.slipers.xsmp.cosmetic.Cosmetics.DAILY, "défi du jour");
+                }
             }
         }
         if (done.isEmpty()) {

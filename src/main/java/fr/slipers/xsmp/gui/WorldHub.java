@@ -27,6 +27,12 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import fr.slipers.xsmp.cosmetic.Cosmetic;
+import fr.slipers.xsmp.cosmetic.CosmeticRig;
+import fr.slipers.xsmp.cosmetic.Cosmetics;
 import org.bukkit.entity.TextDisplay;
 
 import java.util.ArrayList;
@@ -47,6 +53,7 @@ final class WorldHub extends WorldMenu {
     enum Tab {
         PLAY("Jouer"),
         DUELS("Classement"),
+        COSMETICS("Cosmétiques"),
         PROFILE("Profil"),
         FRIENDS("Amis"),
         INVENTORIES("Inventaires"),
@@ -117,7 +124,10 @@ final class WorldHub extends WorldMenu {
     private List<Tab> tabs() {
         if (plugin.isLobby()) {
             // Lobby : les serveurs, les duels, les amis de tout le réseau, les réglages
-            List<Tab> lobby = new ArrayList<>(List.of(Tab.PLAY, Tab.DUELS, Tab.FRIENDS, Tab.SETTINGS));
+            List<Tab> lobby = new ArrayList<>(List.of(Tab.PLAY, Tab.DUELS, Tab.COSMETICS, Tab.FRIENDS, Tab.SETTINGS));
+            if (plugin.cosmetics() == null) {
+                lobby.remove(Tab.COSMETICS);
+            }
             if (!viewer.hasPermission("xsmp.friends")) {
                 lobby.remove(Tab.FRIENDS);
             }
@@ -129,6 +139,7 @@ final class WorldHub extends WorldMenu {
         List<Tab> list = new ArrayList<>(List.of(Tab.values()));
         list.remove(Tab.PLAY);
         list.remove(Tab.DUELS);
+        list.remove(Tab.COSMETICS);
         if (!plugin.christmas().active()) {
             list.remove(Tab.CHRISTMAS);
         }
@@ -155,6 +166,10 @@ final class WorldHub extends WorldMenu {
     protected void draw() {
         challengeLine = null;
         voteLine = null;
+        coin = null;
+        if (tab != Tab.COSMETICS) {
+            dropPreview();
+        }
         mapRowsHidden = 0;
         mapsShown = false;
         // Pas de voile : le décor (grotte, Nether, End, Deep Dark) reste bien visible derrière le menu
@@ -162,6 +177,7 @@ final class WorldHub extends WorldMenu {
         switch (tab) {
             case PLAY -> play();
             case DUELS -> ranking();
+            case COSMETICS -> cosmetics();
             case PROFILE -> profile();
             case FRIENDS -> friends();
             case INVENTORIES -> inventories();
@@ -609,9 +625,263 @@ final class WorldHub extends WorldMenu {
                 + " <gray>· " + rounds(o.rounds()) + " · " + o.map().label() + " <dark_gray>· " + left + " s";
     }
 
+    // ───────────────────────────── Lobby : Cosmétiques ─────────────────────────────
+
+    /** Le cosmétique choisi : essayé sur le personnage, avec le bouton pour l'acheter ou le porter. */
+    private Cosmetic picked;
+    /** Le personnage de l'aperçu (vu par lui seul) et les cosmétiques qui le suivent : hors du dessin, gérés ici. */
+    private Mannequin model;
+    private CosmeticRig modelRig;
+    private final List<Cosmetic> modelShows = new ArrayList<>();
+    private double modelScale;
+    private float modelYaw;
+    /** Vers où regarde le personnage au départ (face à l'œil), et où son jeu tourne son corps (voir animateCosmetics). */
+    private float modelFacing;
+    private float modelBody;
+    private int modelSwing;
+    private int modelTick;
+    /** Lumière (vue par lui seul) pour que le personnage ne soit pas dans le noir du décor. */
+    private Location modelLight;
+    /** La pièce à côté du solde, qui tourne. */
+    private ItemDisplay coin;
+    private Transformation coinBase;
+    private float coinSpin;
+
+    private static final Color GOLD_FRAME = Color.fromARGB(255, 240, 185, 40);
+    private static final double MODEL_X = -0.92;
+    private static final double MODEL_FEET = -0.66;
+    private static final double MODEL_Z = 0.3;
+    private static final double MODEL_H = 0.98;
+    /** Zone du personnage : la flèche dessus le fait tourner. */
+    private static final double MODEL_HALF = 0.55;
+
+    /** Onglet Cosmétiques : le personnage à gauche, les cosmétiques à droite, le solde au-dessus. */
+    private void cosmetics() {
+        Cosmetics cos = plugin.cosmetics();
+        Cosmetics.Wallet w = cos.walletOf(viewer.getUniqueId(), viewer.getName());
+        Map<Cosmetic.Slot, Cosmetic> look = new java.util.EnumMap<>(Cosmetic.Slot.class);
+        w.wornAll().forEach(c -> look.put(c.slot, c));
+        if (picked != null) {
+            look.put(picked.slot, picked);
+        }
+        preview(look.values());
+        hotOver(MODEL_X, MODEL_FEET + MODEL_H / 2, 2 * MODEL_HALF, MODEL_H + 0.2, CLEAR, "<gray>Bouge la flèche sur ton personnage pour le tourner", null);
+
+        double gx = 0.9;
+        String balance = "<white>" + SurvivalStats.thousands(w.coins()) + " <gold>XCoins";
+        double bw = textWidth(balance, 0.3);
+        double left = gx - (bw + 0.22) / 2;
+        hotOver(gx, 0.68, bw + 0.34, 0.18, TAB_HOVER, "<gray>Gagne des XCoins en jouant : <white>temps de jeu, connexion du jour, duels, défis du jour, progrès du SMP", null);
+        // Devant le cadre : en tournant, la pièce ne rentre pas dedans
+        coin = item(left + 0.08, 0.68, 0.13, coinItem(), 0.15);
+        coinBase = coin.getTransformation();
+        text(left + 0.22 + bw / 2, 0.68, 0.02, balance, 0.3);
+
+        Cosmetic[] all = Cosmetic.values();
+        double[] xs = {0.3, 0.9, 1.5};
+        double[] ys = {0.24, -0.38};
+        double tw = 0.54;
+        double th = 0.56;
+        for (int i = 0; i < all.length; i++) {
+            Cosmetic c = all[i];
+            double x = xs[i % 3];
+            double y = ys[i / 3];
+            boolean owned = w.owns(c);
+            String tip = "<white>" + c.label + " <dark_gray>· <gray>" + c.slot.label
+                    + (owned ? "" : " <dark_gray>· <gold>" + SurvivalStats.thousands(c.price) + " XCoins");
+            hot(x, y, tw, th, DARK, DARK_HOVER, c == picked ? GOLD_FRAME : FRAME, tip, () -> {
+                picked = c == picked ? null : c;
+                pickSound();
+                render();
+            });
+            if (c == Cosmetic.WINGS) {
+                item(x - 0.1, y + 0.07, 0.03, c.item(1), 0.26);
+                item(x + 0.1, y + 0.07, 0.03, c.item(0), 0.26);
+            } else {
+                item(x, y + 0.07, 0.03, c.item(), 0.3);
+            }
+            fitText(x, y - 0.16, 0.02, "<white>" + c.label, 0.2, tw - 0.06);
+            String status = w.wears(c) ? "<green>✔ Équipé" : owned ? "<gray>Possédé"
+                    : (w.coins() >= c.price ? "<gold>" : "<#8a7a50>") + SurvivalStats.thousands(c.price) + " <white>" + Cosmetics.COIN;
+            text(x, y - 0.225, 0.02, status, 0.18);
+        }
+
+        double ay = -0.8;
+        Cosmetic p = picked;
+        if (p == null) {
+            text(gx, ay, 0.02, "<gray>Choisis un cosmétique pour l'essayer", 0.2);
+        } else if (w.wears(p)) {
+            button(gx, ay, 0.9, "Retirer", null, () -> {
+                cos.wear(viewer, p, false);
+                sound(Sound.ITEM_ARMOR_EQUIP_LEATHER, 0.6f, 0.8f);
+                render();
+            });
+        } else if (w.owns(p)) {
+            button(gx, ay, 0.9, "Équiper", null, () -> {
+                cos.wear(viewer, p, true);
+                sound(Sound.ITEM_ARMOR_EQUIP_GOLD, 0.7f, 1.2f);
+                render();
+            });
+        } else if (w.coins() >= p.price) {
+            button(gx, ay, 0.9, "Acheter · " + SurvivalStats.thousands(p.price) + " " + Cosmetics.COIN,
+                    "<gray>Il te restera <white>" + SurvivalStats.thousands(w.coins() - p.price) + " XCoins", () -> {
+                        String error = cos.buy(viewer, p);
+                        if (error != null) {
+                            sound(Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
+                        } else {
+                            sound(Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.4f);
+                        }
+                        render();
+                    });
+        } else {
+            stat(gx, ay, 0.9, "<gray>Il te manque <white>" + SurvivalStats.thousands(p.price - w.coins()) + "</white> XCoins");
+        }
+    }
+
+    private static ItemStack coinItem() {
+        ItemStack stack = new ItemStack(Material.PAPER);
+        var meta = stack.getItemMeta();
+        meta.setItemModel(new NamespacedKey("xsmp", "xcoin"));
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    /** Le personnage de l'aperçu : posé devant le panneau, à gauche, habillé de {@code look}. */
+    private void preview(java.util.Collection<Cosmetic> look) {
+        modelShows.clear();
+        modelShows.addAll(look);
+        modelScale = MODEL_H * blocks(MODEL_Z) / 1.8;
+        Location feet = place(MODEL_X, MODEL_FEET, MODEL_Z);
+        if (model == null || !model.isValid()) {
+            modelYaw = feet.getYaw();
+            modelFacing = modelYaw;
+            modelBody = modelYaw;
+            double scale = modelScale;
+            model = feet.getWorld().spawn(feet, Mannequin.class, m -> {
+                m.setVisibleByDefault(false);
+                m.setPersistent(false);
+                m.addScoreboardTag(CosmeticRig.TAG);
+                m.setInvulnerable(true);
+                m.setSilent(true);
+                m.setCollidable(false);
+                m.setGravity(false);
+                m.setImmovable(true);
+                m.setCanPickupItems(false);
+                m.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(viewer.getPlayerProfile()));
+                m.setDescription(null);
+                m.setCustomNameVisible(false);
+                // Sans cape : elle cacherait les épées et les ailes
+                var parts = m.getSkinParts();
+                parts.setCapeEnabled(false);
+                m.setSkinParts(parts);
+                var attribute = m.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+                if (attribute != null) {
+                    attribute.setBaseValue(scale);
+                }
+            });
+            viewer.showEntity(plugin, model);
+            modelRig = new CosmeticRig(plugin);
+            modelRig.viewers(List.of(viewer));
+        } else if (model.getLocation().distanceSquared(feet) > 1.0E-4) {
+            feet.setYaw(modelYaw);
+            model.teleport(feet);
+        }
+        Cosmetic head = look.stream().filter(Cosmetic::worn).findFirst().orElse(null);
+        model.getEquipment().setHelmet(head == null ? null : head.item());
+        light(feet);
+    }
+
+    private void light(Location feet) {
+        Location at = feet.clone().add(0, 1.2 * modelScale, 0);
+        at = at.getBlock().getLocation();
+        if (at.equals(modelLight) || !at.getBlock().getType().isAir()) {
+            return;
+        }
+        unlight();
+        org.bukkit.block.data.BlockData light = Material.LIGHT.createBlockData();
+        ((org.bukkit.block.data.Levelled) light).setLevel(13);
+        viewer.sendBlockChange(at, light);
+        modelLight = at;
+    }
+
+    private void unlight() {
+        if (modelLight != null && viewer.isOnline()) {
+            viewer.sendBlockChange(modelLight, modelLight.getBlock().getBlockData());
+        }
+        modelLight = null;
+    }
+
+    /** Chaque tick : le personnage tourne doucement, ses cosmétiques s'animent ; la pièce tourne. */
+    private void animateCosmetics() {
+        if (model != null && model.isValid() && modelRig != null) {
+            modelTick++;
+            double cx = cursorX();
+            double cy = cursorY();
+            if (Math.abs(cx - MODEL_X) < MODEL_HALF && cy > MODEL_FEET - 0.1 && cy < MODEL_FEET + MODEL_H + 0.1) {
+                // La flèche sur le personnage : il se tourne suivant sa position (un demi-tour de chaque côté)
+                float target = modelFacing + (float) ((cx - MODEL_X) / MODEL_HALF * 180);
+                modelYaw += wrapYaw(target - modelYaw) * 0.3f;
+            } else {
+                modelYaw += 0.8f;
+            }
+            model.setRotation(modelYaw, 0);
+            model.setBodyYaw(modelYaw);
+            if (modelTick % 160 == 80) {
+                model.swingMainHand();
+                modelSwing = 6;
+            }
+            // Le jeu du joueur tourne le corps à sa façon : il suit la tête de loin (50° au plus d'écart), et la
+            // rattrape pendant un coup de bras. Les ailes suivent le corps tel qu'il le dessine.
+            if (modelSwing > 0) {
+                modelSwing--;
+                modelBody += wrapYaw(modelYaw - modelBody) * 0.3f;
+            }
+            float gap = wrapYaw(modelYaw - modelBody);
+            if (Math.abs(gap) > 50) {
+                modelBody += gap - Math.signum(gap) * 50;
+            }
+            modelRig.update(new CosmeticRig.Pose(model.getLocation(), modelBody, 1.62 * modelScale, false, false, 0.08, modelScale, 0), modelShows);
+        }
+        if (coin != null && coin.isValid() && coinBase != null && modelTick % 2 == 0) {
+            coinSpin += 0.3f;
+            coin.setInterpolationDelay(0);
+            coin.setInterpolationDuration(2);
+            coin.setTransformation(new Transformation(coinBase.getTranslation(), coinBase.getLeftRotation(), coinBase.getScale(),
+                    new Quaternionf(coinBase.getRightRotation()).rotateY(coinSpin)));
+        }
+    }
+
+    private static float wrapYaw(float degrees) {
+        float d = degrees % 360;
+        if (d >= 180) {
+            d -= 360;
+        } else if (d < -180) {
+            d += 360;
+        }
+        return d;
+    }
+
+    private void dropPreview() {
+        if (model != null) {
+            model.remove();
+            model = null;
+        }
+        if (modelRig != null) {
+            modelRig.remove();
+            modelRig = null;
+        }
+        unlight();
+    }
+
+    @Override
+    protected void onClear() {
+        dropPreview();
+    }
+
     /** Le compte à rebours du défi envoyé (à 0, le bandeau s'en va), et celui du vote de la map. */
     @Override
     protected void animate() {
+        animateCosmetics();
         Match m = voteLine == null ? null : plugin.duels().match(viewer.getUniqueId());
         if (m != null && m.state() == Match.State.VOTING && m.voteSeconds() != voteLeft) {
             voteLeft = m.voteSeconds();
@@ -666,9 +936,9 @@ final class WorldHub extends WorldMenu {
         Duels.Stats st = d.stats(me);
         if (training && duelStep == 1) {
             int done = st.mastered();
-            fitText(0, 0.4, 0.02, done == Kit.ranked().size() ? Duels.MASTER_TAG + " <dark_gray>·</dark_gray> <gray>bot expert battu dans tous les kits"
-                    : "<gray>Défis : bot " + fr.slipers.xsmp.duel.BotLevel.EXPERT.colored() + " <gray>battu dans <white>" + done + "/" + Kit.ranked().size()
-                    + "</white> kits <dark_gray>· tous : le tag " + Duels.MASTER_TAG, 0.2, 3.2);
+            fitText(0, 0.41, 0.02, done == Kit.ranked().size() ? Duels.MASTER_TAG
+                    : fr.slipers.xsmp.duel.BotLevel.EXPERT.colored() + " <gray>battu : <white>" + done + "/" + Kit.ranked().size()
+                    + "</white> kits <dark_gray>→ " + Duels.MASTER_TAG, 0.19, 3.2);
         }
         switch (duelStep) {
             case 1 -> {
@@ -682,7 +952,7 @@ final class WorldHub extends WorldMenu {
                 for (int i = 0; i < kits.length; i++) {
                     Kit k = kits[i];
                     double x = (i % 5 - 2) * step + shift;
-                    double y = 0.21 - i / 5 * 0.41;
+                    double y = 0.19 - i / 5 * 0.4;
                     if (k.custom()) {
                         // Deux places (la tuile finit la ligne), une seule si elle est déjà au bout
                         if (i % 5 == 4) {
@@ -693,7 +963,7 @@ final class WorldHub extends WorldMenu {
                         continue;
                     }
                     Duels.KitStats ks = st.peek(k);
-                    hot(x, y, tw, 0.37, DARK, DARK_HOVER, pr.kit == k ? WHITE : FRAME,
+                    hot(x, y, tw, KIT_H, DARK, DARK_HOVER, pr.kit == k ? WHITE : FRAME,
                             "<white>" + k.label + " <dark_gray>· " + k.group.label + "\n<gray>" + Text.escape(k.description), () -> {
                                 pr.kit = k;
                                 if (!k.teams()) {
@@ -708,7 +978,7 @@ final class WorldHub extends WorldMenu {
                     fitText(x, y - 0.13, 0.02, training ? beatenLine(st, k) : ks == null ? "<gray>Placement 0/" + Tier.PLACEMENT : Tier.describe(ks.elo, ks.games()), 0.18, tx);
                 }
                 if (smp) {
-                    smpTile(d, pr, 1.46, -0.2);
+                    smpTile(d, pr, 1.46, -0.21);
                 }
             }
             case 2 -> {
@@ -749,6 +1019,9 @@ final class WorldHub extends WorldMenu {
         }
     }
 
+    /** Hauteur d'une tuile de kit : trois rangées entre la ligne des défis et le bas du panneau. */
+    private static final double KIT_H = 0.35;
+
     /** Sous un kit, en Training : le plus fort bot battu avec ce kit. */
     private static String beatenLine(Duels.Stats st, Kit k) {
         if (k.custom()) {
@@ -768,7 +1041,7 @@ final class WorldHub extends WorldMenu {
     private void ownTile(Duels d, Duels.Prefs pr, double x, double y, double w) {
         fr.slipers.xsmp.duel.CustomKit own = d.custom(viewer.getUniqueId());
         boolean empty = own.isEmpty();
-        hot(x, y, w, 0.37, DARK, DARK_HOVER, pr.kit.custom() && !empty ? WHITE : OWN_PURPLE, "<#c79bff>Kit perso</#c79bff> <dark_gray>· "
+        hot(x, y, w, KIT_H, DARK, DARK_HOVER, pr.kit.custom() && !empty ? WHITE : OWN_PURPLE, "<#c79bff>Kit perso</#c79bff> <dark_gray>· "
                 + (training ? "le bot a le même" : "sans ELO, pour défier un joueur") + "\n<gray>" + Text.escape(Kit.CUSTOM.description), () -> {
                     if (empty) {
                         openWorkshop(d);
@@ -966,7 +1239,7 @@ final class WorldHub extends WorldMenu {
     private void smpTile(Duels d, Duels.Prefs pr, double x, double y) {
         String blocked = smpBlocked(d);
         boolean on = blocked == null;
-        hot(x, y, 0.54, 1.19, on ? DARK : SMP_OFF, on ? DARK_HOVER : SMP_OFF, pr.kit == Kit.STAKE && on ? WHITE : on ? SMP_GOLD : FRAME,
+        hot(x, y, 0.54, 1.15, on ? DARK : SMP_OFF, on ? DARK_HOVER : SMP_OFF, pr.kit == Kit.STAKE && on ? WHITE : on ? SMP_GOLD : FRAME,
                 on ? "<gold>Ton stuff du SMP</gold>\n<gray>Tu te bats avec une copie de ton inventaire du SMP.\n<gray>Défi seulement, avec ou sans mise."
                         : "<gray>" + blocked, () -> {
                     if (!on) {
@@ -1086,36 +1359,36 @@ final class WorldHub extends WorldMenu {
                 + " <dark_gray>·</dark_gray> <gray>" + map.label(), 0.26, 3);
         BotLevel[] levels = BotLevel.values();
         int tiles = levels.length + 1;
-        double sp = 0.72;
-        double tw = 0.66;
+        // Cinq tuiles qui tiennent dans le panneau (bord à ±1,77), avec de l'air sur les côtés
+        double sp = 0.68;
+        double tw = 0.6;
+        double th = 0.6;
+        double y = -0.12;
+        BotLevel best = pr.kit.custom() ? null : d.stats(viewer.getUniqueId()).beaten(pr.kit);
         for (int i = 0; i < levels.length; i++) {
             BotLevel l = levels[i];
             double x = (i - (tiles - 1) / 2.0) * sp;
-            double y = -0.14;
-            hot(x, y, tw, 0.72, DARK, DARK_HOVER, pr.bot == l ? WHITE : FRAME,
-                    "<gray>Lancer le duel contre le bot " + l.colored() + "<gray>.", () -> {
+            boolean beaten = best != null && best.ordinal() >= l.ordinal();
+            hot(x, y, tw, th, DARK, DARK_HOVER, pr.bot == l ? WHITE : FRAME,
+                    "<gray>Lancer le duel contre le bot " + l.colored() + "<gray>.\n<gray>" + String.join(", ", l.about)
+                            + (beaten ? "\n<green>✔ Déjà battu avec ce kit" : "") + "\n<dark_gray>Pas d'ELO, rien dans tes stats.", () -> {
                         pr.bot = l;
                         bar(d.startBot(viewer, pr.kit, pr.rounds, l, map));
                     });
-            item(x, y + 0.19, 0.03, new ItemStack(l.icon), 0.2);
-            fr.slipers.xsmp.duel.BotLevel best = d.stats(viewer.getUniqueId()).beaten(pr.kit);
-            if (best != null && best.ordinal() >= l.ordinal() && !pr.kit.custom()) {
-                fitText(x + 0.3, y + 0.29, 0.02, "<green>✔", 0.24, 0.1);
+            item(x, y + 0.13, 0.03, new ItemStack(l.icon), 0.18);
+            if (beaten) {
+                fitText(x + tw / 2 - 0.06, y + th / 2 - 0.06, 0.02, "<green>✔", 0.22, 0.1);
             }
-            fitText(x, y, 0.02, "<bold>" + l.colored(), 0.28, tw - 0.06);
-            for (int k = 0; k < l.about.length; k++) {
-                fitText(x, y - 0.13 - k * 0.09, 0.02, "<gray>" + l.about[k], 0.18, tw - 0.06);
-            }
+            fitText(x, y - 0.06, 0.02, "<bold>" + l.colored(), 0.28, tw - 0.06);
+            fitText(x, y - 0.17, 0.02, "<gray>" + l.about[0], 0.18, tw - 0.06);
         }
         // L'entraînement au combo : un mannequin qui ne se défend pas, une minute
         double dx = (levels.length - (tiles - 1) / 2.0) * sp;
-        hot(dx, -0.14, tw, 0.72, DARK, DARK_HOVER, FRAME, "<gray>Une minute contre un mannequin qui ne se défend pas.\n<gray>Enchaîne les coups sans pause : bats ton record.",
+        hot(dx, y, tw, th, DARK, DARK_HOVER, FRAME, "<gray>Une minute contre un mannequin qui ne se défend pas.\n<gray>Enchaîne les coups sans pause : bats ton record.",
                 () -> bar(d.startDummy(viewer, pr.kit, map)));
-        item(dx, -0.14 + 0.19, 0.03, new ItemStack(org.bukkit.Material.ARMOR_STAND), 0.2);
-        fitText(dx, -0.14, 0.02, "<bold><#ffcf5c>Combo", 0.28, tw - 0.06);
-        fitText(dx, -0.27, 0.02, "<gray>Mannequin, 1 min", 0.18, tw - 0.06);
-        fitText(dx, -0.36, 0.02, "<gray>Record <white>" + d.stats(viewer.getUniqueId()).comboRecord, 0.18, tw - 0.06);
-        fitText(0, -0.66, 0.02, "<dark_gray>Pas d'ELO, rien dans tes stats" + (pr.kit.custom() ? "" : " · ✔ : déjà battu avec ce kit"), 0.19, 3);
+        item(dx, y + 0.13, 0.03, new ItemStack(org.bukkit.Material.ARMOR_STAND), 0.18);
+        fitText(dx, y - 0.06, 0.02, "<bold><#ffcf5c>Combo", 0.28, tw - 0.06);
+        fitText(dx, y - 0.17, 0.02, "<gray>Record <white>" + d.stats(viewer.getUniqueId()).comboRecord, 0.18, tw - 0.06);
     }
 
     /** 4e étape, suite : les joueurs à défier (ou dont on peut regarder le duel). */
