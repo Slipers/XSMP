@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** /disguise &lt;monstre|joueur&gt; : se déguiser ; /disguise off : redevenir soi-même. */
+/** /disguise &lt;mob|joueur&gt; : se déguiser ; /disguise off : redevenir soi-même. */
 public final class DisguiseCommand implements TabExecutor {
 
     private static final Set<String> OFF = Set.of("off", "stop", "retirer", "enlever", "moi", "fin");
@@ -36,7 +36,7 @@ public final class DisguiseCommand implements TabExecutor {
         Disguises disguises = plugin.disguises();
         if (args.length < 1) {
             String now = disguises.current(p);
-            Text.send(p, "<prefix><gray>Usage : <white>/" + label + " <monstre|joueur></white> ou <white>/" + label + " off</white>."
+            Text.send(p, "<prefix><gray>Usage : <white>/" + label + " <mob|joueur></white> ou <white>/" + label + " off</white>."
                     + (now != null ? " Déguisé en <white>" + Text.escape(now) + "</white>." : ""));
             return true;
         }
@@ -47,13 +47,13 @@ public final class DisguiseCommand implements TabExecutor {
             }
             return true;
         }
-        EntityType mob = Disguises.hostile(arg);
+        EntityType mob = Disguises.mob(arg);
         if (mob != null) {
             Text.send(p, "<prefix>" + disguises.disguiseAsMob(p, mob));
             return true;
         }
         if (!arg.matches("[A-Za-z0-9_]{1,16}")) {
-            Text.send(p, "<prefix><red>Ni un monstre hostile ni un pseudo : <white>" + Text.escape(arg) + "</white>.");
+            Text.send(p, "<prefix><red>Ni un mob ni un pseudo : <white>" + Text.escape(arg) + "</white>.");
             return true;
         }
         disguises.disguiseAsPlayer(p, arg);
@@ -72,7 +72,7 @@ public final class DisguiseCommand implements TabExecutor {
                 options.add(p.getName());
             }
         }
-        for (EntityType t : Disguises.hostiles()) {
+        for (EntityType t : Disguises.mobs()) {
             options.add(t.getKey().getKey());
         }
         return XsmpCommand.filter(options, args[0]);

@@ -79,6 +79,7 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.inventory.InventoryManager inventories;
     private fr.slipers.xsmp.home.HomeManager homes;
     private fr.slipers.xsmp.feature.Performance performance;
+    private fr.slipers.xsmp.feature.FlightView flightView;
     private fr.slipers.xsmp.feature.ChunkLimit chunkLimit;
     private fr.slipers.xsmp.feature.Christmas christmas;
     private fr.slipers.xsmp.map.ExploredMap map;
@@ -125,6 +126,7 @@ public final class XSMPPlugin extends JavaPlugin {
         quietJoinsOnce();
         cleanupEvery10Once();
         duelMapsOnce();
+        duelBot15Once();
         discord.start();
         backups = new BackupManager(this);
         access = new AccessManager(this);
@@ -169,6 +171,7 @@ public final class XSMPPlugin extends JavaPlugin {
         profiles = new fr.slipers.xsmp.profile.ProfileManager(this);
         inventories = new fr.slipers.xsmp.inventory.InventoryManager(this);
         performance = new fr.slipers.xsmp.feature.Performance(this);
+        flightView = new fr.slipers.xsmp.feature.FlightView(this);
         chunkLimit = new fr.slipers.xsmp.feature.ChunkLimit(this);
         map = new fr.slipers.xsmp.map.ExploredMap(this);
         claims = new fr.slipers.xsmp.claim.ClaimManager(this);
@@ -281,6 +284,7 @@ public final class XSMPPlugin extends JavaPlugin {
             vocab.start();
             applications.start();
             performance.start();
+            flightView.start();
             chunkLimit.start();
             map.start();
             ritual.start();
@@ -380,6 +384,9 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (performance != null) {
             performance.shutdown();
+        }
+        if (flightView != null) {
+            flightView.shutdown();
         }
         if (christmas != null) {
             christmas.shutdown();
@@ -541,6 +548,19 @@ public final class XSMPPlugin extends JavaPlugin {
             getLogger().info("Duels : trois nouvelles maps (Dojo, Colisée, Canyon). Liste dans config.yml, duels.arenes.");
         }
         data.setDuelMaps();
+        data.save();
+    }
+
+    /** Passage à la 2.1.11 : un bot complète un 2 contre 2 après 15 s au lieu de 30, une seule fois, si le délai était celui d'origine. */
+    private void duelBot15Once() {
+        if (data.duelBot15()) {
+            return;
+        }
+        if (getConfig().getInt("duels.bot-2v2-secondes", 30) == 30) {
+            getConfig().set("duels.bot-2v2-secondes", 15);
+            saveConfig();
+        }
+        data.setDuelBot15();
         data.save();
     }
 
@@ -822,6 +842,10 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.feature.Christmas christmas() {
         return christmas;
+    }
+
+    public fr.slipers.xsmp.feature.FlightView flightView() {
+        return flightView;
     }
 
     public fr.slipers.xsmp.feature.Performance performance() {

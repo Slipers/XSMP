@@ -48,6 +48,7 @@ public final class DataStore {
     private volatile boolean quietJoins;
     private volatile boolean cleanupEvery10;
     private volatile boolean duelMaps;
+    private volatile boolean duelBot15;
     /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
     private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
@@ -120,6 +121,7 @@ public final class DataStore {
         quietJoins = yaml.getBoolean("migrations.quiet-joins", false);
         cleanupEvery10 = yaml.getBoolean("migrations.cleanup-10-min", false);
         duelMaps = yaml.getBoolean("migrations.duel-maps", false);
+        duelBot15 = yaml.getBoolean("migrations.duel-bot-15-s", false);
 
         if (fresh) {
             save();
@@ -159,6 +161,7 @@ public final class DataStore {
         yaml.set("migrations.quiet-joins", quietJoins);
         yaml.set("migrations.cleanup-10-min", cleanupEvery10);
         yaml.set("migrations.duel-maps", duelMaps);
+        yaml.set("migrations.duel-bot-15-s", duelBot15);
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -280,6 +283,15 @@ public final class DataStore {
     /** Le Dojo, le Colisée et le Canyon ont déjà été ajoutés une fois aux arènes des duels. */
     public boolean duelMaps() {
         return duelMaps;
+    }
+
+    /** Le bot des 2 contre 2 après 15 s a-t-il déjà été appliqué une fois (2.1.11) ? */
+    public boolean duelBot15() {
+        return duelBot15;
+    }
+
+    public void setDuelBot15() {
+        duelBot15 = true;
     }
 
     public void setDuelMaps() {

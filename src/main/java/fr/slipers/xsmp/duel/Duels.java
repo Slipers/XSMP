@@ -1837,7 +1837,7 @@ public final class Duels implements Listener {
 
     /** Secondes à attendre à 3 dans une file 2 contre 2 avant qu'un bot complète (0 : jamais). */
     private int fillAfter() {
-        return plugin.getConfig().getInt("duels.bot-2v2-secondes", 30);
+        return plugin.getConfig().getInt("duels.bot-2v2-secondes", 15);
     }
 
     /**
@@ -2886,7 +2886,8 @@ public final class Duels implements Listener {
         if (!lobby || !arenas.isArenaWorld(event.getBlock().getWorld())) {
             return;
         }
-        if (!buildAllowed(event.getPlayer())) {
+        Match m = byPlayer.get(event.getPlayer().getUniqueId());
+        if (!buildAllowed(event.getPlayer()) || !m.arena.insideBlock(event.getBlock().getX(), event.getBlock().getZ())) {
             event.setCancelled(true);
             return;
         }

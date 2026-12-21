@@ -63,6 +63,25 @@ final class Riders {
         }
     }
 
+    /** Où le jeu accroche ce qui monte sur ce mob, par rapport à ses pieds (le dos d'une vache, le dessus d'un slime...). */
+    static org.bukkit.util.Vector seat(org.bukkit.entity.LivingEntity mob) {
+        try {
+            Object h = mob.getClass().getMethod("getHandle").invoke(mob);
+            Class<?> entity = Class.forName("net.minecraft.world.entity.Entity");
+            Object at = entity.getMethod("getPassengerRidingPosition", entity).invoke(h, h);
+            Object feet = entity.getMethod("position").invoke(h);
+            double[] d = new double[3];
+            String[] axes = {"x", "y", "z"};
+            for (int i = 0; i < 3; i++) {
+                Field f = at.getClass().getField(axes[i]);
+                d[i] = f.getDouble(at) - f.getDouble(feet);
+            }
+            return new org.bukkit.util.Vector(d[0], d[1], d[2]);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return new org.bukkit.util.Vector(0, mob.getHeight(), 0);
+        }
+    }
+
     static boolean works() {
         return !broken;
     }

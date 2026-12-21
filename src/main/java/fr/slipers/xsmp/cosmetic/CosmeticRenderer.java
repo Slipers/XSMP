@@ -12,6 +12,7 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
@@ -57,6 +58,9 @@ public final class CosmeticRenderer implements Listener {
     /** Quand raccrocher les objets d'un porteur (le jeu des autres, ou le sien, doit d'abord les connaître). */
     private final Map<UUID, Long> mountAt = new HashMap<>();
     private final Map<UUID, Long> selfMountAt = new HashMap<>();
+    /** Sur quoi les objets de chacun sont accrochés : lui, ou le mob dont il a l'apparence (pour les autres, puis pour lui). */
+    private final Map<UUID, Integer> bodies = new HashMap<>();
+    private final Map<UUID, Integer> selfBodies = new HashMap<>();
     /** Vitesse (blocs par tick) de chaque joueur, lissée. */
     private final Map<UUID, Vector> velocity = new HashMap<>();
     private final Map<UUID, Location> last = new HashMap<>();
@@ -122,14 +126,22 @@ public final class CosmeticRenderer implements Listener {
 
     /** Le porteur est montré (ni spectateur, ni invisible, ni caché, ni dans le menu du lobby). */
     private boolean shown(Player p) {
-        if (!p.isOnline() || p.isDead() || p.getGameMode() == GameMode.SPECTATOR || p.isInvisible()
-                || p.hasPotionEffect(PotionEffectType.INVISIBILITY) || p.isSleeping()) {
+        if (!p.isOnline() || p.isDead() || p.getGameMode() == GameMode.SPECTATOR || p.isSleeping() || !cosmetics.visible(p.getUniqueId())) {
+            return false;
+        }
+        // Déguisé en mob, son vrai corps est invisible : c'est le mob qui porte ses cosmétiques
+        if (mob(p) == null && (p.isInvisible() || p.hasPotionEffect(PotionEffectType.INVISIBILITY))) {
             return false;
         }
         if (plugin.vanish() != null && plugin.vanish().isVanished(p)) {
             return false;
         }
         return !(plugin.isLobby() && plugin.worldMenus() != null && plugin.worldMenus().isOpen(p));
+    }
+
+    /** Le mob dont ce joueur a l'apparence (/disguise), ou null. */
+    private LivingEntity mob(Player p) {
+        return plugin.disguises() == null ? null : plugin.disguises().mob(p);
     }
 
     /**
@@ -144,7 +156,7 @@ public final class CosmeticRenderer implements Listener {
 
     private boolean sees(Player viewer, Player owner) {
         return viewer.getWorld() == owner.getWorld() && viewer.getLocation().distanceSquared(owner.getLocation()) < RANGE * RANGE
-                && (viewer == owner || viewer.canSee(owner));
+                && (viewer == owner || viewer.canSee(owner) || mob(owner) != null && viewer.canSee(mob(owner)));
     }
 
     // ───────────────────────────── Chaque tick ─────────────────────────────
@@ -157,11 +169,12 @@ public final class CosmeticRenderer implements Listener {
             online.add(id);
             Cosmetics.Wallet w = cosmetics.wallet(id);
             boolean shown = w != null && !w.worn.isEmpty() && shown(p);
+            LivingEntity mob = mob(p);
             List<Cosmetic> follow = new ArrayList<>();
             if (shown) {
                 // Le chapeau et la couronne passent par le casque (voir dress), les traînées par des particules
                 for (Cosmetic c : w.worn.values()) {
-                    if (!c.worn() && !c.trail()) {
+                    if (!c.trail() && (!c.worn() || mob != null)) {
                         follow.add(c);
                     }
                 }
@@ -192,13 +205,19 @@ public final class CosmeticRenderer implements Listener {
                 boolean ride = Riders.works();
                 // Objets accrochés au joueur dans le jeu des autres : ils le suivent sans retard. Sinon (secours), ils
                 // suivent avec le même retard que celui qu'a le joueur lui-même dans leur jeu.
+                Entity body = mob != null ? mob : p;
+                if (!Integer.valueOf(body.getEntityId()).equals(bodies.put(id, body.getEntityId()))) {
+                    drop(rigs, id); // il vient de changer d'apparence : tout se raccroche au nouveau corps
+                }
                 CosmeticRig rig = rigs.get(id);
-                boolean fresh = rig == null;
-                if (fresh) {
+                if (rig == null) {
                     rig = new CosmeticRig(plugin, ride ? 2 : 3);
                     rigs.put(id, rig);
                 }
-                CosmeticRig.Pose pose = new CosmeticRig.Pose(at, bodyYaw, eye, sneaking, airborne, speed, 1, ride ? p.getHeight() : 0);
+                CosmeticRig.Pose pose = new CosmeticRig.Pose(at, bodyYaw, eye, sneaking, airborne, speed, 1, ride ? new Vector(0, p.getHeight(), 0) : null);
+                if (mob != null) {
+                    pose = pose(mob, at, speed, ride);
+                }
                 rig.update(pose, follow);
                 // À chaque tick : un porteur caché (caméra d'un duel, joueur masqué) emporte aussitôt ses objets
                 List<Player> viewers = new ArrayList<>();
@@ -211,20 +230,26 @@ public final class CosmeticRenderer implements Listener {
                 if (ride) {
                     // Objets nouveaux ou nouveaux spectateurs : on les accroche deux ticks plus tard, une fois que leurs
                     // jeux les ont reçus. Et redit chaque seconde (un joueur revenu à portée recrée le porteur sans eux).
-                    remount(p, rig, mountAt);
+                    remount(p, body, rig, mountAt);
                     // Les siens, dans son jeu à lui seul (sans accrochage, ils le suivraient en retard : pas de copie)
-                    if (filmed(p)) {
+                    // Déguisé : sur le mob qu'il est seul à voir, tant que celui-ci est montré
+                    LivingEntity double_ = mob == null ? null : plugin.disguises().view(p);
+                    if (filmed(p) || mob != null && double_ == null) {
                         drop(selfRigs, id);
                         selfMountAt.remove(id);
                     } else {
+                        Entity ownBody = mob == null ? p : double_;
+                        if (!Integer.valueOf(ownBody.getEntityId()).equals(selfBodies.put(id, ownBody.getEntityId()))) {
+                            drop(selfRigs, id);
+                        }
                         CosmeticRig own = selfRigs.get(id);
                         if (own == null) {
                             own = new CosmeticRig(plugin, 1);
                             selfRigs.put(id, own);
                         }
-                        own.update(pose, follow);
+                        own.update(mob == null ? pose : pose(double_, at, speed, true), follow);
                         own.viewers(List.of(p));
-                        remount(p, own, selfMountAt);
+                        remount(p, ownBody, own, selfMountAt);
                     }
                 } else {
                     drop(selfRigs, id);
@@ -233,7 +258,7 @@ public final class CosmeticRenderer implements Listener {
             if (ticks % 20 == Math.floorMod(id.hashCode(), 20)) {
                 dress(p);
             }
-            if (shown && ticks % 50 == Math.floorMod(id.hashCode(), 50)) {
+            if (shown && mob == null && ticks % 50 == Math.floorMod(id.hashCode(), 50)) {
                 sparkle(p, w);
             }
         }
@@ -250,6 +275,8 @@ public final class CosmeticRenderer implements Listener {
         selfMountAt.keySet().retainAll(online);
         last.keySet().retainAll(online);
         velocity.keySet().retainAll(online);
+        bodies.keySet().retainAll(online);
+        selfBodies.keySet().retainAll(online);
         hats.keySet().retainAll(online);
         puffs.entrySet().removeIf(e -> {
             if (ticks < e.getValue() && e.getKey().isValid()) {
@@ -264,7 +291,7 @@ public final class CosmeticRenderer implements Listener {
      * Objets nouveaux ou nouveaux spectateurs : on les accroche deux ticks plus tard, une fois que les jeux les ont reçus.
      * Et redit chaque seconde (un joueur revenu à portée, ou réapparu, recrée le porteur sans eux).
      */
-    private void remount(Player p, CosmeticRig rig, Map<UUID, Long> pending) {
+    private void remount(Player p, Entity body, CosmeticRig rig, Map<UUID, Long> pending) {
         UUID id = p.getUniqueId();
         if (rig.takeChanged()) {
             pending.put(id, ticks + 2);
@@ -272,12 +299,18 @@ public final class CosmeticRenderer implements Listener {
         Long due = pending.get(id);
         if (due != null && ticks >= due || ticks % 20 == Math.floorMod(id.hashCode(), 20)) {
             pending.remove(id);
-            mount(p, rig);
+            mount(body, rig);
         }
     }
 
+    /** Ce que fait un mob de déguisement : il regarde toujours là où regarde le joueur. */
+    private static CosmeticRig.Pose pose(LivingEntity mob, Location at, double speed, boolean ride) {
+        return new CosmeticRig.Pose(at, at.getYaw(), mob.getEyeHeight(), false, false, speed, MobHead.scale(mob),
+                ride ? Riders.seat(mob) : null, MobHead.of(mob), at.getPitch());
+    }
+
     /** Accroche les objets au joueur dans le jeu de chacun de ceux qui les voient. */
-    private void mount(Player owner, CosmeticRig rig) {
+    private void mount(Entity owner, CosmeticRig rig) {
         List<org.bukkit.entity.ItemDisplay> riders = List.copyOf(rig.displays());
         for (UUID vid : rig.viewerIds()) {
             Player v = Bukkit.getPlayer(vid);
@@ -391,7 +424,7 @@ public final class CosmeticRenderer implements Listener {
             return;
         }
         Cosmetics.Wallet w = cosmetics.wallet(owner.getUniqueId());
-        Cosmetic head = w != null && shown(owner) ? w.worn.get(Cosmetic.Slot.HEAD) : null;
+        Cosmetic head = w != null && mob(owner) == null && shown(owner) ? w.worn.get(Cosmetic.Slot.HEAD) : null;
         fake(owner, EquipmentSlot.HEAD, hats, head != null && head.worn() ? item(head) : null);
     }
 
@@ -447,20 +480,28 @@ public final class CosmeticRenderer implements Listener {
     /** Quelqu'un commence à voir le porteur : le jeu lui envoie la vraie armure, puis on remet la tenue. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTrack(PlayerTrackEntityEvent event) {
-        if (event.getEntity() instanceof Player owner) {
+        Player disguised = plugin.disguises() == null ? null : plugin.disguises().ownerOf(event.getEntity());
+        if (disguised != null) {
+            mountSoon(disguised);
+        } else if (event.getEntity() instanceof Player owner) {
             Set<UUID> had = hats.get(owner.getUniqueId());
             if (had != null) {
                 had.remove(event.getPlayer().getUniqueId());
             }
             dressSoon(owner);
             // Son jeu recrée le porteur sans ses objets accrochés : on les raccroche
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                CosmeticRig rig = rigs.get(owner.getUniqueId());
-                if (rig != null && owner.isOnline() && Riders.works()) {
-                    mount(owner, rig);
-                }
-            }, 3L);
+            mountSoon(owner);
         }
+    }
+
+    private void mountSoon(Player owner) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            CosmeticRig rig = rigs.get(owner.getUniqueId());
+            if (rig != null && owner.isOnline() && Riders.works()) {
+                LivingEntity mob = mob(owner);
+                mount(mob != null ? mob : owner, rig);
+            }
+        }, 3L);
     }
 
     /** Son inventaire touché ou son mode changé : son jeu a pu reprendre la vraie armure, on remet la tenue. */

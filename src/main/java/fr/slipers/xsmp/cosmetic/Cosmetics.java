@@ -63,6 +63,8 @@ public final class Cosmetics implements Listener {
         final EnumMap<Cosmetic.Slot, Cosmetic> worn = new EnumMap<>(Cosmetic.Slot.class);
         long lastDay = -1;
         int streak;
+        /** Il a choisi de ne pas montrer ses cosmétiques (/parametres). */
+        boolean hidden;
 
         public long coins() {
             return coins;
@@ -249,6 +251,7 @@ public final class Cosmetics implements Listener {
             case "login" -> login(id, name);
             // Le SMP vient de recevoir ce joueur : il veut son compte à jour (ce qu'il porte)
             case "sync" -> pushState(id);
+            case "visible" -> setVisible(id, b.get("value").getAsBoolean());
             case "admin" -> adminSet(id, name, b.get("value").getAsLong(), b.get("relative").getAsBoolean());
             default -> {
             }
@@ -338,6 +341,35 @@ public final class Cosmetics implements Listener {
         changed(p.getUniqueId());
     }
 
+    /** Ses cosmétiques se voient en jeu (réglage de /parametres, gardé avec son compte : le même au lobby et au SMP). */
+    public boolean visible(UUID id) {
+        Wallet w = wallets.get(id);
+        return w == null || !w.hidden;
+    }
+
+    public void setVisible(UUID id, boolean on) {
+        walletOf(id, null).hidden = !on;
+        changed(id);
+        if (!authority()) {
+            JsonObject b = new JsonObject();
+            b.addProperty("kind", "visible");
+            b.addProperty("player", id.toString());
+            b.addProperty("value", on);
+            toLobby(b);
+        }
+    }
+
+    /** Son apparence change (déguisement) : sa tenue est refaite tout de suite. */
+    public void refresh(Player p) {
+        renderer.refresh(p.getUniqueId());
+    }
+
+    /** Ce qu'il porte sur la tête et qui se voit, ou null. */
+    public Cosmetic shownHead(UUID id) {
+        Wallet w = wallets.get(id);
+        return w == null || w.hidden ? null : w.worn.get(Cosmetic.Slot.HEAD);
+    }
+
     private void changed(UUID id) {
         dirty = true;
         renderer.refresh(id);
@@ -364,6 +396,7 @@ public final class Cosmetics implements Listener {
         JsonObject worn = new JsonObject();
         w.worn.forEach((s, c) -> worn.addProperty(s.name(), c.name()));
         b.add("worn", worn);
+        b.addProperty("hidden", w.hidden);
         net.toServer("@survie", "cosmetics-state", b, true);
     }
 
@@ -386,6 +419,7 @@ public final class Cosmetics implements Listener {
                 w.worn.put(c.slot, c);
             }
         }
+        w.hidden = b.has("hidden") && b.get("hidden").getAsBoolean();
         changed(id);
     }
 
@@ -537,6 +571,7 @@ public final class Cosmetics implements Listener {
             }
             w.lastDay = s.getLong("lastDay", -1);
             w.streak = s.getInt("streak");
+            w.hidden = s.getBoolean("hidden");
             wallets.put(id, w);
         }
         if (dirty) {
@@ -556,6 +591,7 @@ public final class Cosmetics implements Listener {
             w.worn.forEach((s, c) -> yml.set(k + "worn." + s.name(), c.name()));
             yml.set(k + "lastDay", w.lastDay);
             yml.set(k + "streak", w.streak);
+            yml.set(k + "hidden", w.hidden ? true : null);
         });
         try {
             yml.save(file);

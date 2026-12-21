@@ -3,6 +3,7 @@ package fr.slipers.xsmp.feature;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.cosmetic.MobHead;
 import fr.slipers.xsmp.inventory.OfflineInventory;
 import fr.slipers.xsmp.profile.ProfileState;
 import fr.slipers.xsmp.rank.Rank;
@@ -14,22 +15,28 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Ageable;
-import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Slime;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.EntityBlockFormEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -52,13 +59,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
- * /disguise (admins) : se transformer en monstre ou en un autre joueur.
+ * /disguise (admins) : se transformer en mob ou en un autre joueur.
  * <ul>
- *     <li>Monstre : le joueur est caché aux autres et un monstre sans IA le suit pas à pas (il frappe quand il frappe,
- *     les coups reçus par le monstre sont pour lui). Il reçoit l'équipement du monstre.</li>
+ *     <li>Mob : le joueur est caché aux autres et un mob sans IA le suit pas à pas (il frappe quand il frappe,
+ *     les coups reçus par le mob sont pour lui). Il reçoit l'équipement du mob. Lui voit une copie du mob à la place de
+ *     son corps (voir {@link #showView}). Ses cosmétiques sont posés sur le mob.</li>
  *     <li>Joueur : il prend son skin, son pseudo (au-dessus de la tête, Tab, chat) et son rang, et une copie de son
  *     stuff s'il est déjà venu sur le serveur.</li>
  * </ul>
@@ -78,6 +87,10 @@ public final class Disguises implements Listener {
         final String fakeName;
         final Rank rank;
         LivingEntity mob;
+        /** La copie du mob que lui seul voit, à la place de son corps ; et si elle est montrée en ce moment. */
+        LivingEntity view;
+        boolean viewShown;
+        MobHead head;
         Location last;
         ItemStack lastHand;
 
@@ -121,21 +134,21 @@ public final class Disguises implements Listener {
         }
     }
 
-    /** Monstres hostiles possibles (sans les boss). */
-    public static List<EntityType> hostiles() {
+    /** Tous les mobs du jeu, gentils ou non (sans les deux boss). */
+    public static List<EntityType> mobs() {
         List<EntityType> list = new ArrayList<>();
         for (EntityType t : Registry.ENTITY_TYPE) {
             Class<?> c = t.getEntityClass();
-            if (c != null && t.isSpawnable() && t.isAlive() && Enemy.class.isAssignableFrom(c) && !EXCLUDED.contains(t)) {
+            if (c != null && t.isSpawnable() && t.isAlive() && Mob.class.isAssignableFrom(c) && !EXCLUDED.contains(t)) {
                 list.add(t);
             }
         }
         return list;
     }
 
-    public static EntityType hostile(String name) {
+    public static EntityType mob(String name) {
         String key = name.toLowerCase(Locale.ROOT).replace("minecraft:", "");
-        for (EntityType t : hostiles()) {
+        for (EntityType t : mobs()) {
             if (t.getKey().getKey().equals(key)) {
                 return t;
             }
@@ -155,7 +168,19 @@ public final class Disguises implements Listener {
         return d == null ? null : d.rank;
     }
 
-    // ───────────────────────────── Monstre ─────────────────────────────
+    /** Le mob que les autres voient à sa place, ou null. */
+    public LivingEntity mob(Player p) {
+        Disguise d = active.get(p.getUniqueId());
+        return d == null || d.mob == null || !d.mob.isValid() ? null : d.mob;
+    }
+
+    /** Le mob qu'il voit à la place de son propre corps, ou null s'il ne le voit pas en ce moment. */
+    public LivingEntity view(Player p) {
+        Disguise d = active.get(p.getUniqueId());
+        return d == null || !d.viewShown || d.view == null || !d.view.isValid() ? null : d.view;
+    }
+
+    // ───────────────────────────── Mob ─────────────────────────────
 
     public String disguiseAsMob(Player p, EntityType type) {
         undisguise(p, false);
@@ -167,6 +192,7 @@ public final class Disguises implements Listener {
         Disguise d = new Disguise(label, type, before, null, p.getName(), null, null);
         active.put(p.getUniqueId(), d);
         spawnMob(p, d);
+        plugin.cosmetics().refresh(p);
 
         // Son équipement à lui
         PlayerInventory inv = p.getInventory();
@@ -211,6 +237,86 @@ public final class Disguises implements Listener {
         p.hideEntity(plugin, d.mob);
         d.last = null;
         d.lastHand = null;
+        d.head = MobHead.of(d.mob);
+        spawnView(p, d);
+    }
+
+    /** La copie que lui seul voit : même mob, même couleur, mêmes variantes. */
+    private void spawnView(Player p, Disguise d) {
+        if (d.view != null) {
+            d.view.remove();
+        }
+        d.viewShown = false;
+        Consumer<Entity> setup = e -> {
+            LivingEntity m = (LivingEntity) e;
+            m.setVisibleByDefault(false);
+            m.setPersistent(false);
+            m.setAI(false);
+            m.setSilent(true);
+            m.setCollidable(false);
+            m.setCanPickupItems(false);
+            m.getPersistentDataContainer().set(tag, PersistentDataType.BYTE, (byte) 1);
+            EntityEquipment eq = m.getEquipment();
+            if (eq != null) {
+                eq.clear(); // son équipement, il le porte déjà pour de vrai
+            }
+        };
+        try {
+            LivingEntity copy = (LivingEntity) d.mob.copy();
+            setup.accept(copy);
+            copy.spawnAt(p.getLocation(), CreatureSpawnEvent.SpawnReason.CUSTOM);
+            d.view = copy;
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(Level.WARNING, "[Déguisement] Copie de " + d.label + " impossible", e);
+            d.view = null;
+        }
+        p.setInvisible(true);
+    }
+
+    /**
+     * Le mob à la place de son corps. Son jeu le dessine aussi en première personne : il doit donc rester sous ses yeux
+     * (un grand mob, ou un chapeau, est rapetissé dans sa vue à lui seul), et s'effacer quand il regarde vers le bas,
+     * sinon ses clics toucheraient le mob au lieu des blocs à ses pieds.
+     */
+    private void showView(Player p, Disguise d, Location loc) {
+        if (d.view == null || !d.view.isValid() || d.view.getWorld() != p.getWorld()) {
+            spawnView(p, d);
+            if (d.view == null) {
+                return;
+            }
+        }
+        if (!p.isInvisible()) {
+            p.setInvisible(true);
+        }
+        double eye = p.getEyeHeight();
+        double full = Math.max(d.head.height(), d.head.top() + d.head.extra(plugin.cosmetics().shownHead(p.getUniqueId())));
+        double scale = Math.max(0.0625, Math.min(1, (eye - 0.32) / full));
+        AttributeInstance size = d.view.getAttribute(Attribute.SCALE);
+        if (size != null && Math.abs(size.getBaseValue() - scale) > 0.001) {
+            size.setBaseValue(scale);
+        }
+        // L'angle à partir duquel son regard touche le mob
+        double limit = Math.toDegrees(Math.atan2(eye - d.head.height() * scale, d.head.body() * scale * 0.71)) - 5;
+        boolean show = eye > 1 && !p.isInsideVehicle() && !p.isSleeping() && loc.getPitch() < (d.viewShown ? limit : limit - 5);
+        if (show != d.viewShown) {
+            d.viewShown = show;
+            if (show) {
+                d.view.teleport(loc);
+                p.showEntity(plugin, d.view);
+            } else {
+                p.hideEntity(plugin, d.view);
+            }
+        }
+    }
+
+    private static void removeMobs(Disguise d) {
+        if (d.mob != null) {
+            d.mob.remove();
+        }
+        if (d.view != null) {
+            d.view.remove();
+        }
+        d.viewShown = false;
     }
 
     // ───────────────────────────── Joueur ─────────────────────────────
@@ -308,8 +414,10 @@ public final class Disguises implements Listener {
             return false;
         }
         if (d.mob != null) {
-            d.mob.remove();
+            removeMobs(d);
+            p.setInvisible(false);
             showAgain(p);
+            plugin.cosmetics().refresh(p);
         }
         if (d.original != null) {
             plugin.ranks().forgetEntry(p, d.fakeName);
@@ -361,15 +469,18 @@ public final class Disguises implements Listener {
                 continue;
             }
             if (d.mob == null || !d.mob.isValid() || d.mob.getWorld() != p.getWorld()) {
-                if (d.mob != null) {
-                    d.mob.remove();
-                }
+                removeMobs(d);
                 spawnMob(p, d);
             }
             Location loc = p.getLocation();
+            showView(p, d, loc);
             if (d.last == null || !d.last.equals(loc)) {
                 d.mob.teleport(loc);
                 d.mob.setBodyYaw(loc.getYaw());
+                if (d.view != null) {
+                    d.view.teleport(loc);
+                    d.view.setBodyYaw(loc.getYaw());
+                }
                 d.last = loc;
             }
             ItemStack hand = p.getInventory().getItemInMainHand();
@@ -383,12 +494,13 @@ public final class Disguises implements Listener {
         }
     }
 
-    private Player ownerOf(Entity mob) {
+    /** Le joueur déguisé en ce mob, ou null. */
+    public Player ownerOf(Entity mob) {
         if (!mob.getPersistentDataContainer().has(tag)) {
             return null;
         }
         for (Map.Entry<UUID, Disguise> e : active.entrySet()) {
-            if (e.getValue().mob == mob) {
+            if (mob.equals(e.getValue().mob) || mob.equals(e.getValue().view)) {
                 return Bukkit.getPlayer(e.getKey());
             }
         }
@@ -461,6 +573,7 @@ public final class Disguises implements Listener {
         }
         try {
             joined.getInventory().setContents(ProfileState.decode(data, OfflineInventory.SIZE));
+            joined.setInvisible(false); // déguisé en mob, son corps était invisible
             forget(joined.getUniqueId());
             Text.send(joined, "<prefix><green>Ton inventaire d'avant le déguisement t'a été rendu.");
         } catch (RuntimeException ex) {
@@ -482,9 +595,7 @@ public final class Disguises implements Listener {
         }
         event.getDrops().clear();
         event.setKeepInventory(true);
-        if (d.mob != null) {
-            d.mob.remove();
-        }
+        removeMobs(d);
     }
 
     @EventHandler
@@ -501,6 +612,9 @@ public final class Disguises implements Listener {
         Disguise d = active.get(event.getPlayer().getUniqueId());
         if (d != null && d.mob != null && d.mob.isValid() && event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND) {
             d.mob.swingMainHand();
+            if (d.viewShown && d.view != null) {
+                d.view.swingMainHand();
+            }
         }
     }
 
@@ -513,6 +627,9 @@ public final class Disguises implements Listener {
                 Disguise d = active.get(p.getUniqueId());
                 if (d != null && d.mob != null && d.mob.isValid()) {
                     d.mob.playHurtAnimation(0);
+                    if (d.viewShown && d.view != null) {
+                        d.view.playHurtAnimation(0);
+                    }
                     Sound hurt = d.mob.getHurtSound();
                     if (hurt != null) {
                         p.getWorld().playSound(d.mob, hurt, 1f, 1f);
@@ -543,6 +660,28 @@ public final class Disguises implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteract(PlayerInteractEntityEvent event) {
         if (event.getRightClicked().getPersistentDataContainer().has(tag)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Un mob de déguisement ne pond pas, ne laisse pas de neige derrière lui, ne se transforme pas. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDrop(EntityDropItemEvent event) {
+        if (event.getEntity().getPersistentDataContainer().has(tag)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onTrace(EntityBlockFormEvent event) {
+        if (event.getEntity().getPersistentDataContainer().has(tag)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onTransform(EntityTransformEvent event) {
+        if (event.getEntity().getPersistentDataContainer().has(tag)) {
             event.setCancelled(true);
         }
     }

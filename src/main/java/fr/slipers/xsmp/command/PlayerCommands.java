@@ -67,8 +67,8 @@ public final class PlayerCommands implements Listener {
                 "[joueur] [ender|copier|vider|rendre]", "xsmp.invsee", new InvseeCommand(plugin)));
         add(new Entry("kb", List.of("knockback", "recul"), Material.STICK, "Recul jusqu'au niveau 255 sur l'objet tenu (admins)",
                 "<0-255>", "xsmp.knockback", new KnockbackCommand()));
-        add(new Entry("disguise", List.of("diguise", "deguisement", "deguise"), Material.ZOMBIE_HEAD, "Se déguiser en monstre ou en joueur (admins)",
-                "<monstre|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
+        add(new Entry("disguise", List.of("diguise", "deguisement", "deguise"), Material.ZOMBIE_HEAD, "Se déguiser en mob ou en joueur (admins)",
+                "<mob|joueur|off>", "xsmp.disguise", new DisguiseCommand(plugin)));
         add(new Entry("ami", List.of("amis", "friend", "friends"), Material.POPPY, "Tes amis : demandes, liste, paix, barre de localisation",
                 "[ajouter|accepter|refuser|retirer|liste|paix|localisation] [joueur]", "xsmp.friends", new FriendCommand(plugin)));
         add(new Entry("lobby", List.of("hub"), Material.COMPASS, "Aller au lobby du réseau",

@@ -410,6 +410,11 @@ performance:
   # portail si aucun joueur n'est près du départ ou de l'arrivée. Les chunks forcés (/forceload) se libèrent dans
   # /xsmp -> Serveur -> Performances & RAM.
   pause-empty-areas: true
+  # Vol rapide (élytres) : avec une grande distance de vue, le serveur n'arrive pas à charger les chunks aussi vite que
+  # le joueur avance. Dès qu'il manque des chunks devant lui, sa vue est réduite à "distance", et revient quand il ralentit.
+  flight-view:
+    enabled: true
+    distance: 12
   # Limite de mobs par chunk (/xsmp chunks) : une fois atteinte, plus aucun mob n'apparaît dans le chunk (naissances,
   # spawners, œufs, golems...). Pas bloqués : rituel, commandes, raids, chambres des épreuves, ruches, seaux,
   # transformations. 0 = pas de limite (conseillé : 50 à 80).
@@ -548,7 +553,7 @@ duels:
     remboursement-minutes: 60
   # À trois dans une file 2 contre 2 depuis ce temps (secondes) : un bot complète
   # (rien ne compte, ni ELO ni stats). 0 = jamais.
-  bot-2v2-secondes: 30
+  bot-2v2-secondes: 15
   # Le coup final au ralenti : au moment du coup, les combattants sont figés, la caméra sort
   # de leurs yeux et on voit le perdant tomber au ralenti. Vu seulement par ce duel.
   ralenti: true

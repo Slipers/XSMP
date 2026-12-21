@@ -332,6 +332,11 @@ public final class Performance implements Listener {
         }
     }
 
+    /** Sa vue est réduite parce qu'il est AFK. */
+    public boolean afkReduced(Player p) {
+        return reduced.contains(p.getUniqueId());
+    }
+
     private void restoreView(Player p) {
         reduced.remove(p.getUniqueId());
         int world = p.getWorld().getViewDistance();

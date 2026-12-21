@@ -19,15 +19,21 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.scheduler.BukkitTask;
@@ -542,8 +548,59 @@ public final class Arenas implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onFlow(BlockFromToEvent event) {
-        if (isArenaWorld(event.getBlock().getWorld())) {
+        if (!isArenaWorld(event.getBlock().getWorld())) {
+            return;
+        }
+        // Un liquide qui sort de l'arène ne serait jamais nettoyé
+        if (arenaAt(event.getToBlock()) == null) {
+            event.setCancelled(true);
+        } else {
             touch(event.getToBlock());
+        }
+    }
+
+    /** Portes, lits, grandes plantes : l'autre moitié se nettoie aussi. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMultiPlace(BlockMultiPlaceEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            event.getReplacedBlockStates().forEach(s -> touch(s.getBlock()));
+        }
+    }
+
+    // Stuff du SMP : rien ne déplace ni ne crée de blocs hors de ce qui est suivi
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPush(BlockPistonExtendEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPull(BlockPistonRetractEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDispense(BlockDispenseEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onFertilize(BlockFertilizeEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onGrow(StructureGrowEvent event) {
+        if (isArenaWorld(event.getWorld())) {
+            event.setCancelled(true);
         }
     }
 

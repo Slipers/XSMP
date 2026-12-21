@@ -46,7 +46,9 @@ public final class PlayerSettings implements Listener {
         MENU_INTRO("display.menu-intro", true),
         MENU_DESERT("display.menu-desert", false),
         SEEN("privacy.seen", true),
-        PLAYTIME("privacy.playtime", true);
+        PLAYTIME("privacy.playtime", true),
+        /** Gardé avec le compte des cosmétiques (commun au lobby et au SMP), pas dans parametres.yml. */
+        COSMETICS("privacy.cosmetics", true);
 
         private final String key;
         private final boolean def;
@@ -125,6 +127,9 @@ public final class PlayerSettings implements Listener {
     }
 
     public boolean get(UUID uuid, Setting setting) {
+        if (setting == Setting.COSMETICS) {
+            return plugin.cosmetics().visible(uuid);
+        }
         EnumMap<Setting, Boolean> map = values.get(uuid);
         Boolean v = map == null ? null : map.get(setting);
         return v != null ? v : setting.def;
@@ -135,6 +140,10 @@ public final class PlayerSettings implements Listener {
     }
 
     public void set(UUID uuid, Setting setting, boolean value) {
+        if (setting == Setting.COSMETICS) {
+            plugin.cosmetics().setVisible(uuid, value);
+            return;
+        }
         EnumMap<Setting, Boolean> map = values.computeIfAbsent(uuid, k -> new EnumMap<>(Setting.class));
         if (value == setting.def) {
             map.remove(setting);

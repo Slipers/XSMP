@@ -857,7 +857,7 @@ final class WorldHub extends WorldMenu {
             if (Math.abs(gap) > 50) {
                 modelBody += gap - Math.signum(gap) * 50;
             }
-            modelRig.update(new CosmeticRig.Pose(model.getLocation(), modelBody, 1.62 * modelScale, false, false, 0.08, modelScale, 0), modelShows);
+            modelRig.update(new CosmeticRig.Pose(model.getLocation(), modelBody, 1.62 * modelScale, false, false, 0.08, modelScale, null), modelShows);
             // La traînée, comme s'il marchait : derrière ses pieds
             Cosmetic t = modelTrail;
             if (t != null && t.particle != null && t.particle.getDataType() == Void.class && modelTick % 3 == 0) {

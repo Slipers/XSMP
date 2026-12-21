@@ -22,7 +22,7 @@ public final class PlayerSettingsMenu extends Screen {
         CHAT("Chat", Material.OAK_SIGN, "#7fe7ff", "Mentions, morts, AFK."),
         NOTIFICATIONS("Notifications", Material.BELL, "#ffd23f", "Quiz, sons de fermeture."),
         DISPLAY("Affichage", Material.SPYGLASS, "#7bed9f", "Coordonnées, heure, décor du menu."),
-        PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu.");
+        PRIVACY("Confidentialité", Material.ENDER_EYE, "#b87dff", "Dernière connexion, temps de jeu, cosmétiques.");
 
         final String label;
         final Material icon;
@@ -66,7 +66,9 @@ public final class PlayerSettingsMenu extends Screen {
             new Option(Setting.SEEN, Group.PRIVACY, Material.SPYGLASS, "Dernière connexion",
                     List.of("<gray>Les autres peuvent voir quand tu", "<gray>t'es connecté pour la dernière", "<gray>fois (/seen).")),
             new Option(Setting.PLAYTIME, Group.PRIVACY, Material.CLOCK, "Temps de jeu",
-                    List.of("<gray>Les autres peuvent voir ton temps", "<gray>de jeu (/stats, /playtime) et tu", "<gray>apparais dans le classement.")));
+                    List.of("<gray>Les autres peuvent voir ton temps", "<gray>de jeu (/stats, /playtime) et tu", "<gray>apparais dans le classement.")),
+            new Option(Setting.COSMETICS, Group.PRIVACY, Material.GOLDEN_HELMET, "Mes cosmétiques",
+                    List.of("<gray>Tes cosmétiques se voient en jeu,", "<gray>même déguisé en mob. Coupé : plus", "<gray>personne ne les voit, toi compris.")));
 
     private final Screen back;
 

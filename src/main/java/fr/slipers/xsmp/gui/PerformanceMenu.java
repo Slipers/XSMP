@@ -70,6 +70,11 @@ public final class PerformanceMenu extends Screen {
                 "<dark_gray>Joueurs concernés en ce moment : " + perf.reducedPlayers()), null);
         configNumber(Icon.of(Material.SPYGLASS), "<white>Vue AFK", List.of("<gray>Distance de vue des joueurs AFK."),
                 KEY + "afk-view.distance", 4, 2, 16, 1, " chunks", null);
+        configToggle(Icon.of(Material.ELYTRA), "<white>Vue réduite en vol", KEY + "flight-view.enabled", true, List.of(
+                "<gray>En élytres, si les chunks n'arrivent plus", "<gray>à temps, le serveur ne charge que les plus", "<gray>proches. La vue revient quand on ralentit.",
+                "<dark_gray>Joueurs concernés en ce moment : " + plugin.flightView().reducedPlayers()), null);
+        configNumber(Icon.of(Material.FIREWORK_ROCKET), "<white>Vue en vol", List.of("<gray>Distance de vue en élytres."),
+                KEY + "flight-view.distance", 12, 4, 32, 1, " chunks", null);
         configToggle(Icon.of(Material.HOPPER), "<white>Garder les fermes", KEY + "afk-view.keep-farms", true, List.of(
                 "<gray>Ne descend jamais sous la distance de", "<gray>simulation : les fermes AFK tournent", "<gray>comme avant."), null);
 

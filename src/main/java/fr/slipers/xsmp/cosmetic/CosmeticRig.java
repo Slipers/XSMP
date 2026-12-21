@@ -37,7 +37,7 @@ public final class CosmeticRig {
     private static final Quaternionf UNFLIP = new Quaternionf(FLIP).invert();
 
     private enum Part {
-        HALO, LANTERN
+        HALO, LANTERN, HAT, CROWN
     }
 
     private final Plugin plugin;
@@ -66,10 +66,16 @@ public final class CosmeticRig {
     }
 
     /**
-     * Ce que fait le corps à ce tick. {@code lift} : hauteur où le jeu accroche ce qui monte sur lui (sa taille), quand
-     * les objets lui sont accrochés ; 0 sinon (objets posés aux pieds).
+     * Ce que fait le corps à ce tick. {@code lift} : où le jeu accroche ce qui monte sur lui (par rapport à ses pieds),
+     * quand les objets lui sont accrochés ; null sinon (objets posés aux pieds). {@code head} : la tête du mob dont il a
+     * l'apparence (null : un joueur) ; {@code pitch} : vers où elle penche.
      */
-    public record Pose(Location feet, float bodyYaw, double eyeHeight, boolean sneaking, boolean airborne, double speed, double scale, double lift) {
+    public record Pose(Location feet, float bodyYaw, double eyeHeight, boolean sneaking, boolean airborne, double speed, double scale, Vector lift,
+                       MobHead head, float pitch) {
+
+        public Pose(Location feet, float bodyYaw, double eyeHeight, boolean sneaking, boolean airborne, double speed, double scale, Vector lift) {
+            this(feet, bodyYaw, eyeHeight, sneaking, airborne, speed, scale, lift, null, 0);
+        }
     }
 
     /**
@@ -91,6 +97,12 @@ public final class CosmeticRig {
             switch (c) {
                 case HALO -> wanted.add(Part.HALO);
                 case LANTERN -> wanted.add(Part.LANTERN);
+                case HAT, CROWN -> {
+                    // Sur un joueur, il passe par le casque ; sur un mob, c'est un objet posé sur sa tête
+                    if (pose.head() != null) {
+                        wanted.add(c == Cosmetic.HAT ? Part.HAT : Part.CROWN);
+                    }
+                }
                 default -> {
                 }
             }
@@ -106,10 +118,10 @@ public final class CosmeticRig {
         if (wanted.isEmpty()) {
             return;
         }
-        boolean riding = pose.lift() > 0;
+        boolean riding = pose.lift() != null;
         // Accrochés : le jeu de chacun les place lui-même. Le serveur les garde seulement près du porteur (pour que les
         // jeux continuent de les connaître), au point où ils sont accrochés : un recalage ne les fait pas sauter.
-        Vector place = riding ? at.clone().add(new Vector(0, pose.lift(), 0)) : at;
+        Vector place = riding ? at.clone().add(pose.lift()) : at;
         boolean moved = riding ? sent == null || sent.distanceSquared(place) > 16 : anchor.distanceSquared(at) > 1.0E-6;
         if (moved) {
             sent = place.clone();
@@ -121,7 +133,7 @@ public final class CosmeticRig {
             ItemDisplay d = parts.get(part);
             Transformation tr = transform(part, pose);
             if (riding) {
-                tr = new Transformation(new Vector3f(tr.getTranslation()).sub(0, (float) pose.lift(), 0), tr.getLeftRotation(), tr.getScale(), tr.getRightRotation());
+                tr = new Transformation(new Vector3f(tr.getTranslation()).sub(pose.lift().toVector3f()), tr.getLeftRotation(), tr.getScale(), tr.getRightRotation());
             }
             if (d == null) {
                 d = spawn(part, loc, tr, riding);
@@ -148,6 +160,14 @@ public final class CosmeticRig {
             if (viewers.add(p.getUniqueId())) {
                 parts.values().forEach(d -> p.showEntity(plugin, d));
                 changed = true;
+                continue;
+            }
+            // Un tronçon qui se recharge (à l'arrivée d'un joueur surtout) fait oublier au serveur qui voit ces objets
+            for (ItemDisplay d : parts.values()) {
+                if (!p.canSee(d)) {
+                    p.showEntity(plugin, d);
+                    changed = true;
+                }
             }
         }
         viewers.removeIf(id -> {
@@ -205,6 +225,8 @@ public final class CosmeticRig {
         Cosmetic c = switch (part) {
             case HALO -> Cosmetic.HALO;
             case LANTERN -> Cosmetic.LANTERN;
+            case HAT -> Cosmetic.HAT;
+            case CROWN -> Cosmetic.CROWN;
         };
         ItemDisplay d = world.spawn(loc, ItemDisplay.class, e -> {
             e.setVisibleByDefault(false);
@@ -254,17 +276,24 @@ public final class CosmeticRig {
     private Transformation transform(Part part, Pose pose) {
         double s = pose.scale();
         boolean crouch = pose.sneaking();
+        MobHead head = pose.head();
         switch (part) {
             case HALO -> {
                 double bob = 0.025 * Math.sin(tick * 0.1);
                 Quaternionf q = new Quaternionf().rotationY((float) haloSpin).rotateX((float) (0.07 * Math.sin(tick * 0.05)));
+                if (head != null) {
+                    float k = (float) (Math.max(0.2, head.width()) * s);
+                    Vector3f t = offset(pose, 0, head.top() + 0.35 * head.width() + bob, -head.forward());
+                    return new Transformation(t.add(0, 2.6f / 16 * k, 0), rotation(pose, q), new Vector3f(k, k, k), new Quaternionf());
+                }
                 float k = (float) (0.5 * s);
                 // Le centre de l'anneau est 2,6 pixels sous le point de pose du modèle
                 Vector3f t = new Vector3f(0, (float) ((pose.eyeHeight() / s + 0.42 + bob) * s + 2.6 / 16 * k), 0);
                 return new Transformation(t, rotation(pose, q), new Vector3f(k, k, k), new Quaternionf());
             }
             case LANTERN -> {
-                Vector3f rel = offset(pose, 0.62, crouch ? 1.35 : 1.6, 0.32);
+                Vector3f rel = head != null ? offset(pose, Math.max(0.62, head.body() / 2 + 0.35), Math.max(0.6, head.height() * 0.85), 0.32)
+                        : offset(pose, 0.62, crouch ? 1.35 : 1.6, 0.32);
                 Vector target = anchor.clone().add(new Vector(rel.x, rel.y, rel.z));
                 if (lantern == null || lantern.distanceSquared(target) > 16 * s * s) {
                     lantern = target;
@@ -277,6 +306,18 @@ public final class CosmeticRig {
                 Quaternionf q = new Quaternionf().rotationZ((float) (0.12 * Math.sin(tick * 0.07))).rotateX((float) (0.1 * Math.sin(tick * 0.05 + 1)));
                 float k = (float) (0.38 * s);
                 return new Transformation(t, rotation(pose, q), new Vector3f(k, k, k), new Quaternionf());
+            }
+            case HAT, CROWN -> {
+                // Posé sur le crâne du mob, et il bascule avec lui autour du cou
+                double tilt = head.nods() ? Math.toRadians(pose.pitch()) : 0;
+                double k = head.hatScale();
+                // Du milieu du modèle à son bord du bas ; la couronne descend un peu autour du crâne
+                double up = head.top() + (part == Part.HAT ? 0.5 : 0.45) * k - head.pivotY();
+                double front = head.forward() - head.pivotF();
+                Vector3f t = offset(pose, 0, head.pivotY() + up * Math.cos(tilt) - front * Math.sin(tilt),
+                        -(head.pivotF() + front * Math.cos(tilt) + up * Math.sin(tilt)));
+                float size = (float) (k * s);
+                return new Transformation(t, rotation(pose, new Quaternionf().rotationX((float) -tilt)), new Vector3f(size, size, size), new Quaternionf());
             }
         }
         throw new IllegalStateException();

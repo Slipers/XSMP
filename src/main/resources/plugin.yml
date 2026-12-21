@@ -78,8 +78,8 @@ commands:
     aliases: [knockback, recul]
     permission: xsmp.knockback
   disguise:
-    description: Se déguiser en monstre hostile ou en joueur (skin, pseudo, rang, stuff), /disguise off pour redevenir soi
-    usage: /<command> <monstre|joueur|off>
+    description: Se déguiser en mob ou en joueur (skin, pseudo, rang, stuff), /disguise off pour redevenir soi
+    usage: /<command> <mob|joueur|off>
     aliases: [diguise, deguisement, deguise]
     permission: xsmp.disguise
   ami:
@@ -208,7 +208,7 @@ permissions:
     description: Peut utiliser /kb et projeter les joueurs avec un Recul au-dessus de II
     default: op
   xsmp.disguise:
-    description: Peut utiliser /disguise (se déguiser en monstre ou en joueur)
+    description: Peut utiliser /disguise (se déguiser en mob ou en joueur)
     default: op
   xsmp.friends:
     description: Peut avoir des amis (/ami)
