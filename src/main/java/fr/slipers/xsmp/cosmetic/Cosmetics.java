@@ -247,6 +247,8 @@ public final class Cosmetics implements Listener {
         switch (b.get("kind").getAsString()) {
             case "gain" -> add(id, name, b.get("amount").getAsInt());
             case "login" -> login(id, name);
+            // Le SMP vient de recevoir ce joueur : il veut son compte à jour (ce qu'il porte)
+            case "sync" -> pushState(id);
             case "admin" -> adminSet(id, name, b.get("value").getAsLong(), b.get("relative").getAsBoolean());
             default -> {
             }
@@ -393,6 +395,14 @@ public final class Cosmetics implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
         activeAt.put(p.getUniqueId(), System.currentTimeMillis());
+        if (!authority()) {
+            // Le compte peut avoir changé pendant que ce serveur était éteint ou sans lien avec le lobby
+            JsonObject sync = new JsonObject();
+            sync.addProperty("kind", "sync");
+            sync.addProperty("player", p.getUniqueId().toString());
+            sync.addProperty("name", p.getName());
+            toLobby(sync);
+        }
         // Un peu après l'arrivée : le gain du jour se voit
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) {
