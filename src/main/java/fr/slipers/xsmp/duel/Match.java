@@ -95,6 +95,7 @@ public final class Match {
     /** Le coup final au ralenti en cours ; le dernier joueur à terre de la manche (pour son corps). */
     private FinalBlow finale;
     private FinalBlow.Fall fall;
+    private UUID fallBy;
     private final Set<UUID> arrived = new HashSet<>();
 
     Match(Duels duels, Kit kit, int rounds, boolean ranked, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
@@ -540,7 +541,8 @@ public final class Match {
         if (!alive.remove(victim)) {
             return;
         }
-        fall = fallOf(victim, killer != null ? killer : duels.lastAttacker(victim));
+        fallBy = killer != null && !killer.equals(victim) ? killer : duels.lastAttacker(victim);
+        fall = fallOf(victim, fallBy);
         Player v = Bukkit.getPlayer(victim);
         String how = killer != null && !killer.equals(victim) ? "<gray> par <white>" + Text.escape(name(killer)) : "";
         for (Player p : members()) {
@@ -579,7 +581,7 @@ public final class Match {
             LivingEntity by = killer == null ? null : isBot(killer) ? bot.body() : Bukkit.getPlayer(killer);
             io.papermc.paper.datacomponent.item.ResolvableProfile profile = body instanceof Player p
                     ? io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(p.getPlayerProfile()) : Bot.skin(bot.level);
-            return FinalBlow.Fall.of(body, profile, Text.mm("<white>" + Text.escape(name(victim))), by == null ? null : by.getLocation());
+            return FinalBlow.Fall.of(victim, body, profile, Text.mm("<white>" + Text.escape(name(victim))), by == null ? null : by.getLocation());
         } catch (Throwable t) {
             return null;
         }
@@ -611,17 +613,27 @@ public final class Match {
             }
         }
         if (over) {
-            // Le coup final au ralenti, tout de suite, puis la fin (feux d'artifice)
+            // Le coup final au ralenti, tout de suite (vu seulement par ce duel), puis la fin (feux d'artifice)
             FinalBlow.Fall down = fall;
             fall = null;
-            finale = new FinalBlow(plugin, this);
-            boolean slow = plugin.getConfig().getBoolean("duels.ralenti", true) && !duels.othersPlaying(this);
-            finale.start(down, slow, () -> {
+            Runnable next = () -> {
                 finale = null;
                 if (state == State.ROUND_END) {
                     duels.finish(this, team); // sinon : forfait entre-temps, déjà fini
                 }
-            });
+            };
+            if (down != null && arena != null && plugin.getConfig().getBoolean("duels.ralenti", true)) {
+                finale = new FinalBlow(plugin, this, down, fallBy, next);
+                try {
+                    finale.start();
+                } catch (RuntimeException e) {
+                    plugin.getLogger().warning("Coup final au ralenti : " + e);
+                    finale.stop();
+                    next.run();
+                }
+            } else {
+                Bukkit.getScheduler().runTaskLater(plugin, next, 30L);
+            }
         } else {
             // Une seconde après : tout le monde est projeté en l'air et reposé sur sa trappe (l'arène se remet à neuf
             // pendant le vol), puis la manche suivante commence
@@ -672,6 +684,9 @@ public final class Match {
 
     /** Un joueur s'en va (déconnexion, retour au SMP) : à terre, et forfait si son équipe n'a plus personne. */
     void leave(UUID id) {
+        if (finale != null) {
+            finale.release(id);
+        }
         if (!has(id) || state == State.ENDED) {
             return;
         }
@@ -888,6 +903,13 @@ public final class Match {
         if (finale != null) {
             finale.stop();
             finale = null;
+        }
+    }
+
+    /** Ce spectateur ne regarde plus : il retrouve ses yeux s'il regardait le coup final. */
+    void release(UUID id) {
+        if (finale != null) {
+            finale.release(id);
         }
     }
 

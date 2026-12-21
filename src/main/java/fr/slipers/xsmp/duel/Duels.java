@@ -296,7 +296,6 @@ public final class Duels implements Listener {
     }
 
     public void start() {
-        FinalBlow.recover();
         if (lobby) {
             try {
                 showHearts();
@@ -1749,6 +1748,7 @@ public final class Duels implements Listener {
         Match m = bySpectator.remove(id);
         if (m != null) {
             m.spectators.remove(id);
+            m.release(id);
         }
         Player p = Bukkit.getPlayer(id);
         String origin = spectatorOrigin.remove(id);
@@ -2419,16 +2419,6 @@ public final class Duels implements Listener {
             event.getDrops().clear();
             event.setDroppedExp(0);
         }
-    }
-
-    /** Vrai si un autre duel est en cours : le ralenti du coup final le ralentirait aussi. */
-    boolean othersPlaying(Match m) {
-        for (Match o : matches) {
-            if (o != m && o.state != Match.State.WAITING && o.state != Match.State.VOTING && o.state != Match.State.ENDED) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Les cœurs sous le pseudo des joueurs (et sous le nom des bots). */
