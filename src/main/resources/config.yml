@@ -552,7 +552,7 @@ duels:
   # Le coup final au ralenti : au moment du coup, les combattants sont figés, la caméra sort
   # de leurs yeux et on voit le perdant tomber au ralenti. Vu seulement par ce duel.
   ralenti: true
-  # Les points de vie sous le pseudo des joueurs (et sous le nom des bots), sur le lobby.
+  # Les points de vie sous le pseudo des joueurs (et sous le nom des bots), sur le lobby et le SMP.
   coeurs-au-dessus-de-la-tete: true
 
 messages:

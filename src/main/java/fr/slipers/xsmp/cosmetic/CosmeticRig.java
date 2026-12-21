@@ -22,7 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Les cosmétiques qui suivent un corps (joueur, ou personnage de l'aperçu) : auréole, ailes, épées, lanterne. Chacun est
+ * Les cosmétiques qui suivent un corps (joueur, ou personnage de l'aperçu) : auréole, lanterne. Chacun est
  * un objet 3D du pack, replacé à chaque tick et animé par sa transformation (le jeu fait le mouvement image par image).
  * <p>
  * Repère : l'objet est posé aux pieds du corps, sans rotation ; tout le reste (côté, hauteur, orientation du corps,
@@ -37,7 +37,7 @@ public final class CosmeticRig {
     private static final Quaternionf UNFLIP = new Quaternionf(FLIP).invert();
 
     private enum Part {
-        HALO, WING_RIGHT, WING_LEFT, SWORDS, LANTERN
+        HALO, LANTERN
     }
 
     private final Plugin plugin;
@@ -49,11 +49,6 @@ public final class CosmeticRig {
     private Vector anchor;
     // Animation
     private long tick;
-    private double flapPhase;
-    private double flapAmp = Math.toRadians(7);
-    private double flapSpeed = 2 * Math.PI / 50;
-    private double sweep = Math.toRadians(25);
-    private double walkPhase;
     private double haloSpin;
     private Vector lantern;
     /** Où sont les objets pour le serveur (montés sur le joueur, son jeu les place lui-même : voir {@link Riders}). */
@@ -95,11 +90,6 @@ public final class CosmeticRig {
         for (Cosmetic c : shown) {
             switch (c) {
                 case HALO -> wanted.add(Part.HALO);
-                case WINGS -> {
-                    wanted.add(Part.WING_RIGHT);
-                    wanted.add(Part.WING_LEFT);
-                }
-                case SWORDS -> wanted.add(Part.SWORDS);
                 case LANTERN -> wanted.add(Part.LANTERN);
                 default -> {
                 }
@@ -214,24 +204,20 @@ public final class CosmeticRig {
     private ItemDisplay spawn(Part part, Location loc, Transformation tr, boolean riding) {
         Cosmetic c = switch (part) {
             case HALO -> Cosmetic.HALO;
-            case WING_RIGHT, WING_LEFT -> Cosmetic.WINGS;
-            case SWORDS -> Cosmetic.SWORDS;
             case LANTERN -> Cosmetic.LANTERN;
         };
         ItemDisplay d = world.spawn(loc, ItemDisplay.class, e -> {
             e.setVisibleByDefault(false);
             e.setPersistent(false);
             e.addScoreboardTag(TAG);
-            e.setItemStack(c.item(part == Part.WING_LEFT ? 1 : 0));
+            e.setItemStack(c.item());
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             e.setBillboard(Display.Billboard.FIXED);
             e.setShadowRadius(0);
             // Même accrochés : un recalage du serveur glisse au lieu de sauter (le jeu les replace aussitôt après)
             e.setTeleportDuration(smooth);
             e.setInterpolationDuration(smooth);
-            if (part == Part.HALO || part == Part.LANTERN) {
-                e.setBrightness(new Display.Brightness(15, 15));
-            }
+            e.setBrightness(new Display.Brightness(15, 15));
             e.setTransformation(tr);
         });
         for (UUID id : viewers) {
@@ -246,27 +232,6 @@ public final class CosmeticRig {
     // ───────────────────────────── Animation ─────────────────────────────
 
     private void animate(Pose pose) {
-        double speed = pose.speed();
-        double amp;
-        double freq;
-        if (pose.airborne()) {
-            amp = 32;
-            freq = 10;
-        } else if (speed > 0.2) {
-            amp = 18;
-            freq = 16;
-        } else if (speed > 0.04) {
-            amp = 12;
-            freq = 24;
-        } else {
-            amp = 7;
-            freq = 50;
-        }
-        flapAmp += (Math.toRadians(amp) - flapAmp) * 0.08;
-        flapSpeed += (2 * Math.PI / freq - flapSpeed) * 0.08;
-        flapPhase += flapSpeed;
-        sweep += (Math.toRadians(speed > 0.2 ? 38 : 25) - sweep) * 0.1;
-        walkPhase += 0.03 + Math.min(speed, 0.4) * 1.6;
         haloSpin += 0.035;
     }
 
@@ -290,21 +255,6 @@ public final class CosmeticRig {
         double s = pose.scale();
         boolean crouch = pose.sneaking();
         switch (part) {
-            case WING_RIGHT, WING_LEFT -> {
-                int side = part == Part.WING_RIGHT ? 1 : -1;
-                double flap = Math.toRadians(10) + flapAmp * Math.sin(flapPhase);
-                Quaternionf q = new Quaternionf().rotationY((float) (-side * sweep)).rotateZ((float) (side * flap));
-                Vector3f t = offset(pose, side * 0.06, crouch ? 1.02 : 1.28, crouch ? 0.42 : 0.3);
-                float k = (float) (0.62 * s);
-                return new Transformation(t, rotation(pose, q), new Vector3f(k, k, k), new Quaternionf());
-            }
-            case SWORDS -> {
-                double sway = Math.toRadians(1.5 + Math.min(pose.speed(), 0.3) * 18) * Math.sin(walkPhase);
-                Quaternionf q = new Quaternionf().rotationZ((float) sway).rotateX((float) Math.toRadians(crouch ? -25 : -6));
-                Vector3f t = offset(pose, 0, crouch ? 0.82 : 1.0, crouch ? 0.44 : 0.33);
-                float k = (float) (0.6 * s);
-                return new Transformation(t, rotation(pose, q), new Vector3f(k, k, k), new Quaternionf());
-            }
             case HALO -> {
                 double bob = 0.025 * Math.sin(tick * 0.1);
                 Quaternionf q = new Quaternionf().rotationY((float) haloSpin).rotateX((float) (0.07 * Math.sin(tick * 0.05)));

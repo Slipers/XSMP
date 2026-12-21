@@ -3,6 +3,7 @@ package fr.slipers.xsmp.gui;
 import fr.slipers.xsmp.duel.CustomKit;
 import fr.slipers.xsmp.duel.Duels;
 import fr.slipers.xsmp.duel.Kit;
+import fr.slipers.xsmp.util.Text;
 import org.bukkit.Color;
 import org.bukkit.Sound;
 import org.bukkit.inventory.ItemStack;
@@ -22,11 +23,13 @@ final class KitWorkshop {
     private static final int[] AMOUNTS = {1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 48, 64};
     private static final String[] ARMOR = {"Bottes", "Jambières", "Plastron", "Casque"};
 
-    private enum View { CATALOGUE, PIECE, KITS }
+    private enum View { CATALOGUE, PIECE, KITS, MINE }
 
     private final WorldHub hub;
     private final Duels duels;
-    private final CustomKit kit;
+    private CustomKit kit;
+    /** Deuxième clic sur « Supprimer » : confirmé. */
+    private boolean confirmDelete;
     private View view = View.CATALOGUE;
     private CustomKit.Category tab = CustomKit.Category.WEAPONS;
     /** La case choisie. */
@@ -48,7 +51,14 @@ final class KitWorkshop {
     void draw(Runnable back, Runnable play) {
         double half = (WorldMenu.WIDTH - 0.2) / 2;
         hub.button(-half + 0.3, 0.5, 0.44, "◀ Retour", "<gray>Ton kit est gardé.", back);
-        hub.header(0, 0.5, "<#c79bff>Ton kit perso");
+        String name = duels.customName(hub.viewer.getUniqueId());
+        hub.button(0, 0.5, 0.7, "<#c79bff>" + Text.escape(name) + " <gray>▾",
+                "<gray>Tes kits perso (" + Duels.MAX_PERSOS + " au plus) : en changer, en créer, les renommer.", () -> {
+                    view = view == View.MINE ? View.CATALOGUE : View.MINE;
+                    moving = -1;
+                    confirmDelete = false;
+                    refresh();
+                });
         hub.button(half - 0.36, 0.5, 0.56, "Jouer avec ▶", "<gray>Choisir ce kit et continuer.", () -> {
             if (kit.isEmpty()) {
                 hub.bar("Mets d'abord au moins un objet.");
@@ -69,6 +79,7 @@ final class KitWorkshop {
                 }
             }
             case KITS -> kits();
+            case MINE -> mine();
         }
     }
 
@@ -314,6 +325,74 @@ final class KitWorkshop {
         moving = -1;
         slot = 0;
         view = kit.get(0) != null ? View.PIECE : View.CATALOGUE;
+    }
+
+    // ───────────────────────────── Mes kits ─────────────────────────────
+
+    /** Ses kits perso : en choisir un, en créer un, renommer ou supprimer le choisi. */
+    private void mine() {
+        java.util.UUID me = hub.viewer.getUniqueId();
+        List<String> names = duels.customNames(me);
+        int chosen = duels.customChosen(me);
+        hub.fitText(0.84, 0.33, 0.02, "<white><bold>Tes kits perso", 0.26, 1.6);
+        for (int i = 0; i < names.size(); i++) {
+            int index = i;
+            boolean on = i == chosen;
+            double y = 0.18 - i * 0.13;
+            hub.hot(0.84, y, 1.0, WorldHub.BH, on ? WorldHub.BTN : WorldHub.DARK, on ? WorldHub.BTN_HOVER : WorldHub.DARK_HOVER,
+                    on ? WorldMenu.WHITE : WorldHub.FRAME, on ? "<gray>Le kit des défis et de Training." : "<gray>Prendre ce kit.", () -> {
+                        if (index != duels.customChosen(me)) {
+                            duels.chooseCustom(hub.viewer, index);
+                            switchTo();
+                            refresh();
+                        }
+                    });
+            String label = (on ? "<white>" : "<gray>") + Text.escape(names.get(i)) + (duels.customEmpty(me, i) ? " <dark_gray>· vide" : "");
+            hub.fitText(0.84, y + 0.003, 0.02, label, 0.2, 0.94);
+        }
+        double y = 0.18 - names.size() * 0.13 - 0.02;
+        hub.kitField(0.84, y, 1.0, names.get(chosen), "Nom du kit", text -> {
+            String error = duels.renameCustom(hub.viewer, text);
+            if (error != null) {
+                hub.bar(error);
+            }
+        });
+        double ay = -0.68;
+        if (names.size() < Duels.MAX_PERSOS) {
+            hub.button(0.6, ay, 0.5, "+ Nouveau kit", "<gray>Un kit vide, choisi tout de suite.", () -> {
+                String error = duels.newCustom(hub.viewer);
+                if (error != null) {
+                    hub.bar(error);
+                    hub.render();
+                    return;
+                }
+                switchTo();
+                view = View.CATALOGUE;
+                refresh();
+            });
+        }
+        hub.button(names.size() < Duels.MAX_PERSOS ? 1.12 : 0.84, ay, 0.46, confirmDelete ? "Confirmer ?" : "Supprimer",
+                confirmDelete ? "<red>Le kit « " + Text.escape(names.get(chosen)) + " » sera perdu." : "<gray>Supprimer le kit choisi.", () -> {
+                    if (!confirmDelete) {
+                        confirmDelete = true;
+                        hub.render();
+                        return;
+                    }
+                    confirmDelete = false;
+                    duels.deleteCustom(hub.viewer);
+                    switchTo();
+                    hub.sound(Sound.ENTITY_ITEM_BREAK, 0.5f, 1.2f);
+                    hub.render();
+                });
+    }
+
+    /** Un autre kit est choisi : l'atelier l'ouvre. */
+    private void switchTo() {
+        kit = duels.custom(hub.viewer.getUniqueId());
+        undo = null;
+        moving = -1;
+        slot = 0;
+        confirmDelete = false;
     }
 
     private void kits() {

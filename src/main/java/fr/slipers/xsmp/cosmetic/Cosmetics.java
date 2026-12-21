@@ -516,8 +516,14 @@ public final class Cosmetics implements Listener {
             w.coins = s.getLong("coins");
             for (String o : s.getStringList("owned")) {
                 Cosmetic c = Cosmetic.parse(o);
+                Integer refund = Cosmetic.REMOVED.get(o.trim().toUpperCase(java.util.Locale.ROOT));
                 if (c != null) {
                     w.owned.add(c);
+                } else if (refund != null && authority()) {
+                    // Retiré du jeu (ailes, épées) : remboursé une fois, il disparaît du compte à la sauvegarde
+                    w.coins += refund;
+                    dirty = true;
+                    plugin.getLogger().info("Cosmétiques : " + w.name + " remboursé de " + refund + " XCoins (" + o + " retiré du jeu).");
                 }
             }
             ConfigurationSection worn = s.getConfigurationSection("worn");
@@ -532,6 +538,9 @@ public final class Cosmetics implements Listener {
             w.lastDay = s.getLong("lastDay", -1);
             w.streak = s.getInt("streak");
             wallets.put(id, w);
+        }
+        if (dirty) {
+            save(); // un remboursement ne doit jamais compter deux fois
         }
     }
 

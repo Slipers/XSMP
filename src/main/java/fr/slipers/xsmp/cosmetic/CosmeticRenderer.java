@@ -3,12 +3,17 @@ package fr.slipers.xsmp.cosmetic;
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import fr.slipers.xsmp.XSMPPlugin;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -19,7 +24,10 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -33,8 +41,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Montre les cosmétiques portés, à tous ceux qui voient le joueur (lobby, duels, SMP), et à lui-même. Le chapeau et la
- * couronne remplacent le casque à l'affichage (la protection du vrai casque reste) ; l'auréole, les ailes, les épées et
- * la lanterne le suivent (voir {@link CosmeticRig}).
+ * couronne remplacent le casque à l'affichage (la protection du vrai casque reste) ; l'auréole et la lanterne le suivent
+ * (voir {@link CosmeticRig}) ; les traînées sont des particules.
  */
 public final class CosmeticRenderer implements Listener {
 
@@ -55,6 +63,8 @@ public final class CosmeticRenderer implements Listener {
     /** Qui voit le faux chapeau de qui (le porteur, puis ceux qui le voient). */
     private final Map<UUID, Set<UUID>> hats = new HashMap<>();
     private final Map<Cosmetic, ItemStack> items = new EnumMap<>(Cosmetic.class);
+    /** Traînées d'un monde figé (voir {@link #puff}) et le tick où elles s'effacent. */
+    private final Map<TextDisplay, Long> puffs = new HashMap<>();
     private BukkitTask task;
     private long ticks;
 
@@ -88,17 +98,19 @@ public final class CosmeticRenderer implements Listener {
         for (UUID owner : List.copyOf(hats.keySet())) {
             Player p = Bukkit.getPlayer(owner);
             if (p != null) {
-                clearHat(p);
+                undress(p);
             }
         }
         hats.clear();
+        puffs.keySet().forEach(Entity::remove);
+        puffs.clear();
     }
 
-    /** Ce joueur a changé de cosmétiques : son chapeau tout de suite (le reste suit au tick). */
+    /** Ce joueur a changé de cosmétiques : sa tenue tout de suite (le reste suit au tick). */
     void refresh(UUID id) {
         Player p = Bukkit.getPlayer(id);
         if (p != null) {
-            Bukkit.getScheduler().runTask(plugin, () -> hat(p));
+            Bukkit.getScheduler().runTask(plugin, () -> dress(p));
         }
     }
 
@@ -147,9 +159,9 @@ public final class CosmeticRenderer implements Listener {
             boolean shown = w != null && !w.worn.isEmpty() && shown(p);
             List<Cosmetic> follow = new ArrayList<>();
             if (shown) {
-                boolean back = !p.isGliding() && !p.isSwimming() && !p.isRiptiding();
+                // Le chapeau et la couronne passent par le casque (voir dress), les traînées par des particules
                 for (Cosmetic c : w.worn.values()) {
-                    if (!c.worn() && (c.slot != Cosmetic.Slot.BACK || back)) {
+                    if (!c.worn() && !c.trail()) {
                         follow.add(c);
                     }
                 }
@@ -164,6 +176,9 @@ public final class CosmeticRenderer implements Listener {
             Vector v = velocity.getOrDefault(id, new Vector()).multiply(0.5).add(step.multiply(0.5));
             velocity.put(id, v);
             float bodyYaw = p.getBodyYaw();
+            if (shown) {
+                trail(p, w, v);
+            }
             if (follow.isEmpty()) {
                 drop(rigs, id);
                 drop(selfRigs, id);
@@ -216,7 +231,7 @@ public final class CosmeticRenderer implements Listener {
                 }
             }
             if (ticks % 20 == Math.floorMod(id.hashCode(), 20)) {
-                hat(p);
+                dress(p);
             }
             if (shown && ticks % 50 == Math.floorMod(id.hashCode(), 50)) {
                 sparkle(p, w);
@@ -236,6 +251,13 @@ public final class CosmeticRenderer implements Listener {
         last.keySet().retainAll(online);
         velocity.keySet().retainAll(online);
         hats.keySet().retainAll(online);
+        puffs.entrySet().removeIf(e -> {
+            if (ticks < e.getValue() && e.getKey().isValid()) {
+                return false;
+            }
+            e.getKey().remove();
+            return true;
+        });
     }
 
     /**
@@ -288,31 +310,105 @@ public final class CosmeticRenderer implements Listener {
         }
     }
 
+    // ───────────────────────────── Traînée ─────────────────────────────
+
+    /** Quelques particules derrière lui quand il avance, vues par ceux qui le voient (lui compris). */
+    private void trail(Player p, Cosmetics.Wallet w, Vector v) {
+        Cosmetic t = w.worn.get(Cosmetic.Slot.TRAIL);
+        double speed = Math.hypot(v.getX(), v.getZ());
+        if (t == null || t.particle == null || t.particle.getDataType() != Void.class || speed < 0.08 || ticks % 2 != 0
+                || p.isInsideVehicle() || p.isSwimming()) {
+            return;
+        }
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        Location at = p.getLocation();
+        double x = at.getX() - v.getX() / speed * 0.35 + r.nextDouble(-0.12, 0.12);
+        double y = at.getY() + 0.12 + r.nextDouble(0.18);
+        double z = at.getZ() - v.getZ() / speed * 0.35 + r.nextDouble(-0.12, 0.12);
+        List<Player> viewers = new ArrayList<>();
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (sees(o, p)) {
+                viewers.add(o);
+            }
+        }
+        if (Bukkit.getServerTickManager().isFrozen()) {
+            puff(p, t, x, y, z, viewers);
+            return;
+        }
+        int count = speed > 0.2 ? 2 : 1;
+        double extra = t == Cosmetic.SPARKS ? 0.015 : t == Cosmetic.SOUL ? 0.004 : 0;
+        for (Player o : viewers) {
+            o.spawnParticle(t.particle, x, y, z, count, 0.07, 0.04, 0.07, extra);
+        }
+    }
+
+    /**
+     * Monde figé (/tick freeze : le SMP fermé par le planning) : les jeux n'ajoutent plus aucune particule (elles attendent
+     * un tick du monde qui ne vient pas). La traînée devient de petits symboles posés derrière lui, effacés une demi-seconde
+     * plus tard.
+     */
+    private void puff(Player p, Cosmetic t, double x, double y, double z, List<Player> viewers) {
+        if (ticks % 4 != 0 || viewers.isEmpty()) {
+            return;
+        }
+        String symbol = switch (t) {
+            case PETALS -> "✿";
+            case SNOW -> "❄";
+            default -> "✦";
+        };
+        TextColor color = TextColor.color(switch (t) {
+            case PETALS -> 0xF7A8D0;
+            case SNOW -> 0xEAF6FF;
+            case SOUL -> 0x5FE0E8;
+            default -> 0xFFD75E;
+        });
+        float s = 0.4f + ThreadLocalRandom.current().nextFloat() * 0.25f;
+        TextDisplay d = p.getWorld().spawn(new Location(p.getWorld(), x, y, z), TextDisplay.class, e -> {
+            e.setPersistent(false);
+            e.addScoreboardTag(CosmeticRig.TAG);
+            e.setVisibleByDefault(false);
+            e.setBillboard(Display.Billboard.CENTER);
+            e.setBackgroundColor(Color.fromARGB(0));
+            e.setShadowed(false);
+            e.setBrightness(new Display.Brightness(15, 15));
+            e.text(Component.text(symbol, color));
+            e.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(s, s, s), new AxisAngle4f()));
+        });
+        for (Player o : viewers) {
+            o.showEntity(plugin, d);
+        }
+        puffs.put(d, ticks + 10);
+    }
+
     // ───────────────────────────── Chapeau ─────────────────────────────
 
     /**
-     * Envoie (ou retire) le faux chapeau de ce porteur à chacun de ceux qui le voient, et à lui-même (sauf en créatif :
-     * son jeu pourrait en faire un vrai objet).
+     * Le chapeau ou la couronne, montré à la place du casque à chacun de ceux qui voient le porteur, et à lui-même (même
+     * en créatif : voir {@link #onCreative}).
      */
-    private void hat(Player owner) {
+    private void dress(Player owner) {
         if (!owner.isOnline()) {
             return;
         }
         Cosmetics.Wallet w = cosmetics.wallet(owner.getUniqueId());
-        Cosmetic head = w == null ? null : w.worn.get(Cosmetic.Slot.HEAD);
-        boolean on = head != null && head.worn() && shown(owner);
-        Set<UUID> had = hats.computeIfAbsent(owner.getUniqueId(), k -> new HashSet<>());
+        Cosmetic head = w != null && shown(owner) ? w.worn.get(Cosmetic.Slot.HEAD) : null;
+        fake(owner, EquipmentSlot.HEAD, hats, head != null && head.worn() ? item(head) : null);
+    }
+
+    /** {@code shown} (ou rien : le vrai) dans cet emplacement, pour chacun de ceux qui voient le porteur. */
+    private void fake(Player owner, EquipmentSlot slot, Map<UUID, Set<UUID>> sent, ItemStack shown) {
+        Set<UUID> had = sent.computeIfAbsent(owner.getUniqueId(), k -> new HashSet<>());
         for (Player v : Bukkit.getOnlinePlayers()) {
-            if (on && sees(v, owner) && (v != owner || owner.getGameMode() != GameMode.CREATIVE)) {
-                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, item(head));
+            if (shown != null && sees(v, owner)) {
+                v.sendEquipmentChange(owner, slot, shown);
                 had.add(v.getUniqueId());
             } else if (had.remove(v.getUniqueId())) {
-                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, real(owner));
+                v.sendEquipmentChange(owner, slot, real(owner, slot));
             }
         }
     }
 
-    private void clearHat(Player owner) {
+    private void undress(Player owner) {
         Set<UUID> had = hats.remove(owner.getUniqueId());
         if (had == null) {
             return;
@@ -320,35 +416,35 @@ public final class CosmeticRenderer implements Listener {
         for (UUID id : had) {
             Player v = Bukkit.getPlayer(id);
             if (v != null) {
-                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, real(owner));
+                v.sendEquipmentChange(owner, EquipmentSlot.HEAD, real(owner, EquipmentSlot.HEAD));
             }
         }
     }
 
-    private static ItemStack real(Player owner) {
-        ItemStack helmet = owner.getInventory().getHelmet();
-        return helmet == null ? ItemStack.empty() : helmet;
+    private static ItemStack real(Player owner, EquipmentSlot slot) {
+        ItemStack item = owner.getInventory().getItem(slot);
+        return item == null ? ItemStack.empty() : item;
     }
 
-    /** Il voit son propre chapeau (son jeu peut l'avoir remplacé par le vrai casque). */
-    private boolean wearsHat(Player p) {
-        Set<UUID> had = hats.get(p.getUniqueId());
-        return had != null && had.contains(p.getUniqueId());
+    /** Il voit sa propre tenue (son jeu peut l'avoir remplacée par le vrai casque ou plastron). */
+    private boolean dressed(Player p) {
+        UUID id = p.getUniqueId();
+        return hats.getOrDefault(id, Set.of()).contains(id);
     }
 
-    private void hatSoon(Player owner) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> hat(owner), 2L);
+    private void dressSoon(Player owner) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> dress(owner), 2L);
     }
 
-    /** Le vrai casque change : le jeu le renvoie à tous, le chapeau repasse par-dessus. */
+    /** Le vrai casque ou plastron change (usure comprise) : le jeu le renvoie à tous, la tenue repasse par-dessus. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onArmor(PlayerArmorChangeEvent event) {
         if (event.getSlot() == EquipmentSlot.HEAD) {
-            hatSoon(event.getPlayer());
+            dressSoon(event.getPlayer());
         }
     }
 
-    /** Quelqu'un commence à voir le porteur : le jeu lui envoie le vrai casque, puis on remet le chapeau. */
+    /** Quelqu'un commence à voir le porteur : le jeu lui envoie la vraie armure, puis on remet la tenue. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTrack(PlayerTrackEntityEvent event) {
         if (event.getEntity() instanceof Player owner) {
@@ -356,7 +452,7 @@ public final class CosmeticRenderer implements Listener {
             if (had != null) {
                 had.remove(event.getPlayer().getUniqueId());
             }
-            hatSoon(owner);
+            dressSoon(owner);
             // Son jeu recrée le porteur sans ses objets accrochés : on les raccroche
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 CosmeticRig rig = rigs.get(owner.getUniqueId());
@@ -367,42 +463,63 @@ public final class CosmeticRenderer implements Listener {
         }
     }
 
-    /** Son inventaire touché ou son mode changé : son jeu a pu reprendre le vrai casque, on remet le chapeau. */
+    /** Son inventaire touché ou son mode changé : son jeu a pu reprendre la vraie armure, on remet la tenue. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onClick(org.bukkit.event.inventory.InventoryClickEvent event) {
-        if (event.getWhoClicked() instanceof Player p && wearsHat(p)) {
-            hatSoon(p);
+        if (event.getWhoClicked() instanceof Player p && dressed(p)) {
+            dressSoon(p);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
-        if (event.getWhoClicked() instanceof Player p && wearsHat(p)) {
-            hatSoon(p);
+        if (event.getWhoClicked() instanceof Player p && dressed(p)) {
+            dressSoon(p);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
-        if (event.getPlayer() instanceof Player p && wearsHat(p)) {
-            hatSoon(p);
+        if (event.getPlayer() instanceof Player p && dressed(p)) {
+            dressSoon(p);
+        }
+    }
+
+    /**
+     * Créatif : le jeu du joueur envoie lui-même ce qu'il met dans chaque case. Il ne doit jamais faire un vrai objet du
+     * chapeau qu'il voit sur lui, ni vider son vrai casque en le prenant : refusé, son inventaire est renvoyé.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onCreative(org.bukkit.event.inventory.InventoryCreativeEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) {
+            return;
+        }
+        boolean helmet = event.getSlotType() == org.bukkit.event.inventory.InventoryType.SlotType.ARMOR && event.getSlot() == 39;
+        if (Cosmetic.fake(event.getCursor()) || Cosmetic.fake(event.getCurrentItem()) || helmet && dressed(p)) {
+            event.setCancelled(true);
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (p.isOnline()) {
+                    p.updateInventory();
+                    dressSoon(p);
+                }
+            });
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMode(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
-        hatSoon(event.getPlayer());
+        dressSoon(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorld(PlayerChangedWorldEvent event) {
         hats.remove(event.getPlayer().getUniqueId());
-        hatSoon(event.getPlayer());
+        dressSoon(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
-        hatSoon(event.getPlayer());
+        dressSoon(event.getPlayer());
     }
 
     @EventHandler

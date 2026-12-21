@@ -629,6 +629,10 @@ final class WorldHub extends WorldMenu {
 
     /** Le cosmétique choisi : essayé sur le personnage, avec le bouton pour l'acheter ou le porter. */
     private Cosmetic picked;
+    /** La catégorie montrée : les traînées, ou les tenues (chapeaux, auréole, compagnon). */
+    private boolean trailsShown;
+    /** La traînée essayée ou portée : ses particules derrière le personnage. */
+    private Cosmetic modelTrail;
     /** Le personnage de l'aperçu (vu par lui seul) et les cosmétiques qui le suivent : hors du dessin, gérés ici. */
     private Mannequin model;
     private CosmeticRig modelRig;
@@ -677,15 +681,32 @@ final class WorldHub extends WorldMenu {
         coinBase = coin.getTransformation();
         text(left + 0.22 + bw / 2, 0.68, 0.02, balance, 0.3);
 
-        Cosmetic[] all = Cosmetic.values();
-        double[] xs = {0.3, 0.9, 1.5};
-        double[] ys = {0.24, -0.38};
-        double tw = 0.54;
-        double th = 0.56;
-        for (int i = 0; i < all.length; i++) {
-            Cosmetic c = all[i];
-            double x = xs[i % 3];
-            double y = ys[i / 3];
+        // Les deux catégories
+        for (int k = 0; k < 2; k++) {
+            boolean trails = k == 1;
+            boolean on = trails == trailsShown;
+            double cx = gx + (trails ? 0.3 : -0.3);
+            hot(cx, 0.44, 0.54, 0.13, on ? DARK : CLEAR, DARK_HOVER, on ? GOLD_FRAME : FRAME,
+                    trails ? "<gray>Des particules derrière toi quand tu cours" : "<gray>Chapeaux, auréole et compagnon", () -> {
+                        if (trailsShown != trails) {
+                            trailsShown = trails;
+                            picked = null;
+                            pickSound();
+                            render();
+                        }
+                    });
+            text(cx, 0.44, 0.02, (on ? "<white><bold>" : "<gray>") + (trails ? "Traînées" : "Tenues"), 0.22);
+        }
+
+        List<Cosmetic> all = java.util.Arrays.stream(Cosmetic.values()).filter(c -> c.trail() == trailsShown).toList();
+        double[] xs = {gx - 0.31, gx + 0.31};
+        double[] ys = {0.1, -0.42};
+        double tw = 0.58;
+        double th = 0.48;
+        for (int i = 0; i < all.size() && i < 4; i++) {
+            Cosmetic c = all.get(i);
+            double x = xs[i % 2];
+            double y = ys[i / 2];
             boolean owned = w.owns(c);
             String tip = "<white>" + c.label + " <dark_gray>· <gray>" + c.slot.label
                     + (owned ? "" : " <dark_gray>· <gold>" + SurvivalStats.thousands(c.price) + " XCoins");
@@ -694,16 +715,11 @@ final class WorldHub extends WorldMenu {
                 pickSound();
                 render();
             });
-            if (c == Cosmetic.WINGS) {
-                item(x - 0.1, y + 0.07, 0.03, c.item(1), 0.26);
-                item(x + 0.1, y + 0.07, 0.03, c.item(0), 0.26);
-            } else {
-                item(x, y + 0.07, 0.03, c.item(), 0.3);
-            }
-            fitText(x, y - 0.16, 0.02, "<white>" + c.label, 0.2, tw - 0.06);
+            item(x, y + 0.06, 0.03, c.item(), c.trail() ? 0.2 : 0.26);
+            fitText(x, y - 0.13, 0.02, "<white>" + c.label, 0.2, tw - 0.06);
             String status = w.wears(c) ? "<green>✔ Équipé" : owned ? "<gray>Possédé"
                     : (w.coins() >= c.price ? "<gold>" : "<#8a7a50>") + SurvivalStats.thousands(c.price) + " <white>" + Cosmetics.COIN;
-            text(x, y - 0.225, 0.02, status, 0.18);
+            text(x, y - 0.19, 0.02, status, 0.18);
         }
 
         double ay = -0.8;
@@ -750,6 +766,7 @@ final class WorldHub extends WorldMenu {
     private void preview(java.util.Collection<Cosmetic> look) {
         modelShows.clear();
         modelShows.addAll(look);
+        modelTrail = look.stream().filter(Cosmetic::trail).findFirst().orElse(null);
         modelScale = MODEL_H * blocks(MODEL_Z) / 1.8;
         Location feet = place(MODEL_X, MODEL_FEET, MODEL_Z);
         if (model == null || !model.isValid()) {
@@ -770,7 +787,7 @@ final class WorldHub extends WorldMenu {
                 m.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(viewer.getPlayerProfile()));
                 m.setDescription(null);
                 m.setCustomNameVisible(false);
-                // Sans cape : elle cacherait les épées et les ailes
+                // Sans cape : le personnage se voit mieux
                 var parts = m.getSkinParts();
                 parts.setCapeEnabled(false);
                 m.setSkinParts(parts);
@@ -841,6 +858,19 @@ final class WorldHub extends WorldMenu {
                 modelBody += gap - Math.signum(gap) * 50;
             }
             modelRig.update(new CosmeticRig.Pose(model.getLocation(), modelBody, 1.62 * modelScale, false, false, 0.08, modelScale, 0), modelShows);
+            // La traînée, comme s'il marchait : derrière ses pieds
+            Cosmetic t = modelTrail;
+            if (t != null && t.particle != null && t.particle.getDataType() == Void.class && modelTick % 3 == 0) {
+                java.util.concurrent.ThreadLocalRandom r = java.util.concurrent.ThreadLocalRandom.current();
+                double yaw = Math.toRadians(modelBody);
+                Location f = model.getLocation();
+                double back = 0.3 * modelScale;
+                double x = f.getX() + Math.sin(yaw) * back + r.nextDouble(-0.1, 0.1) * modelScale;
+                double z = f.getZ() - Math.cos(yaw) * back + r.nextDouble(-0.1, 0.1) * modelScale;
+                double y = f.getY() + r.nextDouble(0.05, 0.3) * modelScale;
+                double extra = t == Cosmetic.SPARKS ? 0.01 : t == Cosmetic.SOUL ? 0.003 : 0;
+                viewer.spawnParticle(t.particle, x, y, z, 1, 0.03, 0.02, 0.03, extra);
+            }
         }
         if (coin != null && coin.isValid() && coinBase != null && modelTick % 2 == 0) {
             coinSpin += 0.3f;
@@ -1071,7 +1101,9 @@ final class WorldHub extends WorldMenu {
         for (int i = 0; i < bar.size(); i++) {
             item(x + (i - (bar.size() - 1) / 2.0) * 0.105, y - 0.01, 0.03, bar.get(i), 0.085);
         }
-        fitText(x, y - 0.13, 0.02, empty ? "<white>+ Compose ton propre kit" : "<dark_gray>" + Kit.CUSTOM.group.label, 0.18, w - 0.1);
+        int count = d.customNames(viewer.getUniqueId()).size();
+        fitText(x, y - 0.13, 0.02, empty && count == 1 ? "<white>+ Compose ton propre kit"
+                : "<gray>" + Text.escape(d.customName(viewer.getUniqueId())) + (count > 1 ? " <dark_gray>· " + count + " kits" : ""), 0.18, w - 0.1);
     }
 
     /** 3e étape : la map (une précise, une au hasard, ou au vote juste avant le duel). */
@@ -2122,7 +2154,7 @@ final class WorldHub extends WorldMenu {
     private static final Color FIELD_HOVER = Color.fromARGB(255, 30, 30, 30);
 
     /** Champ de saisie en cours dans l'onglet Inventaires. */
-    private enum Typing { NONE, RENAME, CREATE, FRIEND }
+    private enum Typing { NONE, RENAME, CREATE, FRIEND, KIT }
 
     private Typing typingField = Typing.NONE;
     private boolean creating;
@@ -2141,6 +2173,11 @@ final class WorldHub extends WorldMenu {
         String shown = active ? "<yellow>✎ Écris dans le chat (touche T)…"
                 : value.isEmpty() ? "<dark_gray>" + placeholder : "<white>" + Text.escape(value) + " <dark_gray>✎";
         fitText(x, y + 0.003, 0.02, shown, LABEL, w - 0.06);
+    }
+
+    /** Pour l'atelier du kit perso : le champ du nom du kit choisi (Entrée : {@code onText}). */
+    void kitField(double x, double y, double w, String value, String placeholder, java.util.function.Consumer<String> onText) {
+        field(x, y, w, value, placeholder, typingField == Typing.KIT, () -> startTyping(Typing.KIT, onText));
     }
 
     /** Commence (ou arrête) la saisie d'un champ. */

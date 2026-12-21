@@ -389,19 +389,22 @@ Revenir sans proxy : sur le lobby et le SMP, remets `online-mode=true` dans `ser
 
 ## Cosmétiques et XCoins (lobby)
 
-Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui tourne doucement ; à droite, les cosmétiques, ton solde au-dessus. Un clic sur un cosmétique l'essaie sur le personnage, puis le bouton du bas l'achète, le met ou l'enlève. Un seul par emplacement (tête, dos, compagnon).
+Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui tourne doucement ; à droite, les cosmétiques en deux catégories (**Tenues** et **Traînées**), ton solde au-dessus. Un clic sur un cosmétique l'essaie sur le personnage, puis le bouton du bas l'achète, le met ou l'enlève. Un seul par emplacement (tête, compagnon, traînée).
 
-| Cosmétique | Emplacement | Prix |
-|---|---|---|
-| Haut-de-forme | tête | 300 |
-| Auréole lumineuse | tête | 500 |
-| Épées croisées | dos | 600 |
-| Lanterne-luciole | compagnon | 800 |
-| Couronne royale | tête | 900 |
-| Ailes de dragon | dos | 1 200 |
+| Cosmétique | Catégorie | Emplacement | Prix |
+|---|---|---|---|
+| Haut-de-forme | Tenues | tête | 300 |
+| Auréole lumineuse | Tenues | tête | 500 |
+| Lanterne-luciole | Tenues | compagnon | 800 |
+| Couronne royale | Tenues | tête | 900 |
+| Pétales de cerisier | Traînées | traînée | 400 |
+| Flocons de neige | Traînées | traînée | 400 |
+| Étincelles | Traînées | traînée | 600 |
+| Flammes d'âme | Traînées | traînée | 700 |
 
-- **Vus par tout le monde**, au lobby, en duel et sur le SMP, et par le joueur lui-même (vue de derrière ou de face ; rien pendant les caméras des duels ni dans les menus). Le haut-de-forme et la couronne se voient à la place du casque (la protection du vrai casque reste ; en créatif, le joueur voit son vrai casque), avec une petite étincelle de temps en temps. Les autres sont **animés** : les ailes battent (plus vite en courant, à grands coups en sautant ou en volant), l'auréole tourne en flottant au-dessus de la tête, la lanterne suit le joueur en se balançant, les épées bougent au rythme de la marche. Rien ne se voit en spectateur, invisible, en vanish ni dans le menu du lobby ; les objets du dos se rangent en vol à élytres et à la nage.
+- **Vus par tout le monde**, au lobby, en duel et sur le SMP, et par le joueur lui-même (vue de derrière ou de face ; rien pendant les caméras des duels ni dans les menus). Le haut-de-forme et la couronne se voient à la place du casque (la protection du vrai casque reste ; en créatif aussi, sans que le chapeau devienne un vrai objet ni que le vrai casque se perde), avec une petite étincelle de temps en temps. L'auréole tourne en flottant au-dessus de la tête et la lanterne suit le joueur en se balançant. Une **traînée** laisse quelques particules derrière le joueur quand il avance. Rien ne se voit en spectateur, invisible, en vanish ni dans le menu du lobby.
 - **XCoins** : ils se gagnent en jouant, jamais en payant. 5 par tranche de 10 min de jeu actif (rien en AFK), 10 à la première connexion du jour (+5 par jour de série, 40 au plus), 15 par duel gagné et 3 par duel perdu (pas contre un bot), 20 par défi du jour, 10 par progrès du SMP. Chaque gain s'affiche discrètement au-dessus de la barre d'objets.
+- Les ailes de dragon et les épées croisées ont été retirées : ceux qui les avaient achetées sont remboursés (1 200 et 600 XCoins) au premier démarrage du lobby.
 - Le lobby tient les comptes (`plugins/XSMP/cosmetiques.yml`) ; le SMP lui envoie ce qui s'y gagne et en reçoit ce que chacun porte. Modèles 3D et pièce XCoin dans le pack de ressources.
 
 ## Duels (lobby)
@@ -409,7 +412,7 @@ Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui t
 Onglet **Jouer** du menu du lobby → tuile **Duels** → **Jouer** : on choisit son **kit**, le nombre de **manches** (1, 3 ou 5), la **map**, puis **classé**, **non classé** ou **défier** un joueur. Aussi en commande : `/duel` (`/defi`, `/1v1`).
 
 - **Kits** : Épée, Hache et bouclier, Arc, UHC, Netherite et potions, Crystal, Masse et vent, Sumo, Boxe, Stuff au hasard, Lance (ruée et bouclier), Soupe (un clic droit rend 3,5 cœurs), Toiles (toiles d'araignée, eau et perles), le **kit perso**, plus la tuile **SMP** (son propre stuff du SMP, voir plus bas). Chacun peut **réorganiser la barre** d'un kit (`/duel kit <kit>`, puis `enregistrer` / `defaut` / `annuler`).
-- **Kit perso** : chacun compose le sien dans le menu (tuile *Kit perso*). À gauche son inventaire, à droite le catalogue (armes, distance, armure, soins, potions, blocs) ; on règle les quantités et les enchantements, on déplace, on peut partir d'un kit existant. Tout est gardé au fur et à mesure (`perso` dans `duels.yml`). Dans un défi, **les deux joueurs se battent avec le kit de celui qui défie** ; pas de file d'attente ni d'ELO. Contre un bot, il a le même kit.
+- **Kit perso** : chacun compose les siens dans le menu (tuile *Kit perso*) : jusqu'à **5 kits nommés** (bouton du nom en haut de l'atelier : en changer, en créer, renommer, supprimer) ; le kit choisi sert aux défis et contre les bots. À gauche son inventaire, à droite le catalogue (armes, distance, armure, soins, potions, blocs) ; on règle les quantités et les enchantements, on déplace, on peut partir d'un kit existant. Tout est gardé au fur et à mesure (`persos` dans `duels.yml`). Dans un défi, **les deux joueurs se battent avec le kit de celui qui défie** ; pas de file d'attente ni d'ELO. Contre un bot, il a le même kit.
 - **Map** : une map précise, **aléatoire**, ou au **vote**. Au vote, tous les joueurs du duel ont 12 s pour voter juste avant de commencer (dans le menu, ou `/duel vote <map>`) ; à égalité, tirage au sort parmi les premières. La liste défile (molette ou barre), et une **étoile** sur chaque map la met en **favori** : elle passe en tête de liste. En file d'attente : vote si l'un des joueurs l'a demandé, sinon une des maps choisies.
 - **Training** (tuile à droite de **Duels**) : un duel contre un **bot**. On choisit le kit, les manches, la map et la difficulté, ou avec `/duel bot [facile|moyen|difficile|expert] [kit] [1|3|5] [map]`. Ils jouent tous les kits (sauf le stuff du SMP) avec les objets et les règles d'un joueur : la difficulté change leurs réflexes, leur visée, leurs critiques et leurs soins, jamais leur vie ni leurs dégâts. Ils n'utilisent ni la canne à pêche ni les seaux. Rien ne compte dans les stats ni dans l'ELO, et la revanche part tout de suite.
 - **Défis de Training** : sous chaque kit, le plus fort bot que tu as battu avec ce kit (✔ sur les difficultés déjà battues). Battre le bot **expert** dans tous les kits (sauf le kit perso) donne le tag **◎ Maître du Training** après le pseudo, au lobby (chat, liste Tab, au-dessus de la tête). `/duel stats` montre où tu en es.
@@ -424,7 +427,7 @@ Onglet **Jouer** du menu du lobby → tuile **Duels** → **Jouer** : on choisit
 - **Série de victoires** : à partir de 3 victoires d'affilée contre des joueurs, 🔥 et le nombre s'affichent après le pseudo au lobby. Aucun message.
 - **Défis du jour** : trois défis par jour, les mêmes pour tout le monde, renouvelés à minuit (Duels → Classement → **Défis**). Gagner des duels dans un kit, jouer des duels, battre un bot, faire un combo, des critiques ou toucher des flèches. Un message (à toi seul) quand tu en réussis un.
 - **Effets de victoire** : l'effet joué sur le perdant quand tu le mets à terre (Duels → Classement → **Effets**) : éclair, pluie de cœurs (5 victoires), fumée (10), explosion de plumes (20), âmes (35), étoiles (3 défis du jour réussis), notes de musique (10 défis). Au coup final, il part après le ralenti.
-- **Cœurs au-dessus de la tête** : sur le lobby, les points de vie de chaque joueur (et de chaque bot) s'affichent sous son pseudo, « 20 ❤ » (`duels.coeurs-au-dessus-de-la-tete`).
+- **Cœurs au-dessus de la tête** : sur le lobby et le SMP, les points de vie de chaque joueur (et de chaque bot) s'affichent sous son pseudo, « 20 ❤ » (`duels.coeurs-au-dessus-de-la-tete`).
 - **Après** : des **feux d'artifice** pour les gagnants, 7 s dans l'arène pour tout le monde, puis la caméra s'élève, passe au noir et descend jusqu'au menu du lobby (réglage *Animation du menu* coupé : le menu s'ouvre directement). Ensuite, écran de victoire ou de défaite avec le score, `/duel revanche`, `/duel rester` (rester regarder), retour au menu au bout de 15 s (`/duel retour` pour y aller tout de suite). Spectateurs : `/duel regarder <joueur>`.
 - **Arènes** : `duels.arenes` dans `config.yml` du lobby, la liste des maps proposées. Par défaut : `plaine` (générée par le code), `dojo` (le ring au sumo, la cour avec les autres kits), `colisee` et `canyon` (tous les kits sauf le sumo), et `oasis` (arène de désert fermée, d'après la carte « AxePVP Arena » de NoobGamerz125 sur Modrinth, licence MIT : voir `src/main/resources/arenes/LICENCE-oasis.txt`). Les autres décors générés restent disponibles : `desert`, `mesa`, `aquatique`, `glace`, `champignons`, `nether`, `end`. Elles sont reconstruites à chaque démarrage. Au sumo, l'oasis donne une plateforme de style désert.
 - **Maps en plus** : pose un fichier de maps (`.zip`) à côté de `XSMP.jar`, dans `plugins/` du lobby, **sans l'extraire**, puis redémarre. Il est reconnu tout seul (à son `xsmp-arenes.txt`), et ses maps apparaissent dans le menu, le vote et les commandes : rien à régler. Pour les enlever, retire le fichier. Les mises à jour du plugin n'y touchent pas. Chaque autre `.txt` du fichier est une arène, dont la première ligne donne les réglages (`#! cle=...;nom=...;icone=...;biome=...;heure=...;depart=...;largeur=...;longueur=...;decor=...;camera=...`).

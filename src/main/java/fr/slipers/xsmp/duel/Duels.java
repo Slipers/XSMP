@@ -266,8 +266,36 @@ public final class Duels implements Listener {
 
     private final Map<UUID, Stats> stats = new HashMap<>();
     private final Map<UUID, Map<Kit, Map<Integer, Integer>>> layouts = new HashMap<>();
-    /** Le kit composé par chaque joueur (voir {@link CustomKit}). */
-    private final Map<UUID, CustomKit> customs = new HashMap<>();
+    /** Les kits composés par chaque joueur (voir {@link CustomKit}), chacun avec son nom. */
+    private final Map<UUID, Persos> customs = new HashMap<>();
+
+    /** Kits perso par joueur, au plus. */
+    public static final int MAX_PERSOS = 5;
+
+    /** Les kits perso d'un joueur ; le choisi sert aux défis et contre les bots, et s'ouvre dans l'atelier. */
+    private static final class Persos {
+        final List<String> names = new ArrayList<>();
+        final List<CustomKit> kits = new ArrayList<>();
+        int chosen;
+
+        CustomKit current() {
+            chosen = Math.max(0, Math.min(chosen, kits.size() - 1));
+            return kits.get(chosen);
+        }
+
+        boolean trivial() {
+            return kits.size() == 1 && kits.getFirst().isEmpty();
+        }
+
+        String freeName() {
+            for (int n = kits.size() + 1; ; n++) {
+                String name = "Kit " + n;
+                if (names.stream().noneMatch(x -> x.equalsIgnoreCase(name))) {
+                    return name;
+                }
+            }
+        }
+    }
 
     // ── Défis (sur le serveur du joueur défié) ──
     /** {@code mise} : duel avec le stuff du SMP et une mise (sinon, chacun se bat avec une copie de son stuff, rien ne change de main). */
@@ -370,12 +398,13 @@ public final class Duels implements Listener {
     }
 
     public void start() {
+        // Les cœurs sous le pseudo : au lobby et sur le SMP
+        try {
+            showHearts();
+        } catch (Exception e) {
+            plugin.getLogger().warning("Cœurs sous le pseudo impossibles : " + e.getMessage());
+        }
         if (lobby) {
-            try {
-                showHearts();
-            } catch (Exception e) {
-                plugin.getLogger().warning("Cœurs sous le pseudo impossibles : " + e.getMessage());
-            }
             load();
             ArenaPack.load(plugin);
             arenas.start();
@@ -632,9 +661,92 @@ public final class Duels implements Listener {
         return (int) byPlayer.values().stream().filter(m -> m.active() && m.training()).count();
     }
 
-    /** Le kit perso de ce joueur (vide au début) ; après un changement : {@link #customChanged}. */
+    private Persos persos(UUID id) {
+        return customs.computeIfAbsent(id, k -> {
+            Persos ps = new Persos();
+            ps.names.add("Kit 1");
+            ps.kits.add(new CustomKit());
+            return ps;
+        });
+    }
+
+    /** Le kit perso choisi par ce joueur (vide au début) ; après un changement : {@link #customChanged}. */
     public CustomKit custom(UUID id) {
-        return customs.computeIfAbsent(id, k -> new CustomKit());
+        return persos(id).current();
+    }
+
+    /** Les noms de ses kits perso, dans l'ordre. */
+    public List<String> customNames(UUID id) {
+        return List.copyOf(persos(id).names);
+    }
+
+    public boolean customEmpty(UUID id, int index) {
+        Persos ps = persos(id);
+        return index < 0 || index >= ps.kits.size() || ps.kits.get(index).isEmpty();
+    }
+
+    public int customChosen(UUID id) {
+        Persos ps = persos(id);
+        ps.current();
+        return ps.chosen;
+    }
+
+    public String customName(UUID id) {
+        return persos(id).names.get(customChosen(id));
+    }
+
+    public void chooseCustom(Player p, int index) {
+        Persos ps = persos(p.getUniqueId());
+        if (index >= 0 && index < ps.kits.size()) {
+            ps.chosen = index;
+            customChanged(p);
+        }
+    }
+
+    /** Un nouveau kit perso vide, choisi tout de suite. Renvoie une erreur, ou null. */
+    public String newCustom(Player p) {
+        Persos ps = persos(p.getUniqueId());
+        if (ps.kits.size() >= MAX_PERSOS) {
+            return "Tu as déjà " + MAX_PERSOS + " kits perso : supprimes-en un d'abord.";
+        }
+        ps.names.add(ps.freeName());
+        ps.kits.add(new CustomKit());
+        ps.chosen = ps.kits.size() - 1;
+        customChanged(p);
+        return null;
+    }
+
+    /** Renomme le kit perso choisi. Renvoie une erreur, ou null. */
+    public String renameCustom(Player p, String name) {
+        Persos ps = persos(p.getUniqueId());
+        String n = name == null ? "" : name.strip().replaceAll("\\s+", " ");
+        if (n.isEmpty() || n.length() > 20) {
+            return "Le nom doit faire de 1 à 20 caractères.";
+        }
+        int at = customChosen(p.getUniqueId());
+        for (int i = 0; i < ps.names.size(); i++) {
+            if (i != at && ps.names.get(i).equalsIgnoreCase(n)) {
+                return "Tu as déjà un kit « " + n + " ».";
+            }
+        }
+        ps.names.set(at, n);
+        customChanged(p);
+        return null;
+    }
+
+    /** Supprime le kit perso choisi (il en reste toujours un). */
+    public void deleteCustom(Player p) {
+        Persos ps = persos(p.getUniqueId());
+        int at = customChosen(p.getUniqueId());
+        if (ps.kits.size() <= 1) {
+            ps.kits.getFirst().clear();
+            ps.names.set(0, "Kit 1");
+        } else {
+            ps.kits.remove(at);
+            ps.names.remove(at);
+            ps.chosen = Math.max(0, at - 1);
+        }
+        customChanged(p);
     }
 
     public void customChanged(Player p) {
@@ -643,8 +755,8 @@ public final class Duels implements Listener {
     }
 
     private boolean noCustom(UUID id) {
-        CustomKit c = customs.get(id);
-        return c == null || c.isEmpty();
+        Persos c = customs.get(id);
+        return c == null || c.current().isEmpty();
     }
 
     private static final String HEARTS = "xsmp_coeurs";
@@ -2123,8 +2235,37 @@ public final class Duels implements Listener {
         lastAttacker.remove(id);
     }
 
+    /** Les PV sous le pseudo ne se montrent pas pour un joueur en créatif ou en spectateur. */
+    private static final org.bukkit.NamespacedKey HIDE_HEARTS = new org.bukkit.NamespacedKey("xsmp", "coeurs_caches");
+
+    private static void heartsFor(Player p) {
+        org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.BELOW_NAME_DISTANCE);
+        if (a == null) {
+            return;
+        }
+        boolean hide = p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR;
+        boolean hidden = a.getModifier(HIDE_HEARTS) != null;
+        if (hide && !hidden) {
+            // Distance d'affichage ramenée à 0 : personne ne voit la ligne sous son pseudo
+            a.addTransientModifier(new org.bukkit.attribute.AttributeModifier(HIDE_HEARTS, -1, org.bukkit.attribute.AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        } else if (!hide && hidden) {
+            a.removeModifier(HIDE_HEARTS);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeartsMode(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
+        Player p = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.isOnline()) {
+                heartsFor(p);
+            }
+        });
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        heartsFor(event.getPlayer());
         if (!lobby) {
             return;
         }
@@ -2554,9 +2695,9 @@ public final class Duels implements Listener {
         }
     }
 
-    /** Les cœurs sous le pseudo des joueurs (et sous le nom des bots). */
+    /** Les cœurs sous le pseudo des joueurs (et sous le nom des bots), au lobby comme sur le SMP. */
     boolean heartsShown() {
-        return lobby && plugin.getConfig().getBoolean("duels.coeurs-au-dessus-de-la-tete", true);
+        return plugin.getConfig().getBoolean("duels.coeurs-au-dessus-de-la-tete", true);
     }
 
     private void showHearts() {
@@ -2575,6 +2716,7 @@ public final class Duels implements Listener {
         o.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.BELOW_NAME);
         // Les joueurs déjà là : le jeu ne remet leur score à jour qu'au prochain changement de vie
         for (Player p : Bukkit.getOnlinePlayers()) {
+            heartsFor(p);
             try {
                 o.getScore(p.getName()).setScore((int) Math.ceil(p.getHealth() + p.getAbsorptionAmount()));
             } catch (Exception ignored) {
@@ -2890,9 +3032,27 @@ public final class Duels implements Listener {
             if (!s.getStringList("favoris").isEmpty()) {
                 favorites.put(id, new java.util.LinkedHashSet<>(s.getStringList("favoris")));
             }
-            CustomKit own = CustomKit.parse(s.getString("perso"));
-            if (!own.isEmpty()) {
-                customs.put(id, own);
+            List<Map<?, ?>> named = s.getMapList("persos");
+            if (!named.isEmpty()) {
+                Persos ps = new Persos();
+                for (Map<?, ?> m : named) {
+                    if (ps.kits.size() >= MAX_PERSOS) {
+                        break;
+                    }
+                    Object n = m.get("nom");
+                    Object k = m.get("kit");
+                    ps.names.add(n == null ? ps.freeName() : String.valueOf(n));
+                    ps.kits.add(CustomKit.parse(k == null ? "" : String.valueOf(k)));
+                }
+                ps.chosen = s.getInt("perso-choisi");
+                ps.current();
+                customs.put(id, ps);
+            } else {
+                CustomKit own = CustomKit.parse(s.getString("perso"));
+                if (!own.isEmpty()) {
+                    Persos ps = persos(id);
+                    ps.kits.set(0, own);
+                }
             }
             ConfigurationSection ks = s.getConfigurationSection("kits");
             if (ks != null) {
@@ -2931,7 +3091,7 @@ public final class Duels implements Listener {
             }
         });
         customs.forEach((id, c) -> {
-            if (!c.isEmpty()) {
+            if (!c.trivial()) {
                 ids.add(id);
             }
         });
@@ -2964,8 +3124,19 @@ public final class Duels implements Listener {
             if (!favorites.getOrDefault(id, Set.of()).isEmpty()) {
                 yml.set(base + ".favoris", List.copyOf(favorites.get(id)));
             }
-            if (!noCustom(id)) {
-                yml.set(base + ".perso", customs.get(id).toString());
+            Persos ps = customs.get(id);
+            if (ps != null && !ps.trivial()) {
+                // « perso » : le kit choisi (lu par les anciennes versions) ; « persos » : tous, avec leur nom
+                yml.set(base + ".perso", ps.current().toString());
+                List<Map<String, Object>> named = new ArrayList<>();
+                for (int i = 0; i < ps.kits.size(); i++) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("nom", ps.names.get(i));
+                    m.put("kit", ps.kits.get(i).toString());
+                    named.add(m);
+                }
+                yml.set(base + ".persos", named);
+                yml.set(base + ".perso-choisi", ps.chosen);
             }
             Map<Kit, Map<Integer, Integer>> l = layouts.get(id);
             if (l != null) {
