@@ -1,5 +1,6 @@
 package fr.slipers.xsmp.feature;
 
+import fr.slipers.xsmp.Perms;
 import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.util.Text;
 import org.bukkit.Bukkit;
@@ -40,6 +41,8 @@ public final class Performance implements Listener {
     private final Map<UUID, Integer> baseView = new HashMap<>();
     /** Joueurs AFK dont la distance de vue a été baissée. */
     private final Set<UUID> reduced = new HashSet<>();
+    /** Admins dont la vue est gardée à celle d'origine pendant que la RAM fait baisser celle de leur monde. */
+    private final Set<UUID> fullView = new HashSet<>();
     private BukkitTask task;
     private int highChecks;
     private int lowChecks;
@@ -78,6 +81,13 @@ public final class Performance implements Listener {
             }
         }
         reduced.clear();
+        for (UUID id : new HashSet<>(fullView)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                worldView(p);
+            }
+        }
+        fullView.clear();
     }
 
     // ───────────────────────────── Réglages ─────────────────────────────
@@ -231,6 +241,7 @@ public final class Performance implements Listener {
         if (seconds % 20 == 0) {
             adaptiveCheck();
         }
+        keepAdminsView();
         if (cleanupEnabled() && countdown < 0 && System.currentTimeMillis() >= nextCleanupCheck) {
             nextCleanupCheck = System.currentTimeMillis() + cleanupCheckMinutes() * 60_000L;
             if (groundEntities() >= Math.max(1, cleanupThreshold())) { // 0 : à chaque fois, s'il y a quelque chose au sol
@@ -310,8 +321,50 @@ public final class Performance implements Listener {
 
     // ───────────────────────────── Joueurs AFK ─────────────────────────────
 
+    /** Admins : aucune limite de chunks, ni par la RAM, ni à l'AFK, ni en vol. */
+    public static boolean unlimited(Player p) {
+        return p.hasPermission(Perms.ADMIN);
+    }
+
+    /** Un monde a perdu des chunks de vue à cause de la RAM : les admins qui y sont gardent la vue d'origine. */
+    private void keepAdminsView() {
+        Set<UUID> online = new HashSet<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            UUID id = p.getUniqueId();
+            online.add(id);
+            Integer base = baseView.get(p.getWorld().getUID());
+            if (unlimited(p) && base != null && p.getWorld().getViewDistance() < base) {
+                if (p.getViewDistance() < base) {
+                    try {
+                        p.setViewDistance(base);
+                        p.setSendViewDistance(base);
+                    } catch (RuntimeException e) {
+                        plugin.getLogger().fine("Vue admin impossible pour " + p.getName() + " : " + e.getMessage());
+                    }
+                }
+                fullView.add(id);
+            } else if (fullView.remove(id)) {
+                worldView(p);
+            }
+        }
+        fullView.retainAll(online);
+    }
+
+    /** Rend au joueur la distance de vue de son monde. */
+    private void worldView(Player p) {
+        try {
+            p.setViewDistance(-1);
+            p.setSendViewDistance(-1);
+        } catch (RuntimeException e) {
+            plugin.getLogger().fine("Vue normale impossible pour " + p.getName() + " : " + e.getMessage());
+        }
+    }
+
     /** Appelé par l'AFK : vue réduite tant que le joueur ne bouge pas. */
     public void afkChanged(Player p, boolean afk) {
+        if (afk && unlimited(p)) {
+            return;
+        }
         if (afk && afkEnabled()) {
             int target = afkDistance();
             if (keepFarms()) {
@@ -351,6 +404,7 @@ public final class Performance implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         reduced.remove(event.getPlayer().getUniqueId());
+        fullView.remove(event.getPlayer().getUniqueId());
     }
 
     // ───────────────────────────── Pas de fermes pour les absents ─────────────────────────────

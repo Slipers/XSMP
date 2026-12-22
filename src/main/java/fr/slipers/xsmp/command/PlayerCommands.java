@@ -94,7 +94,7 @@ public final class PlayerCommands implements Listener {
         add(new Entry("carte", List.of("map", "dynmap", "maps"), Material.FILLED_MAP,
                 "Ta carte web : seulement ce que tu as exploré", "[nouveau]", "xsmp.map", new MapCommand(plugin)));
         add(new Entry("claim", List.of("territoire", "terrain"), Material.GREEN_BANNER,
-                "Territoire de ta faction : demander un chunk, voir les bords", "[demander|bords]", "xsmp.claim", new ClaimCommand(plugin)));
+                "Territoire de ta faction : demander un chunk, voir les bords, autoriser un joueur", "[demander|bords|autoriser|retirer|autorises] [joueur]", "xsmp.claim", new ClaimCommand(plugin)));
         add(new Entry("reglement", List.of("regles", "rules"), Material.WRITTEN_BOOK,
                 "Relire le règlement du serveur", "", "xsmp.rules", new RulesCommand(plugin)));
         add(new Entry("home", List.of("maison"), Material.RED_BED,
@@ -105,6 +105,8 @@ public final class PlayerCommands implements Listener {
                 "Poser un home là où on est (ou le déplacer)", "[nom]", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.SET)));
         add(new Entry("delhome", List.of("deletehome", "removehome", "rmhome"), Material.BARRIER,
                 "Supprimer un de ses homes", "<nom>", "xsmp.home", new HomeCommand(plugin, HomeCommand.Mode.DELETE)));
+        add(new Entry("setspawnpoint", List.of("setspawn", "setworldspawnpoint"), Material.RESPAWN_ANCHOR,
+                "Poser le spawn du serveur là où tu es (admins)", "", "xsmp.setspawn", new SetSpawnCommand()));
     }
 
     private void add(Entry entry) {

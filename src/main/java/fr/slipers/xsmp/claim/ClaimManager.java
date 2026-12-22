@@ -273,6 +273,8 @@ public final class ClaimManager implements Listener {
     private final Map<String, List<Pact>> openPacts = new HashMap<>();
     /** Joueurs dont un rituel a été accepté : ils peuvent borner le territoire. */
     private final Map<String, Set<UUID>> surveyors = new HashMap<>();
+    /** Joueurs hors du territoire autorisés à y casser et poser des blocs (/claim autoriser). */
+    private final Map<String, Set<UUID>> trusted = new HashMap<>();
     private final Map<String, Decision> decisions = new HashMap<>();
     private final Map<UUID, Selection> selections = new HashMap<>();
     /** Stade du rituel par territoire : 0 = la prochaine offrande est l'Étoile, n ≥ 1 = palier n. */
@@ -376,6 +378,7 @@ public final class ClaimManager implements Listener {
         requests.clear();
         openPacts.clear();
         surveyors.clear();
+        trusted.clear();
         decisions.clear();
         selections.clear();
         refunds.clear();
@@ -404,6 +407,13 @@ public final class ClaimManager implements Listener {
                 for (String u : s.getStringList("surveyors")) {
                     try {
                         surveyors.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(UUID.fromString(u));
+                    } catch (IllegalArgumentException ignored) {
+                        // ligne invalide
+                    }
+                }
+                for (String u : s.getStringList("trusted")) {
+                    try {
+                        trusted.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(UUID.fromString(u));
                     } catch (IllegalArgumentException ignored) {
                         // ligne invalide
                     }
@@ -565,6 +575,7 @@ public final class ClaimManager implements Listener {
         Set<String> ids = new LinkedHashSet<>(credits.keySet());
         ids.addAll(chunks.keySet());
         ids.addAll(surveyors.keySet());
+        ids.addAll(trusted.keySet());
         ids.addAll(openPacts.keySet());
         ids.addAll(decisions.keySet());
         ids.addAll(stages.keySet());
@@ -578,6 +589,10 @@ public final class ClaimManager implements Listener {
             Set<UUID> s = surveyors.get(id);
             if (s != null && !s.isEmpty()) {
                 y.set(p + "surveyors", s.stream().map(UUID::toString).toList());
+            }
+            Set<UUID> allowed = trusted.get(id);
+            if (allowed != null && !allowed.isEmpty()) {
+                y.set(p + "trusted", allowed.stream().map(UUID::toString).toList());
             }
             Set<UUID> gone = relinquished.get(id);
             if (gone != null && !gone.isEmpty()) {
@@ -894,6 +909,41 @@ public final class ClaimManager implements Listener {
         }
         Faction f = plugin.applications().faction(owner);
         return f == null ? "<gray>[?]</gray>" : f.tag();
+    }
+
+    // ───────────────────────────── Joueurs autorisés ─────────────────────────────
+
+    /** Joueurs autorisés à casser et poser des blocs dans ce territoire, sans en être membres. */
+    public Set<UUID> trusted(String owner) {
+        Set<UUID> s = trusted.get(owner);
+        return s == null ? Set.of() : Set.copyOf(s);
+    }
+
+    public boolean isTrusted(UUID uuid, String owner) {
+        Set<UUID> s = owner == null ? null : trusted.get(owner);
+        return s != null && s.contains(uuid);
+    }
+
+    /** Autorise ce joueur ; faux s'il l'était déjà. */
+    public boolean trust(String owner, UUID uuid) {
+        boolean added = trusted.computeIfAbsent(owner, k -> new LinkedHashSet<>()).add(uuid);
+        if (added) {
+            save();
+        }
+        return added;
+    }
+
+    /** Retire l'autorisation ; faux s'il ne l'avait pas. */
+    public boolean untrust(String owner, UUID uuid) {
+        Set<UUID> s = trusted.get(owner);
+        if (s == null || !s.remove(uuid)) {
+            return false;
+        }
+        if (s.isEmpty()) {
+            trusted.remove(owner);
+        }
+        save();
+        return true;
     }
 
     public List<UUID> members(String owner) {
@@ -1964,6 +2014,11 @@ public final class ClaimManager implements Listener {
         return owner == null || isMember(p.getUniqueId(), owner);
     }
 
+    /** Casser ou poser des blocs : comme canAct, plus les joueurs autorisés par le territoire. */
+    public boolean canBuild(Player p, Block b) {
+        return canAct(p, b) || isTrusted(p.getUniqueId(), ownerId(b));
+    }
+
     private void deny(Player p, Block b) {
         long now = System.currentTimeMillis();
         Long last = lastWarn.get(p.getUniqueId());
@@ -1976,7 +2031,7 @@ public final class ClaimManager implements Listener {
     }
 
     private boolean blocked(Player p, Block b, String what) {
-        if (b == null || !protects(what) || canAct(p, b)) {
+        if (b == null || !protects(what) || ("build".equals(what) ? canBuild(p, b) : canAct(p, b))) {
             return false;
         }
         deny(p, b);
@@ -2026,7 +2081,7 @@ public final class ClaimManager implements Listener {
             event.setCancelled(true);
             return;
         }
-        event.getBlocks().removeIf(state -> !canAct(p, state.getBlock()));
+        event.getBlocks().removeIf(state -> !canBuild(p, state.getBlock()));
     }
 
     /** Supports d'armure, bateaux, wagonnets, cristaux de l'End posés chez un autre. */

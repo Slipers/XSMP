@@ -91,7 +91,7 @@ public final class FlightView {
             int was = pace.getOrDefault(id, 0);
             int now = fast ? Math.max(0, was) + PERIOD : Math.min(0, was) - PERIOD;
             pace.put(id, now);
-            if (on && (reduced.contains(id) ? now > -STOP : now >= START && behind(p, before, at))) {
+            if (on && !Performance.unlimited(p) && (reduced.contains(id) ? now > -STOP : now >= START && behind(p, before, at))) {
                 // Vérifié à chaque passage : l'AFK ou un changement de monde a pu remettre sa vue normale
                 if (p.getViewDistance() > distance()) {
                     set(p, distance());
