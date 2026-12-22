@@ -180,9 +180,10 @@ public final class ClaimMenu extends Screen {
             }
             ClaimManager.Selection sel = claims.selection(id);
             int n = sel == null ? 0 : sel.size();
-            int cost = n * claims.chunkCost();
-            text("<gray>Pour " + tag + " <dark_gray>• <white>" + n + "</white> <gray>chunk(s) <dark_gray>• <gray>coût <white>" + cost + "/" + claims.credits(owner)
-                    + "</white> <gray>crédits");
+            boolean admin = viewer.hasPermission(fr.slipers.xsmp.Perms.ADMIN);
+            int cost = admin ? 0 : n * claims.chunkCost();
+            text("<gray>Pour " + tag + " <dark_gray>• <white>" + n + "</white> <gray>chunk(s) <dark_gray>• " + (admin ? "<gray>admin : sans limite"
+                    : "<gray>coût <white>" + cost + "/" + claims.credits(owner) + "</white> <gray>crédits"));
             if (n == 0) {
                 text("", "<gray>Compas en main, fais un <white>clic droit</white> dans chaque", "<gray>chunk à ajouter (encore un clic = retirer).",
                         "<gray>Les bords s'affichent en " + GOLD + "doré</#ffd27f><gray>, ton territoire en " + GREEN + "vert</#7bed9f><gray>.");

@@ -1121,9 +1121,9 @@ public final class ClaimManager implements Listener {
                 selections.remove(id);
             }
             save();
-            return "<gold>− Chunk " + cx + ", " + cz + " retiré <dark_gray>• " + summary(owner, selections.get(id));
+            return "<gold>− Chunk " + cx + ", " + cz + " retiré <dark_gray>• " + summary(owner, selections.get(id), p);
         }
-        String error = checkAdd(owner, sel, world, cx, cz);
+        String error = checkAdd(owner, sel, world, cx, cz, p.hasPermission(Perms.ADMIN));
         if (error != null) {
             return "<red>✖ " + Text.escape(error);
         }
@@ -1133,16 +1133,24 @@ public final class ClaimManager implements Listener {
         }
         sel.chunks.add(key(cx, cz));
         save();
-        return "<#ffd27f>✚ Chunk " + cx + ", " + cz + " ajouté <dark_gray>• " + summary(owner, sel);
+        return "<#ffd27f>✚ Chunk " + cx + ", " + cz + " ajouté <dark_gray>• " + summary(owner, sel, p);
     }
 
-    private String summary(String owner, Selection sel) {
+    private String summary(String owner, Selection sel, Player p) {
         int n = sel == null ? 0 : sel.size();
+        if (p.hasPermission(Perms.ADMIN)) {
+            return "<white>" + n + "</white> <gray>chunk(s) • admin : sans limite";
+        }
         return "<white>" + n + "</white> <gray>chunk(s) • <white>" + n * chunkCost() + "/" + credits(owner) + "</white> <gray>crédits";
     }
 
     /** Pourquoi ce chunk ne peut pas rejoindre la sélection (null = il peut). */
     public String checkAdd(String owner, Selection sel, String world, int cx, int cz) {
+        return checkAdd(owner, sel, world, cx, cz, false);
+    }
+
+    /** {@code admin} : ni crédits ni limite de chunks, la sélection n'a pas de taille maximale. */
+    public String checkAdd(String owner, Selection sel, String world, int cx, int cz, boolean admin) {
         String error = checkFree(owner, world, cx, cz);
         if (error != null) {
             return error;
@@ -1152,11 +1160,11 @@ public final class ClaimManager implements Listener {
         }
         int n = (sel == null ? 0 : sel.size()) + 1;
         int have = credits(owner);
-        if (n * chunkCost() > have) {
+        if (!admin && n * chunkCost() > have) {
             return have < chunkCost() ? "Plus assez de crédits : accomplis le rituel de l'Étoile." : "Pas assez de crédits pour un chunk de plus (" + have + ").";
         }
         int max = maxChunks();
-        if (max > 0 && size(owner) + pendingChunks(owner) + n > max) {
+        if (!admin && max > 0 && size(owner) + pendingChunks(owner) + n > max) {
             return "Limite de " + max + " chunks atteinte.";
         }
         if (adjacent()) {
@@ -1242,12 +1250,14 @@ public final class ClaimManager implements Listener {
             }
             return gone.size() + " chunk(s) ne sont plus libres" + (dryRun ? "." : " : retirés de ta sélection, vérifie-la puis renvoie-la.");
         }
-        int cost = sel.size() * chunkCost();
+        // Admins : sélection illimitée, sans crédits ni limite de chunks
+        boolean admin = p.hasPermission(Perms.ADMIN);
+        int cost = admin ? 0 : sel.size() * chunkCost();
         if (cost > credits(owner)) {
             return "Il faut " + cost + " crédits, " + (isPersonal(owner) ? "tu en as " : "ta faction en a ") + credits(owner) + ".";
         }
         int max = maxChunks();
-        if (max > 0 && size(owner) + sel.size() > max) {
+        if (!admin && max > 0 && size(owner) + sel.size() > max) {
             return "Limite de " + max + " chunks : retire " + (size(owner) + sel.size() - max) + " chunk(s).";
         }
         if (adjacent() && !connected(sel.chunks, claimedIn(owner, sel.world))) {
