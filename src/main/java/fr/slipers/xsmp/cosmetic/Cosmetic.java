@@ -18,6 +18,12 @@ public enum Cosmetic {
     CROWN("Couronne royale", Slot.HEAD, 900, "couronne_royale"),
     HALO("Auréole lumineuse", Slot.HEAD, 500, "aureole"),
     LANTERN("Lanterne-luciole", Slot.PET, 800, "lanterne_luciole"),
+    CHOUETTE("Chouette", 1000, 0.72f, "Elle vole près de ton épaule."),
+    RENARD("Renard", 1200, 0.92f, "Il trotte à côté de toi."),
+    GOLEM("Mini-golem", 1500, 0.72f, "Il te suit partout, à son rythme."),
+    DRAGONNET("Dragonnet", 2500, 0.78f, "Il bat des ailes au-dessus de ton épaule."),
+    /** Il ne s'achète pas : le vrai le laisse à ceux qui l'ont vaincu. */
+    ARPENTEUR("Mini-Arpenteur", 0, 0.62f, "Bats l'Arpenteur Spectral, au rituel ou au bout d'un donjon."),
     PETALS("Pétales de cerisier", Slot.TRAIL, 400, Material.PINK_PETALS, Particle.CHERRY_LEAVES),
     SNOW("Flocons de neige", Slot.TRAIL, 400, Material.SNOWBALL, Particle.SNOWFLAKE),
     SPARKS("Étincelles", Slot.TRAIL, 600, Material.FIREWORK_STAR, Particle.FIREWORK),
@@ -42,6 +48,9 @@ public enum Cosmetic {
     public final String label;
     public final Slot slot;
     public final int price;
+    /** Une phrase sur lui (compagnons), et sa taille en jeu. */
+    public final String about;
+    private final float size;
     /** Modèle du pack (tenues), ou icône du jeu et particule (traînées). */
     private final String model;
     private final Material icon;
@@ -54,6 +63,20 @@ public enum Cosmetic {
         this.model = model;
         this.icon = null;
         this.particle = null;
+        this.about = null;
+        this.size = 1;
+    }
+
+    /** Un compagnon 3D animé (son modèle : {@code pet_<nom>} ; sa case : {@code objet/compagnon_<nom>}). */
+    Cosmetic(String label, int price, float size, String about) {
+        this.label = label;
+        this.slot = Slot.PET;
+        this.price = price;
+        this.model = "objet/compagnon_" + name().toLowerCase(Locale.ROOT) + "/root";
+        this.icon = null;
+        this.particle = null;
+        this.about = about;
+        this.size = size;
     }
 
     Cosmetic(String label, Slot slot, int price, Material icon, Particle particle) {
@@ -63,6 +86,8 @@ public enum Cosmetic {
         this.model = null;
         this.icon = icon;
         this.particle = particle;
+        this.about = null;
+        this.size = 1;
     }
 
     /** Porté comme un chapeau (vu à la place du casque) plutôt qu'en objet qui suit le joueur. */
@@ -72,6 +97,20 @@ public enum Cosmetic {
 
     public boolean trail() {
         return slot == Slot.TRAIL;
+    }
+
+    /** Le modèle animé de ce compagnon, ou null (la lanterne n'est qu'un objet qui flotte). */
+    public String rig() {
+        return about == null ? null : "pet_" + name().toLowerCase(Locale.ROOT);
+    }
+
+    public float size() {
+        return size;
+    }
+
+    /** Il se gagne en jeu, il ne s'achète pas. */
+    public boolean earned() {
+        return price == 0;
     }
 
     /** Son objet : le modèle du pack, ou l'icône d'une traînée. Marqué : jamais un vrai objet (voir {@link #FAKE}). */

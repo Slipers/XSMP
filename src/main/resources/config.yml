@@ -492,7 +492,7 @@ claims:
       - NETHERITE_INGOT:16
     # Crédits de territoire donnés par chaque palier
     credits-per-tier: 1
-    # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, Le Géomètre Déchu),
+    # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, L'Arpenteur Spectral),
     # selon le nombre de membres présents. Si tous tombent ou s'éloignent, l'offrande est perdue.
     battle: true
     # Taille des vagues en % (25 à 400). À 100 % avec 2 joueurs : 24 mobs en vague 1, 27 en vague 2, puis 8 serviteurs
@@ -559,6 +559,30 @@ duels:
   ralenti: true
   # Les points de vie sous le pseudo des joueurs (et sous le nom des bots), sur le lobby et le SMP.
   coeurs-au-dessus-de-la-tete: true
+
+
+# ── Donjons (sur le SMP, /donjon) ─────────────────────────────────
+donjons:
+  enabled: true
+  # Donjons ouverts en même temps, et joueurs au plus dans chacun
+  max-en-meme-temps: 4
+  joueurs-max: 5
+
+# ── Mini-jeux du lobby (/minijeux) : Spleef, TNT Run, parkour, élytres ──
+minijeux:
+  enabled: true
+
+# ── Armure de Doom (/doom) ────────────────────────────────────────
+doom:
+  # Chances de trouver des fragments dans les coffres de donjon, en % (100 = normal, 200 = deux fois plus)
+  chance-fragments: 100
+  # L'éclair de l'armure touche aussi les joueurs
+  pvp: true
+  # Propulsion, arrêt sur place, piqué et grand bond permis en plein combat contre un joueur
+  vol-en-combat: false
+  # En vol, l'énergie ne se recharge qu'avec le charbon de l'inventaire : ce que rend un charbon, sur 100
+  # (20 = 5 s de propulsion ; un bloc de charbon en vaut 9)
+  energie-par-charbon: 20
 
 messages:
   prefix: "<gradient:#ffb347:#ff5e62><bold>XSMP</bold></gradient> <dark_gray>»</dark_gray> "

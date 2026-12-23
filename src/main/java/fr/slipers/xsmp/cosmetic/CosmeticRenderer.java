@@ -2,6 +2,7 @@ package fr.slipers.xsmp.cosmetic;
 
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.doom.DoomPiece;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
@@ -66,6 +67,8 @@ public final class CosmeticRenderer implements Listener {
     private final Map<UUID, Location> last = new HashMap<>();
     /** Qui voit le faux chapeau de qui (le porteur, puis ceux qui le voient). */
     private final Map<UUID, Set<UUID>> hats = new HashMap<>();
+    /** Le compagnon 3D de chacun. */
+    private final Map<UUID, Pet> pets = new HashMap<>();
     private final Map<Cosmetic, ItemStack> items = new EnumMap<>(Cosmetic.class);
     /** Traînées d'un monde figé (voir {@link #puff}) et le tick où elles s'effacent. */
     private final Map<TextDisplay, Long> puffs = new HashMap<>();
@@ -97,6 +100,8 @@ public final class CosmeticRenderer implements Listener {
         rigs.clear();
         selfRigs.values().forEach(CosmeticRig::remove);
         selfRigs.clear();
+        pets.values().forEach(Pet::remove);
+        pets.clear();
         mountAt.clear();
         selfMountAt.clear();
         for (UUID owner : List.copyOf(hats.keySet())) {
@@ -149,6 +154,9 @@ public final class CosmeticRenderer implements Listener {
      * d'une cinématique, spectateur d'un autre.
      */
     private static boolean filmed(Player p) {
+        if (Emotes.seated(p)) {
+            return false; // assis, ou filmé avec son double : son compagnon reste avec lui
+        }
         return p.getFlySpeed() == 0 || p.hasPotionEffect(PotionEffectType.BLINDNESS) || p.getSpectatorTarget() != null
                 || p.getVehicle() instanceof org.bukkit.entity.Display || p.getVehicle() instanceof org.bukkit.entity.ArmorStand
                 || p.getVehicle() instanceof org.bukkit.entity.Interaction;
@@ -174,7 +182,7 @@ public final class CosmeticRenderer implements Listener {
             if (shown) {
                 // Le chapeau et la couronne passent par le casque (voir dress), les traînées par des particules
                 for (Cosmetic c : w.worn.values()) {
-                    if (!c.trail() && (!c.worn() || mob != null)) {
+                    if (!c.trail() && c.rig() == null && (!c.worn() || mob != null)) {
                         follow.add(c);
                     }
                 }
@@ -192,6 +200,9 @@ public final class CosmeticRenderer implements Listener {
             if (shown) {
                 trail(p, w, v);
             }
+            Emote emote = plugin.emotes() == null ? null : plugin.emotes().current(p);
+            boolean withPet = shown || plugin.emotes() != null && plugin.emotes().doubled(p) && w != null && cosmetics.visible(id);
+            pet(p, withPet ? w.worn.get(Cosmetic.Slot.PET) : null, emote != null && emote.party);
             if (follow.isEmpty()) {
                 drop(rigs, id);
                 drop(selfRigs, id);
@@ -271,6 +282,13 @@ public final class CosmeticRenderer implements Listener {
                 return true;
             });
         }
+        pets.entrySet().removeIf(e -> {
+            if (online.contains(e.getKey())) {
+                return false;
+            }
+            e.getValue().remove();
+            return true;
+        });
         mountAt.keySet().retainAll(online);
         selfMountAt.keySet().retainAll(online);
         last.keySet().retainAll(online);
@@ -285,6 +303,46 @@ public final class CosmeticRenderer implements Listener {
             e.getKey().remove();
             return true;
         });
+    }
+
+    // ───────────────────────────── Compagnon ─────────────────────────────
+
+    /** Fait vivre le compagnon de ce joueur : jamais pendant un duel ou un mini-jeu (il gênerait), ni quand le monde est figé. */
+    private void pet(Player p, Cosmetic c, boolean party) {
+        UUID id = p.getUniqueId();
+        Pet pet = pets.get(id);
+        if (c == null || c.rig() == null || plugin.duels() != null && plugin.duels().match(id) != null || plugin.miniGames() != null && plugin.miniGames().playing(id) || Bukkit.getServerTickManager().isFrozen()) {
+            if (pet != null) {
+                pets.remove(id).remove();
+            }
+            return;
+        }
+        if (pet == null || pet.kind != c) {
+            if (pet != null) {
+                pet.remove();
+            }
+            pet = new Pet(plugin, c);
+            pets.put(id, pet);
+        }
+        pet.update(p.getLocation(), p.getEyeHeight(), p.isGliding() || p.isFlying() || p.isInsideVehicle() && !Emotes.seated(p), party);
+        if (ticks % 5 == 0) {
+            List<Player> viewers = new ArrayList<>();
+            for (Player o : Bukkit.getOnlinePlayers()) {
+                if (o == p ? !filmed(p) : sees(o, p)) {
+                    viewers.add(o);
+                }
+            }
+            pet.viewers(viewers);
+        }
+    }
+
+    /** Accroupi en regardant son compagnon : une caresse. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSneak(org.bukkit.event.player.PlayerToggleSneakEvent event) {
+        Pet pet = event.isSneaking() ? pets.get(event.getPlayer().getUniqueId()) : null;
+        if (pet != null && pet.watched(event.getPlayer().getEyeLocation())) {
+            pet.cheer();
+        }
     }
 
     /**
@@ -330,7 +388,7 @@ public final class CosmeticRenderer implements Listener {
     /** Une petite étincelle au-dessus de la couronne ou du chapeau, de temps en temps (vue par les autres). */
     private void sparkle(Player p, Cosmetics.Wallet w) {
         Cosmetic head = w.worn.get(Cosmetic.Slot.HEAD);
-        if (head == null || !head.worn() || ThreadLocalRandom.current().nextInt(3) != 0) {
+        if (head == null || !dressed(p) || ThreadLocalRandom.current().nextInt(3) != 0) {
             return;
         }
         ThreadLocalRandom r = ThreadLocalRandom.current();
@@ -424,7 +482,9 @@ public final class CosmeticRenderer implements Listener {
             return;
         }
         Cosmetics.Wallet w = cosmetics.wallet(owner.getUniqueId());
-        Cosmetic head = w != null && mob(owner) == null && shown(owner) ? w.worn.get(Cosmetic.Slot.HEAD) : null;
+        // Le masque de Doom se voit toujours : il passe avant un chapeau
+        boolean mask = DoomPiece.of(owner.getInventory().getHelmet()) != null;
+        Cosmetic head = w != null && !mask && mob(owner) == null && shown(owner) ? w.worn.get(Cosmetic.Slot.HEAD) : null;
         fake(owner, EquipmentSlot.HEAD, hats, head != null && head.worn() ? item(head) : null);
     }
 
@@ -568,6 +628,10 @@ public final class CosmeticRenderer implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         drop(rigs, id);
         drop(selfRigs, id);
+        Pet pet = pets.remove(id);
+        if (pet != null) {
+            pet.remove();
+        }
         mountAt.remove(id);
         selfMountAt.remove(id);
         hats.remove(id);

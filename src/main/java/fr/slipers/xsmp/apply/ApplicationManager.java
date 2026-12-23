@@ -417,6 +417,7 @@ public final class ApplicationManager implements Listener {
         if (f.isWilderness()) {
             return;
         }
+        List<UUID> members = members(f).stream().map(Application::uuid).toList();
         plugin.claims().factionDeleted(f.id());
         Map<String, Faction> copy = new LinkedHashMap<>(factions);
         copy.remove(f.id());
@@ -425,6 +426,9 @@ public final class ApplicationManager implements Listener {
             if (f.id().equals(a.faction())) {
                 a.faction(null);
             }
+        }
+        if (plugin.factions() != null) {
+            plugin.factions().dissolve(f.id(), members);
         }
         saveForm();
         saveData();

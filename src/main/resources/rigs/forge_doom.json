@@ -1,0 +1,1 @@
+{"name":"forge_doom","path":"rig/forge_doom","bones":[{"name":"root","parent":null,"pos":[0,0,0],"rot":[0,0,0],"scale":2.20877,"model":true},{"name":"core","parent":"root","pos":[0,46,0],"rot":[0,0,0],"scale":1,"model":true}]}

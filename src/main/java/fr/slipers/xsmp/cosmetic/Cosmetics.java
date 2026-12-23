@@ -252,6 +252,7 @@ public final class Cosmetics implements Listener {
             // Le SMP vient de recevoir ce joueur : il veut son compte à jour (ce qu'il porte)
             case "sync" -> pushState(id);
             case "visible" -> setVisible(id, b.get("value").getAsBoolean());
+            case "grant" -> give(id, name, Cosmetic.parse(b.get("cosmetic").getAsString()));
             case "admin" -> adminSet(id, name, b.get("value").getAsLong(), b.get("relative").getAsBoolean());
             default -> {
             }
@@ -317,6 +318,9 @@ public final class Cosmetics implements Listener {
         if (w.owned.contains(c)) {
             return null;
         }
+        if (c.earned()) {
+            return c.about;
+        }
         if (w.coins < c.price) {
             return "Il te manque " + (c.price - w.coins) + " XCoins.";
         }
@@ -325,6 +329,34 @@ public final class Cosmetics implements Listener {
         w.worn.put(c.slot, c);
         changed(p.getUniqueId());
         return null;
+    }
+
+    /**
+     * Un cosmétique gagné en jeu. Vrai s'il ne l'avait pas encore, d'après ce que sait ce serveur ; le lobby, qui tient les
+     * comptes, est prévenu à chaque fois (il a pu manquer la première).
+     */
+    public boolean grant(Player p, Cosmetic c) {
+        UUID id = p.getUniqueId();
+        boolean fresh = give(id, p.getName(), c);
+        if (!authority()) {
+            JsonObject b = new JsonObject();
+            b.addProperty("kind", "grant");
+            b.addProperty("player", id.toString());
+            b.addProperty("name", p.getName());
+            b.addProperty("cosmetic", c.name());
+            toLobby(b);
+        }
+        return fresh;
+    }
+
+    private boolean give(UUID id, String name, Cosmetic c) {
+        Wallet w = walletOf(id, name);
+        if (c == null || !w.owned.add(c)) {
+            return false;
+        }
+        w.worn.putIfAbsent(c.slot, c);
+        changed(id);
+        return true;
     }
 
     /** Porte ce cosmétique (il remplace celui du même emplacement), ou l'enlève. */

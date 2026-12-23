@@ -60,7 +60,7 @@ public final class RitualBook {
             pages.add("L'étoile s'élève, les quatre piliers s'éveillent un à un...\n\nMais l'autel se défend : ses " + GOLD + "gardiens</#8a5a00> surgissent. "
                     + "Restez près de lui et défendez l'offrande.");
             pages.add(H + "Les gardiens</bold></dark_purple>\n\nTrois vagues :\n" + SOFT + "•</dark_gray> les morts ;\n" + SOFT + "•</dark_gray> les gardiens d'acier ;\n"
-                    + SOFT + "•</dark_gray> " + GOLD + "Le Géomètre Déchu</#8a5a00>, colosse de quartz et de cuivre.\n\n"
+                    + SOFT + "•</dark_gray> " + GOLD + "L'Arpenteur Spectral</#8a5a00>, le tout premier géomètre.\n\n"
                     + "<dark_red>Si tous tombent, l'offrande est perdue.");
             pages.add("Vainquez-les : le ciel scelle le pacte.\n\nTa faction reçoit " + GOLD + s.creditsPerItem() + " crédits</#8a5a00>, et celui qui a jeté "
                     + "l'étoile le " + GOLD + "Compas du Géomètre</#8a5a00>.");

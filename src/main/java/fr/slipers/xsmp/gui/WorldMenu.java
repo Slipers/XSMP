@@ -54,16 +54,39 @@ abstract class WorldMenu {
     /** Pixels de police → blocs, pour un texte d'échelle 1. */
     private static final double PX = 0.025;
     private static final double CURSOR_SCALE = 0.3;
-    private static final double CURSOR_Z = 0.3;
+    /** Devant les personnages posés sur le panneau, bras tendus compris. */
+    private static final double CURSOR_Z = 0.66;
     private static final Color CLEAR = Color.fromARGB(0, 0, 0, 0);
     private static final int RESERVE_TEXTS = 40;
     private static final int RESERVE_ITEMS = 6;
     private static final Transformation HIDDEN = new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(), new Quaternionf());
     static final Color WHITE = Color.fromARGB(255, 255, 255, 255);
 
-    /** Zone cliquable : un rectangle du panneau, son fond et son cadre (changés au survol), son action. */
-    private record Hot(double x, double y, double w, double h, Runnable action, TextDisplay fill, TextDisplay frame,
-                       Color normal, Color hover, Color frameColor, String tip, boolean diamond) {
+    /** Zone cliquable : un rectangle du panneau, ce qui change quand la flèche passe dessus, son action. */
+    private static final class Hot {
+        final double x;
+        final double y;
+        final double w;
+        final double h;
+        final Runnable action;
+        final Consumer<Boolean> style;
+        final String tip;
+        final boolean diamond;
+        /** Ce qui grandit avec elle au survol, et sa place au repos. */
+        Map<Display, Transformation> group = Map.of();
+        double growth;
+
+        Hot(double x, double y, double w, double h, Runnable action, Consumer<Boolean> style, String tip, boolean diamond) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.action = action;
+            this.style = style;
+            this.tip = tip;
+            this.diamond = diamond;
+        }
+
         boolean contains(double px, double py, double margin) {
             if (diamond) {
                 // Losange : w est sa diagonale
@@ -94,9 +117,18 @@ abstract class WorldMenu {
     /** Rien autour (la grotte du menu) : toutes les tailles tiennent. */
     private boolean free;
     private final List<Display> entities = new ArrayList<>();
-    /** Éléments en mouvement depuis le dernier dessin (voir {@link #glide}) : où chacun part et où il arrive. */
-    private final Map<Display, Transformation[]> glides = new java.util.LinkedHashMap<>();
+    /** Un mouvement : d'où, vers où, après combien de ticks, et si l'élément apparaît en fondu. */
+    private record Glide(Transformation from, Transformation to, int delay, boolean fade) {
+    }
+
+    /** Éléments en mouvement depuis le dernier dessin (voir {@link #glide}). */
+    private final Map<Display, Glide> glides = new java.util.LinkedHashMap<>();
     private int glideTick;
+    /** La profondeur de chaque élément du dessin. */
+    private final Map<Display, Double> depths = new HashMap<>();
+    /** Images qui tournent sur elles-mêmes (voir {@link #spin}). */
+    private final List<Spin> spins = new ArrayList<>();
+    private int spinTick;
     /** Éléments des dessins précédents, cachés, prêts à resservir. */
     private final List<Display> spare = new ArrayList<>();
     private final List<Hot> hots = new ArrayList<>();
@@ -106,6 +138,10 @@ abstract class WorldMenu {
     private TextDisplay tipLine;
     private String tipDefault = "";
     private TextDisplay cursor;
+    /** Menu fermé : le clic qui l'a fermé (départ en partie) ne doit plus rien redessiner. */
+    private boolean closed;
+    /** Éléments de la couche du dessus (voir {@link #OVER}). */
+    private final java.util.Set<Display> over = new java.util.HashSet<>();
     private double cx;
     private double cy;
     private float lastYaw;
@@ -190,6 +226,11 @@ abstract class WorldMenu {
     }
 
     /** Le point (x, y) du panneau, à la profondeur z, tourné vers l'œil (pour poser une entité devant le panneau). */
+    /** Orientation, depuis {@code at}, pour regarder l'œil. */
+    final float toward(Location at) {
+        return (float) Math.toDegrees(Math.atan2(at.getX() - eyeVec.getX(), eyeVec.getZ() - at.getZ()));
+    }
+
     final Location place(double x, double y, double z) {
         return at(x, y, z, textYaw);
     }
@@ -207,18 +248,23 @@ abstract class WorldMenu {
      * neuf n'apparaît qu'un tick après la disparition de l'ancien (le panneau clignotait à chaque onglet).
      */
     final void render() {
+        if (closed) {
+            return;
+        }
         // Tout ce qui change part d'un coup, appliqué par le client dans la même image
         Camera.bundleTick(viewer);
         spare.addAll(entities);
-        // Le client dessine les éléments dans l'ordre où il les a reçus : chaque élément reprend le plus ancien
-        // libre, pour que le fond soit toujours dessiné avant ce qui est devant (sinon un survol translucide
-        // « perce » le fond et paraît opaque)
-        spare.removeIf(d -> !d.isValid());
+        // Chaque élément reprend le plus ancien libre : à couche égale, le fond est plus souvent dessiné avant ce qui
+        // est devant (l'ordre sûr, c'est celui des deux couches, voir OVER)
+        spare.removeIf(d -> gone(d));
         spare.sort(java.util.Comparator.comparingInt(Display::getEntityId));
         entities.clear();
         hots.clear();
         texts.clear();
         glides.clear();
+        depths.clear();
+        spins.clear();
+        over.clear();
         hovered = null;
         tipLine = null;
         if (calibrating) {
@@ -230,7 +276,7 @@ abstract class WorldMenu {
         hover(true);
         // Ce qui n'a pas resservi est caché (taille nulle), gardé pour un prochain dessin
         for (Display d : spare) {
-            if (d.isValid()) {
+            if (!gone(d)) {
                 still(d);
                 d.setTransformation(HIDDEN);
             }
@@ -249,11 +295,28 @@ abstract class WorldMenu {
      * ({x, y, taille}, la taille en part de celle du dessin). Le jeu du joueur fait le mouvement lui-même, image par image.
      */
     protected final void glide(Display d, double x, double y, double z, double[] from, double[] to) {
+        glide(d, x, y, z, from, to, 0, false);
+    }
+
+    private void glide(Display d, double x, double y, double z, double[] from, double[] to, int delay, boolean fade) {
         Transformation drawn = d.getTransformation();
         Transformation start = moved(drawn, x, y, z, from, d instanceof ItemDisplay);
-        glides.put(d, new Transformation[]{start, moved(drawn, x, y, z, to, d instanceof ItemDisplay)});
+        glides.put(d, new Glide(start, moved(drawn, x, y, z, to, d instanceof ItemDisplay), delay, fade));
         glideTick = 0;
         d.setTransformation(start);
+        if (fade && d instanceof TextDisplay t) {
+            t.setTextOpacity(FAINT);
+        }
+    }
+
+    /**
+     * Fait apparaître tout ce qui a été dessiné depuis ce repère, en fondu, depuis un point décalé de (dx, dy) et
+     * {@code size} fois sa taille, après {@code delay} ticks.
+     */
+    protected final void appear(int first, double x, double y, double dx, double dy, double size, int delay) {
+        for (Display d : List.copyOf(entities.subList(first, entities.size()))) {
+            glide(d, x, y, depths.getOrDefault(d, 0.02), new double[]{x + dx, y + dy, size}, new double[]{x, y, 1}, delay, true);
+        }
     }
 
     /** Nombre d'éléments dessinés jusqu'ici (repère pour {@link #glideSince}). */
@@ -264,14 +327,63 @@ abstract class WorldMenu {
     /** Fait venir de {@code from} ({x, y, taille}) tout ce qui a été dessiné depuis ce repère, autour de (x, y). */
     protected final void glideSince(int first, double x, double y, double[] from) {
         for (Display d : List.copyOf(entities.subList(first, entities.size()))) {
-            glide(d, x, y, 0.02, from, new double[]{x, y, 1});
+            glide(d, x, y, depths.getOrDefault(d, 0.02), from, new double[]{x, y, 1});
+        }
+    }
+
+    /** Tout ce qui a été dessiné depuis ce repère grandit avec la dernière zone cliquable quand la flèche passe dessus. */
+    protected final void group(int first, double growth) {
+        Hot h = hots.getLast();
+        Map<Display, Transformation> all = new java.util.LinkedHashMap<>();
+        for (Display d : entities.subList(first, entities.size())) {
+            all.put(d, d.getTransformation());
+        }
+        h.group = all;
+        h.growth = growth;
+    }
+
+    private void grow(Hot h, boolean on) {
+        h.group.forEach((d, rest) -> {
+            if (gone(d) || glides.containsKey(d) || spins.stream().anyMatch(s -> s.display == d)) {
+                return;
+            }
+            d.setInterpolationDuration(2);
+            d.setInterpolationDelay(0);
+            d.setTransformation(on ? moved(rest, h.x, h.y, depths.getOrDefault(d, 0.02), new double[]{h.x, h.y, h.growth}, d instanceof ItemDisplay) : rest);
+            dirty.add(d);
+        });
+    }
+
+    /**
+     * Un élément qui tourne sans fin autour de son centre : {@code degrees} tous les {@code every} ticks, depuis l'angle
+     * {@code from} au tick {@code since}.
+     */
+    private record Spin(Display display, java.util.function.DoubleFunction<Transformation> at, double degrees, int every, int since, double from) {
+    }
+
+    /** L'angle suit l'horloge du menu : un nouveau dessin reprend la rotation là où elle en était. */
+    private double angle(double degrees, int every) {
+        return spinTick * degrees / every;
+    }
+
+    private void advanceSpins() {
+        spinTick++;
+        for (Spin s : spins) {
+            int t = spinTick - s.since;
+            if (gone(s.display) || glides.containsKey(s.display) || t % s.every != 1 && s.every > 1) {
+                continue;
+            }
+            s.display.setInterpolationDuration(s.every);
+            s.display.setInterpolationDelay(0);
+            s.display.setTransformation(s.at.apply(s.from + (t / s.every + 1) * s.degrees));
         }
     }
 
     private Transformation moved(Transformation t, double x, double y, double z, double[] pose, boolean item) {
         float k = (float) pose[2];
         Vector3f shift = new Vector3f(t.getTranslation()).sub(offset(x, y, z, item)).mul(k).add(offset(pose[0], pose[1], z, item));
-        return item ? straight(shift, t.getScale().y() * k, pose[0])
+        boolean leaning = item && Math.abs(t.getRightRotation().y()) > 1e-4;
+        return leaning ? straight(shift, t.getScale().y() * k, pose[0])
                 : new Transformation(shift, t.getLeftRotation(), new Vector3f(t.getScale()).mul(k), t.getRightRotation());
     }
 
@@ -281,24 +393,56 @@ abstract class WorldMenu {
             return;
         }
         glideTick++;
-        boolean soft = glideTick == 1 + GLIDE_FAST;
-        if (glideTick != 1 && !soft) {
-            return;
-        }
-        Camera.bundleTick(viewer);
-        glides.forEach((d, t) -> {
-            if (!d.isValid()) {
-                return;
+        boolean told = false;
+        for (var i = glides.entrySet().iterator(); i.hasNext(); ) {
+            var e = i.next();
+            Display d = e.getKey();
+            Glide t = e.getValue();
+            boolean soft = glideTick == 1 + t.delay + GLIDE_FAST;
+            if (glideTick != 1 + t.delay && !soft) {
+                continue;
             }
-            d.setInterpolationDuration(soft ? GLIDE_SOFT : GLIDE_FAST);
-            d.setInterpolationDelay(0);
-            d.setTransformation(soft ? t[1] : new Transformation(
-                    new Vector3f(t[0].getTranslation()).lerp(t[1].getTranslation(), GLIDE_PART), new Quaternionf(t[0].getLeftRotation()).slerp(t[1].getLeftRotation(), GLIDE_PART),
-                    new Vector3f(t[0].getScale()).lerp(t[1].getScale(), GLIDE_PART), new Quaternionf(t[0].getRightRotation()).slerp(t[1].getRightRotation(), GLIDE_PART)));
-        });
-        if (soft) {
-            glides.clear();
+            if (!gone(d)) {
+                if (!told) {
+                    Camera.bundleTick(viewer);
+                    told = true;
+                }
+                d.setInterpolationDuration(soft ? GLIDE_SOFT : GLIDE_FAST);
+                d.setInterpolationDelay(0);
+                d.setTransformation(soft ? t.to : new Transformation(
+                        new Vector3f(t.from.getTranslation()).lerp(t.to.getTranslation(), GLIDE_PART), new Quaternionf(t.from.getLeftRotation()).slerp(t.to.getLeftRotation(), GLIDE_PART),
+                        new Vector3f(t.from.getScale()).lerp(t.to.getScale(), GLIDE_PART), new Quaternionf(t.from.getRightRotation()).slerp(t.to.getRightRotation(), GLIDE_PART)));
+                if (t.fade && d instanceof TextDisplay x) {
+                    x.setTextOpacity(!soft ? MIDWAY : over.contains(x) ? OVER : OPAQUE);
+                }
+            }
+            if (soft) {
+                i.remove();
+            }
         }
+        if (glides.isEmpty() && hovered != null) {
+            grow(hovered, true);
+        }
+    }
+
+    /** Opacités d'un texte qui apparaît : au départ, à mi-chemin, à l'arrivée. */
+    private static final byte FAINT = 30;
+    private static final byte MIDWAY = (byte) 170;
+    private static final byte OPAQUE = -1;
+    /**
+     * Presque opaque (254 sur 255) : le jeu dessine ces textes après tous ceux qui sont opaques. À l'intérieur d'une couche,
+     * l'ordre dépend de l'endroit où chaque image est rangée dans sa mémoire : une lueur dessinée avant le panneau qui est
+     * derrière elle y ferait un trou. Les fonds vont donc dans la première couche, et tout ce qui a des bords translucides
+     * (lueurs, traits, icônes, textes) dans celle-ci.
+     */
+    static final byte OVER = (byte) 254;
+    /** Un trait passe à peine devant son fond. */
+    private static final double EDGE = 0.0006;
+
+    /** Ce texte va dans la couche du dessus. */
+    private void over(TextDisplay d) {
+        d.setTextOpacity(OVER);
+        over.add(d);
     }
 
     /** Un élément qui resservira ailleurs y va d'un coup, sans glisser. */
@@ -319,6 +463,10 @@ abstract class WorldMenu {
         spare.clear();
         hots.clear();
         texts.clear();
+        glides.clear();
+        depths.clear();
+        spins.clear();
+        over.clear();
         hovered = null;
         tipLine = null;
     }
@@ -332,6 +480,7 @@ abstract class WorldMenu {
 
     /** Supprime tout (fermeture). */
     final void clear() {
+        closed = true;
         onClear();
         clearContent();
         if (cursor != null) {
@@ -413,12 +562,16 @@ abstract class WorldMenu {
     }
 
     final void tick() {
+        if (closed) {
+            return;
+        }
         reserve();
         if (recentered > 0) {
             recentered--;
         }
         look(false);
         advanceGlides();
+        advanceSpins();
         if (!calibrating) {
             animate();
         }
@@ -430,6 +583,9 @@ abstract class WorldMenu {
      * partent alors tout de suite chez lui, sans attendre la fin du tick suivant.
      */
     final void look(boolean now) {
+        if (closed) {
+            return;
+        }
         Location loc = viewer.getLocation();
         float dyaw = wrap(loc.getYaw() - lastYaw);
         float dpitch = loc.getPitch() - lastPitch;
@@ -445,7 +601,7 @@ abstract class WorldMenu {
             double perDegree = HEIGHT / 90.0 * speed * accel;
             cx = Math.max(-WIDTH / 2, Math.min(WIDTH / 2, cx + dyaw * perDegree));
             cy = Math.max(-HEIGHT / 2, Math.min(HEIGHT / 2, cy - dpitch * perDegree));
-            if (cursor != null && cursor.isValid()) {
+            if (cursor != null && !gone(cursor)) {
                 cursor.teleport(at(cx, cy, CURSOR_Z, textYaw));
             }
             hover(false);
@@ -477,7 +633,7 @@ abstract class WorldMenu {
 
     final void click() {
         long now = System.currentTimeMillis();
-        if (now - lastClick < 150) {
+        if (closed || now - lastClick < 150) {
             return;
         }
         lastClick = now;
@@ -501,6 +657,9 @@ abstract class WorldMenu {
     }
 
     final void wheel(int direction) {
+        if (closed) {
+            return;
+        }
         if (!calibrating) {
             scroll(direction);
             return;
@@ -533,8 +692,8 @@ abstract class WorldMenu {
                 rect(sx * (w - t / 2), sy * (h - arm / 2), t, arm, 0.01, WHITE);
             }
         }
-        rect(0, 0, 2.3, 0.66, 0.004, Color.fromARGB(255, 18, 18, 18));
-        text(0, 0.19, 0.02, "<white><bold>Taille du menu : " + percent(size) + " %", 0.34);
+        frame(0, 0, 2.3, 0.7, 0.004, Color.fromRGB(0x0e1528), Holo.ICE);
+        text(0, 0.19, 0.02, Holo.title("<white>Taille du menu : " + percent(size) + " %"), 0.42);
         text(0, 0.0, 0.02, "<gray>Tourne la molette jusqu'à ce que les 4 coins\n<gray>blancs touchent les bords de ton écran.", 0.24);
         text(0, -0.2, 0.02, "<white>Molette <gray>: taille   <dark_gray>·</dark_gray>   <white>Clic gauche <gray>: valider", 0.24);
     }
@@ -565,20 +724,33 @@ abstract class WorldMenu {
                 sound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.15f, 2f);
             }
         }
-        if (tipLine != null && tipLine.isValid()) {
+        if (tipLine != null && !gone(tipLine)) {
             retext(tipLine, found != null && found.tip != null ? found.tip : tipDefault);
             dirty.add(tipLine);
         }
     }
 
     private void style(Hot h, boolean on) {
-        if (h.fill != null && h.fill.isValid()) {
-            h.fill.setBackgroundColor(on ? h.hover : h.normal);
-            dirty.add(h.fill);
+        if (h.style != null) {
+            h.style.accept(on);
         }
-        if (h.frame != null && h.frame.isValid()) {
-            h.frame.setBackgroundColor(on ? WHITE : h.frameColor);
-            dirty.add(h.frame);
+        if (!h.group.isEmpty()) {
+            grow(h, on);
+        }
+    }
+
+    /** Change le texte d'un élément au survol (il part tout de suite, avec la flèche). */
+    private void swap(TextDisplay d, Component text) {
+        if (d != null && !gone(d)) {
+            d.text(text);
+            dirty.add(d);
+        }
+    }
+
+    private void paint(TextDisplay d, Color background) {
+        if (d != null && !gone(d)) {
+            d.setBackgroundColor(background);
+            dirty.add(d);
         }
     }
 
@@ -625,11 +797,19 @@ abstract class WorldMenu {
                 : new Vector3f((float) (x * k), (float) (y * k), (float) towardEye);
     }
 
+    /**
+     * Retiré du monde ? Et pas {@code isValid()}, qui dit non aussi tant que le tronçon n'a pas fini de charger : l'élément
+     * est pourtant bien là (sinon, au retour d'un duel, le menu s'affichait parfois sans ses textes).
+     */
+    static boolean gone(org.bukkit.entity.Entity e) {
+        return e.isDead();
+    }
+
     private <T extends Display> T spawn(Location loc, Class<T> type, Consumer<T> setup) {
         // Un élément du dessin d'avant, de la même sorte : déplacé et changé sur place
         for (int i = 0; i < spare.size(); i++) {
             Display old = spare.get(i);
-            if (type.isInstance(old) && old.isValid()) {
+            if (type.isInstance(old) && !gone(old)) {
                 spare.remove(i);
                 T e = type.cast(old);
                 still(e);
@@ -639,6 +819,7 @@ abstract class WorldMenu {
                     t.setShadowed(false);
                     t.setLineWidth(200);
                     t.setAlignment(TextDisplay.TextAlignment.CENTER);
+                    t.setTextOpacity(OPAQUE);
                 }
                 e.teleport(loc);
                 setup.accept(e);
@@ -670,7 +851,7 @@ abstract class WorldMenu {
         Transformation tr = new Transformation(new Vector3f((float) (6 * PX * s), (float) (-9 * PX * s), 0), new Quaternionf(),
                 new Vector3f(s, s, s), new Quaternionf());
         Component glyph = calibrating ? Component.empty() : Component.text("\ue200").font(Glyphs.FONT);
-        if (cursor == null || !cursor.isValid()) {
+        if (cursor == null || gone(cursor)) {
             cursor = spawn(at(cx, cy, CURSOR_Z, textYaw), TextDisplay.class, d -> {
                 d.setBackgroundColor(CLEAR);
                 d.setShadowed(false);
@@ -693,8 +874,8 @@ abstract class WorldMenu {
     }
 
     /**
-     * Rectangle plein, centré en (x, y). Opaque de préférence : le client ne dessine pas les fonds translucides dans
-     * un ordre sûr, et l'un d'eux passé avant ceux de derrière les « perce » (seul le voile du fond l'est).
+     * Rectangle plein, centré en (x, y). Toujours opaque : il est dessiné avec la couche du dessus ({@link #OVER}), dans
+     * un ordre qui n'est pas sûr, et un rectangle translucide cacherait ce qui est derrière lui au lieu de le teinter.
      */
     protected final TextDisplay rect(double x, double y, double w, double h, double z, Color color) {
         return rect(x, y, w, h, z, color, 0);
@@ -725,8 +906,148 @@ abstract class WorldMenu {
             e.setBackgroundColor(color);
             e.setTransformation(tr);
         });
+        return drawn(d, z);
+    }
+
+    private <T extends Display> T drawn(T d, double z) {
         entities.add(d);
+        depths.put(d, z);
         return d;
+    }
+
+    // ───────────────────────────── Kit « Holo » ─────────────────────────────
+
+    /** Image du kit centrée en (x, y), {@code k} fois sa taille naturelle ; ce qui est blanc prend la couleur {@code tint}. */
+    protected final TextDisplay sprite(double x, double y, double z, String name, Color tint, double k) {
+        return sprite(x, y, z, name, tint, k, k);
+    }
+
+    /** La même, étirée séparément en largeur et en hauteur. */
+    protected final TextDisplay sprite(double x, double y, double z, String name, Color tint, double kx, double ky) {
+        Holo.Sprite s = Holo.sprite(name);
+        TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
+            e.setBackgroundColor(CLEAR);
+            e.setLineWidth(4000);
+            e.text(Holo.image(name, tint));
+            e.setTransformation(spriteTransform(x, y, z, s.h() / 8.0, kx, ky, 0));
+        });
+        if (Holo.over(name)) {
+            over(d);
+        }
+        return drawn(d, z);
+    }
+
+    /** Fait tourner sans fin une image du kit déjà dessinée en (x, y), à plat ({@code degrees} toutes les {@code every} ticks). */
+    protected final void spin(TextDisplay d, double x, double y, String name, double k, double degrees, int every) {
+        double z = depths.get(d);
+        double h = Holo.sprite(name).h() / 8.0;
+        double from = angle(degrees, every);
+        d.setTransformation(spriteTransform(x, y, z, h, k, k, from));
+        spins.add(new Spin(d, a -> spriteTransform(x, y, z, h, k, k, a), degrees, every, spinTick, from));
+    }
+
+    /**
+     * Pose un texte-image haut de {@code h} pixels de police, son centre en (x, y). Le jeu met le premier pixel de l'image 9
+     * pixels au-dessus du point d'accroche, et la décale d'un pixel vers la droite.
+     */
+    private Transformation spriteTransform(double x, double y, double z, double h, double kx, double ky, double degrees) {
+        double k = Holo.SCALE * scale(z);
+        Vector3f center = new Vector3f((float) (PX * k * kx), (float) ((9 - h / 2) * PX * k * ky), 0);
+        Quaternionf rot = new Quaternionf().rotateZ((float) Math.toRadians(degrees));
+        return new Transformation(offset(x, y, z, false).sub(rot.transform(center)), rot, new Vector3f((float) (k * kx), (float) (k * ky), 1), new Quaternionf());
+    }
+
+    /** Une bande dessinée : son fond, puis son trait dans la couche du dessus ({@code null} : sans trait). */
+    private record Band(Holo.Strip strip, TextDisplay fill, TextDisplay edge) {
+    }
+
+    private Band strip(double x, double y, double z, Holo.Strip s, Color fill, Color edge) {
+        TextDisplay under = half(x, y, z, s, s.fill(fill));
+        TextDisplay line = edge == null ? null : half(x, y, z + EDGE, s, s.edge(edge));
+        if (line != null) {
+            over(line);
+        }
+        return new Band(s, under, line);
+    }
+
+    private TextDisplay half(double x, double y, double z, Holo.Strip s, Component text) {
+        return drawn(spawn(anchor(textYaw), TextDisplay.class, e -> {
+            e.setBackgroundColor(CLEAR);
+            e.setLineWidth(4000);
+            e.text(text);
+            e.setTransformation(spriteTransform(x, y, z, s.height(), s.sx(), s.sy(), 0));
+        }), z);
+    }
+
+    private void repaint(Band b, Color fill, Color edge) {
+        swap(b.fill, b.strip.fill(fill));
+        if (b.edge != null) {
+            swap(b.edge, b.strip.edge(edge));
+        }
+    }
+
+    /** Bande du kit (btn, sel, info, main), de la taille voulue, avec son fond et son trait. */
+    protected final void bar(double x, double y, double w, double h, double z, String style, Color fill, Color edge) {
+        strip(x, y, z, Holo.strip(style, w, h), fill, edge);
+    }
+
+    /** Grand cadre de verre à coins coupés. */
+    protected final void frame(double x, double y, double w, double h, double z, Color fill, Color edge) {
+        glass(x, y, w, h, z, fill, edge);
+    }
+
+    private static final double CORNER = 32 / Holo.DENSITY;
+
+    /** Les morceaux d'un cadre (haut, milieu, bas), et de quoi changer leurs couleurs. */
+    private Consumer<Color[]> glass(double x, double y, double w, double h, double z, Color fill, Color edge) {
+        double c = Math.min(CORNER, h * 0.4);
+        Holo.Strip[] s = {Holo.piece("cadreh", w, c), Holo.piece("cadrem", w, h - 2 * c), Holo.piece("cadreb", w, c)};
+        double[] at = {y + h / 2 - c / 2, y, y - h / 2 + c / 2};
+        Band[] d = new Band[3];
+        for (int i = 0; i < 3; i++) {
+            d[i] = strip(x, at[i], z, s[i], fill, edge);
+        }
+        return colors -> {
+            for (Band b : d) {
+                repaint(b, colors[0], colors[1]);
+            }
+        };
+    }
+
+    /**
+     * Carte cliquable faite d'une image du kit : {@code name} au repos, {@code name_on} sous la flèche ou si elle est
+     * choisie. Ce qui est dessiné ensuite dessus peut grandir avec elle ({@link #group}).
+     */
+    protected final void hotSprite(double x, double y, double w, double h, String name, Color rest, Color lit, double k, boolean chosen, String tip, Runnable action) {
+        TextDisplay d = sprite(x, y, 0.008, chosen ? name + "_on" : name, chosen ? lit : rest, k);
+        hots.add(new Hot(x, y, w, h, action, on -> swap(d, Holo.image(on || chosen ? name + "_on" : name, on || chosen ? lit : rest)), tip, false));
+    }
+
+    /** Zone cliquable sans dessin : {@code style} dit quoi changer quand la flèche arrive ou part. */
+    protected final void hotArea(double x, double y, double w, double h, Consumer<Boolean> style, String tip, Runnable action) {
+        hots.add(new Hot(x, y, w, h, action, style, tip, false));
+    }
+
+    /** Change le texte d'un élément au survol. */
+    protected final void recolor(TextDisplay d, String mm) {
+        retext(d, mm);
+        dirty.add(d);
+    }
+
+    /** Change la couleur d'une image du kit au survol. */
+    protected final void retint(TextDisplay d, String name, Color tint) {
+        swap(d, Holo.image(name, tint));
+    }
+
+    /** Bouton principal : plein, penché, avec son halo (à poser sur le décor, pas sur un panneau). */
+    protected final void hotMain(double x, double y, double w, double h, Color color, String tip, Runnable action) {
+        Band b = strip(x, y, 0.008, Holo.strip("main", w, h), color, color);
+        Color light = blend(color, WHITE, 0.45);
+        hots.add(new Hot(x, y, w, h, action, on -> repaint(b, on ? light : color, on ? WHITE : color), tip, false));
+    }
+
+    static Color blend(Color a, Color b, double t) {
+        return Color.fromRGB((int) (a.getRed() + (b.getRed() - a.getRed()) * t), (int) (a.getGreen() + (b.getGreen() - a.getGreen()) * t), (int) (a.getBlue() + (b.getBlue() - a.getBlue()) * t));
     }
 
     /** Texte MiniMessage centré en (x, y), éventuellement sur plusieurs lignes (« \n »). */
@@ -745,6 +1066,16 @@ abstract class WorldMenu {
         return text(xRight - w / 2, y, z, mm, scale, 0);
     }
 
+    /** Texte aligné à gauche sur {@code xLeft}. */
+    protected final TextDisplay leftText(double xLeft, double y, double z, String mm, double scale) {
+        return text(xLeft + textWidth(mm, scale) / 2, y, z, mm, scale, 0);
+    }
+
+    /** Texte aligné à gauche, réduit si besoin pour tenir dans {@code maxWidth} unités. */
+    protected final TextDisplay leftFit(double xLeft, double y, double z, String mm, double scale, double maxWidth) {
+        return leftText(xLeft, y, z, mm, fit(mm, scale, maxWidth));
+    }
+
     private TextDisplay text(double x, double y, double z, String mm, double scale, double maxWidth) {
         TextDisplay d = spawn(anchor(textYaw), TextDisplay.class, e -> {
             e.setBackgroundColor(CLEAR);
@@ -752,7 +1083,8 @@ abstract class WorldMenu {
             e.setLineWidth(4000);
             e.setAlignment(TextDisplay.TextAlignment.CENTER);
         });
-        entities.add(d);
+        over(d);
+        drawn(d, z);
         texts.put(d, new double[]{scale, z, maxWidth, x, y});
         retext(d, mm);
         return d;
@@ -761,13 +1093,14 @@ abstract class WorldMenu {
     /** Change le texte d'un élément déjà dessiné (sans tout redessiner). */
     protected final void retext(TextDisplay d, String mm) {
         double[] info = texts.get(d);
-        if (info == null || !d.isValid()) {
+        if (info == null || gone(d)) {
             return;
         }
         double sc = info[2] > 0 ? fit(mm, info[0], info[2]) : info[0];
         int lines = mm.split("\n", -1).length;
         float s = (float) (sc * scale(info[1]));
-        d.text(Text.mm(mm));
+        d.text(Text.mm(Holo.theme(mm)));
+        d.setShadowed(!mm.contains("<font:xsmp:t"));
         Vector3f shift = new Vector3f(0, (float) (-(9 * lines + 1) * PX / 2 * s), 0).add(offset(info[3], info[4], info[1], false));
         d.setTransformation(new Transformation(shift, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
     }
@@ -776,7 +1109,8 @@ abstract class WorldMenu {
     protected final ItemDisplay item(double x, double y, double z, ItemStack stack, double size) {
         // Un bloc est un vrai cube : en vue d'inventaire, son coin arrière s'enfonce d'environ 0,54 fois sa taille. Sans
         // l'avancer d'autant, il passe derrière le fond de sa case et paraît rogné (bloc d'herbe, cible du carrousel).
-        double depth = stack.getType().isBlock() ? z + size * 0.55 : z;
+        // Pareil pour un modèle 3D du pack (chapeau, auréole, compagnon).
+        double depth = stack.getType().isBlock() || stack.hasItemMeta() && stack.getItemMeta().hasItemModel() ? z + size * 0.55 : z;
         double k = scale(depth);
         ItemDisplay d = spawn(anchor(itemYaw), ItemDisplay.class, e -> {
             e.setItemStack(stack);
@@ -784,8 +1118,28 @@ abstract class WorldMenu {
             float s = (float) (size * k);
             e.setTransformation(straight(offset(x, y, depth, true), s, x));
         });
-        entities.add(d);
-        return d;
+        return drawn(d, depth);
+    }
+
+    /**
+     * Un modèle du pack qui tourne lentement sur lui-même, centré en (x, y) et haut d'environ {@code size} unités.
+     * {@code middle} : la hauteur de son milieu, en blocs du modèle ; {@code tall} : sa hauteur, en blocs.
+     */
+    protected final ItemDisplay turning(double x, double y, double z, ItemStack stack, double size, double middle, double tall, double tilt, double start) {
+        double k = scale(z) * size / tall;
+        double from = angle(30, 20);
+        java.util.function.DoubleFunction<Transformation> at = a -> {
+            Quaternionf rot = new Quaternionf().rotateX((float) Math.toRadians(-tilt)).rotateY((float) Math.toRadians(start + a));
+            Vector3f center = rot.transform(new Vector3f(0, (float) (middle * k), 0));
+            return new Transformation(offset(x, y, z, true).sub(center), rot, new Vector3f((float) k), new Quaternionf());
+        };
+        ItemDisplay d = spawn(anchor(itemYaw), ItemDisplay.class, e -> {
+            e.setItemStack(stack);
+            e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            e.setTransformation(at.apply(from));
+        });
+        spins.add(new Spin(d, at, 30, 20, spinTick, from));
+        return drawn(d, z);
     }
 
     /**
@@ -837,34 +1191,46 @@ abstract class WorldMenu {
             e.setTransformation(new Transformation(new Vector3f(0, (float) (-10 * PX / 2 * s), 0).add(offset(x, y, z, false)),
                     new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         });
-        entities.add(d);
-        return d;
+        return drawn(d, z);
     }
 
     /**
-     * Zone cliquable avec un cadre (blanc au survol, aucun si {@code frameColor} est nul) et un fond (changé au
-     * survol). {@code tip} : texte de la ligne d'aide quand on la survole. Le reste (reflets, texte) se pose par-dessus.
+     * Zone cliquable en verre, à coins coupés : son trait et son fond s'éclairent sous la flèche. Un trait blanc
+     * ({@link #WHITE}) la montre comme choisie ; sans trait, seul son fond change. Sans action, c'est une simple information.
+     * {@code tip} : texte de la ligne d'aide quand on la survole. Le reste (texte, icône) se pose par-dessus.
      */
     protected final void hot(double x, double y, double w, double h, Color normal, Color hover, Color frameColor, String tip, Runnable action) {
-        double b = 0.008;
-        TextDisplay frame = frameColor == null ? null : rect(x, y, w + 2 * b, h + 2 * b, 0.004, frameColor);
-        TextDisplay fill = rect(x, y, w, h, 0.008, normal);
-        hots.add(new Hot(x, y, w, h, action, fill, frame, normal, hover, frameColor, tip, false));
+        if (frameColor == null) {
+            TextDisplay fill = rect(x, y, w, h, 0.008, normal);
+            hots.add(new Hot(x, y, w, h, action, on -> paint(fill, on ? hover : normal), tip, false));
+            return;
+        }
+        boolean chosen = frameColor.equals(WHITE);
+        Color edge = chosen ? Holo.PINK : frameColor;
+        Color lit = chosen ? Holo.PINK : action == null ? frameColor : Holo.ICE;
+        if (h > 0.27) {
+            Consumer<Color[]> glass = glass(x, y, w, h, 0.008, normal, edge);
+            hots.add(new Hot(x, y, w, h, action, on -> glass.accept(new Color[]{on ? hover : normal, on ? lit : edge}), tip, false));
+            return;
+        }
+        Band b = strip(x, y, 0.008, Holo.strip(chosen ? "sel" : action == null ? "info" : "btn", w, h), normal, edge);
+        hots.add(new Hot(x, y, w, h, action, on -> repaint(b, on ? hover : normal, on ? lit : edge), tip, false));
     }
 
     /** Petite zone cliquable posée sur une autre (elle passe devant) : son fond n'apparaît qu'au survol. */
     protected final void hotOver(double x, double y, double w, double h, Color hover, String tip, Runnable action) {
         TextDisplay fill = rect(x, y, w, h, 0.014, CLEAR);
-        hots.add(new Hot(x, y, w, h, action, fill, null, CLEAR, hover, null, tip, false));
+        hots.add(new Hot(x, y, w, h, action, on -> paint(fill, on ? hover : CLEAR), tip, false));
     }
 
-    /** Zone cliquable en losange (diagonale {@code diagonal}), cadre blanc au survol si {@code frameColor} n'est pas nul. Renvoie ses éléments : le cadre, puis le fond. */
-    protected final TextDisplay[] hotDiamond(double x, double y, double diagonal, Color normal, Color hover, Color frameColor, String tip, Runnable action) {
-        double b = 0.02;
-        TextDisplay frame = frameColor == null ? null : diamond(x, y, diagonal + 2 * b, 0.004, frameColor);
-        TextDisplay fill = diamond(x, y, diagonal, 0.008, normal);
-        hots.add(new Hot(x, y, diagonal, diagonal, action, fill, frame, normal, hover, frameColor, tip, true));
-        return frame == null ? new TextDisplay[]{fill} : new TextDisplay[]{frame, fill};
+    /** Plaque en losange (diagonale {@code diagonal}) du carrousel ; {@code action} nul : pas cliquable. */
+    protected final TextDisplay plate(double x, double y, double diagonal, Color color, Color lit, boolean chosen, String tip, Runnable action) {
+        double k = diagonal / (152 / Holo.DENSITY);
+        TextDisplay d = sprite(x, y, 0.008, chosen ? "plaque_on" : "plaque", chosen ? lit : color, k);
+        if (action != null) {
+            hots.add(new Hot(x, y, diagonal, diagonal, action, on -> swap(d, Holo.image(on || chosen ? "plaque_on" : "plaque", on || chosen ? lit : color)), tip, true));
+        }
+        return d;
     }
 
     /** Ligne d'aide qui décrit l'élément survolé ({@code fallback} quand rien n'est survolé). */
@@ -877,11 +1243,7 @@ abstract class WorldMenu {
 
     /** Largeur d'un texte en unités du panneau. */
     static double textWidth(String mm, double scale) {
-        int px = 0;
-        for (String line : Text.plain(Text.mm(mm)).split("\n")) {
-            px = Math.max(px, width(line, mm.contains("<bold>") || mm.contains("<b>")));
-        }
-        return px * PX * scale;
+        return Holo.width(mm) * PX * scale;
     }
 
     /** Échelle à utiliser pour que le texte tienne dans {@code maxWidth} unités. */
@@ -890,29 +1252,24 @@ abstract class WorldMenu {
         return w <= maxWidth || w == 0 ? scale : scale * maxWidth / w;
     }
 
-    /** Largeur approximative en pixels dans la police de Minecraft. */
-    static int width(String s, boolean bold) {
-        int w = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            int a;
-            if ("!,.:;|i'¡".indexOf(c) >= 0) {
-                a = 2;
-            } else if ("l`ìíîï".indexOf(c) >= 0) {
-                a = 3;
-            } else if (" It[](){}\"*".indexOf(c) >= 0) {
-                a = 4;
-            } else if ("fk<>".indexOf(c) >= 0) {
-                a = 5;
-            } else if ("@~".indexOf(c) >= 0) {
-                a = 7;
-            } else if (c > 0x2000) {
-                a = 9;
-            } else {
-                a = 6;
-            }
-            w += a + (bold && c != ' ' ? 1 : 0);
+    /** Largeur approximative d'un caractère, en pixels, dans la police de Minecraft. */
+    static int width(int c, boolean bold) {
+        int a;
+        if ("!,.:;|i'¡".indexOf(c) >= 0) {
+            a = 2;
+        } else if ("l`ìíîï".indexOf(c) >= 0) {
+            a = 3;
+        } else if (" It[](){}\"*".indexOf(c) >= 0) {
+            a = 4;
+        } else if ("fk<>".indexOf(c) >= 0) {
+            a = 5;
+        } else if ("@~".indexOf(c) >= 0) {
+            a = 7;
+        } else if (c > 0x2000) {
+            a = 9;
+        } else {
+            a = 6;
         }
-        return w;
+        return a + (bold && c != ' ' ? 1 : 0);
     }
 }

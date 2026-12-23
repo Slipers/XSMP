@@ -97,6 +97,33 @@ commands:
     usage: /<command> <joueur> [kit] [1|3|5]
     aliases: [duels, defi, defier, 1v1]
     permission: xsmp.duel
+  minijeux:
+    description: Mini-jeux au lobby - Spleef, TNT Run, parkour, course en élytres
+    usage: /<command> [rejoindre|inviter|quitter] [joueur]
+    aliases: [minijeu, mj]
+    permission: xsmp.minijeux
+  donjon:
+    description: Donjons (menu, inviter, rejoindre, quitter)
+    usage: /<command> [inviter|rejoindre|quitter] [joueur]
+    aliases: [donjons, dungeon]
+  doom:
+    description: L'armure de Doom - son histoire, sa forge, l'épreuve
+    usage: /doom [journal|trone|epreuve]
+  emote:
+    description: S'asseoir, saluer, applaudir, danser
+    usage: /emote [asseoir|saluer|applaudir|danser|robot|cosaque]
+    aliases: [emotes, émote, assis, danse, danser, saluer]
+    permission: xsmp.emote
+  faction:
+    description: Ta faction - quêtes communes, membres, niveaux, coffre
+    usage: /f [quetes|membres|niveaux|classement|coffre]
+    aliases: [f, factions, quetes]
+    permission: xsmp.faction
+  musee:
+    description: Visiter le musée des premières découvertes
+    usage: /musee
+    aliases: [musée, museum]
+    permission: xsmp.dungeon
   serveur:
     description: Aller sur le SMP (ou un autre serveur du réseau)
     usage: /<command> [serveur]
@@ -230,6 +257,18 @@ permissions:
     default: true
   xsmp.duel:
     description: Peut faire des duels au lobby (/duel)
+    default: true
+  xsmp.minijeux:
+    description: Peut jouer aux mini-jeux (/minijeux)
+    default: true
+  xsmp.dungeon:
+    description: Peut aller dans les donjons (/donjon)
+    default: true
+  xsmp.faction:
+    description: Peut ouvrir le menu de sa faction (/f)
+    default: true
+  xsmp.emote:
+    description: Peut faire des émotes (/emote)
     default: true
   xsmp.sus:
     description: Peut lancer /sus (test de suspicion de triche)

@@ -242,7 +242,8 @@ public final class PlayerSettings implements Listener {
             boolean coords = get(p, Setting.COORDS);
             boolean clock = get(p, Setting.CLOCK);
             // En combat, le bas de l'écran montre le compte à rebours
-            if ((!coords && !clock) || plugin.applications().isWaiting(p) || plugin.combat() != null && plugin.combat().inCombat(p)) {
+            if ((!coords && !clock) || plugin.applications().isWaiting(p) || plugin.combat() != null && plugin.combat().inCombat(p)
+                    || plugin.doom() != null && plugin.doom().powers().gauge(p)) {
                 continue;
             }
             p.sendActionBar(Text.mm(hudLine(p, coords, clock)));

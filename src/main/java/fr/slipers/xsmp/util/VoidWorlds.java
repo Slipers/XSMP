@@ -11,8 +11,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.plugin.Plugin;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Les mondes vides du lobby et des arènes. Après une mise à jour à chaud, les mondes de l'ancienne version sont encore
@@ -22,7 +29,9 @@ import java.util.function.Consumer;
  */
 public final class VoidWorlds implements Listener {
 
-    private static final String[] OURS = {"xsmp_arenes", "xsmp_lobby"};
+    private static final String[] OURS = {"xsmp_arenes", "xsmp_lobby", "xsmp_donjons", "xsmp_minijeux"};
+    /** Celui-ci naît avec ses maps déjà dessinées : on ne le vide pas. */
+    private static final String DRAWN = "xsmp_minijeux";
 
     private final Plugin plugin;
     private boolean warned;
@@ -63,10 +72,40 @@ public final class VoidWorlds implements Listener {
         }, 200L);
     }
 
+    /** Efface le dossier d'un monde fermé. */
+    public static void erase(String name) {
+        if (Bukkit.getWorld(name) != null || Bukkit.getWorlds().isEmpty()) {
+            return;
+        }
+        List<File> dirs = new ArrayList<>();
+        dirs.add(new File(Bukkit.getWorldContainer(), name));
+        File main = Bukkit.getWorlds().getFirst().getWorldFolder();
+        dirs.add(new File(main, "dimensions" + File.separator + "minecraft" + File.separator + name));
+        if (main.getParentFile() != null && main.getParentFile().getName().equals("minecraft")) {
+            dirs.add(new File(main.getParentFile(), name));
+        }
+        for (File dir : dirs) {
+            if (!dir.isDirectory()) {
+                continue;
+            }
+            try (Stream<Path> walk = Files.walk(dir.toPath())) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
+                        // fichier verrouillé : on fera avec
+                    }
+                });
+            } catch (IOException ignored) {
+                // rien à effacer
+            }
+        }
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChunk(ChunkLoadEvent event) {
         World w = event.getWorld();
-        if (!event.isNewChunk() || !ours(w.getName())) {
+        if (!event.isNewChunk() || !ours(w.getName()) || w.getName().startsWith(DRAWN)) {
             return;
         }
         Chunk chunk = event.getChunk();
@@ -94,7 +133,12 @@ public final class VoidWorlds implements Listener {
         }
     }
 
-    private static boolean ours(String name) {
+    /** Un monde vide de XSMP : ni maison, ni carte, ni sauvegarde, ni limite de mobs. */
+    public static boolean ours(World w) {
+        return w != null && ours(w.getName());
+    }
+
+    public static boolean ours(String name) {
         for (String s : OURS) {
             if (name.startsWith(s)) {
                 return true;

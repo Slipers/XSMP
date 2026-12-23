@@ -273,6 +273,19 @@ public final class WorldMenus implements Listener {
         p.playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.5f, 0.8f);
     }
 
+    /** Finalement il ne part pas (partie annulée) : la caméra revient devant le menu et l'écran se rallume. */
+    public void stay(Player p) {
+        Depart d = departs.remove(p.getUniqueId());
+        if (d == null) {
+            return;
+        }
+        d.curtain().remove();
+        Open o = open.get(p.getUniqueId());
+        if (o != null) {
+            o.camera.teleport(d.from());
+        }
+    }
+
     private void departStep(Player p, Open o, Depart d) {
         int t = ++d.step()[0];
         double u = Math.min(1, t / (double) d.total());
@@ -339,6 +352,9 @@ public final class WorldMenus implements Listener {
     }
 
     private String open(Player p, WorldHub.Tab tab, MenuScene.Theme theme) {
+        if (plugin.dungeons() != null && plugin.dungeons().busy(p)) {
+            return plugin.dungeons().halls().in(p) ? "Passe d'abord le portail pour sortir." : "Pas pendant un donjon.";
+        }
         Open current = open.get(p.getUniqueId());
         if (current != null) {
             if (current.menu instanceof WorldHub hub) {
@@ -460,6 +476,14 @@ public final class WorldMenus implements Listener {
             return;
         }
         session.menu.resync();
+        // Assis sur le siège, son jeu lui explique comment en descendre : on l'efface aussitôt
+        for (long t : new long[]{1, 3}) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (open.get(id) == session && p.isOnline()) {
+                    p.sendActionBar(Component.empty());
+                }
+            }, t);
+        }
         // Plus de viseur ni de barre d'XP : son jeu le croit spectateur, et ses clics sont captés à l'arrivée
         // La flèche bouge dès qu'un mouvement de souris arrive, pas seulement au tick suivant
         java.util.concurrent.Executor main = Camera.mainThread();
@@ -582,6 +606,86 @@ public final class WorldMenus implements Listener {
         d.setPersistent(false);
         d.setTeleportDuration(0);
         d.getPersistentDataContainer().set(tag, PersistentDataType.BYTE, (byte) 1);
+    }
+
+    /** Le choix d'un donjon : l'onglet Donjons au SMP, les étapes dans Jouer au lobby. Renvoie la raison si impossible. */
+    public String openDungeons(Player p) {
+        if (!plugin.isLobby()) {
+            return plugin.dungeons() == null || !plugin.dungeons().enabled() ? "Les donjons sont fermés." : open(p, WorldHub.Tab.DUNGEONS);
+        }
+        if (!isOpen(p)) {
+            plugin.lobby().open(p);
+        }
+        onceThere(p, 400, WorldHub::startDungeon);
+        return null;
+    }
+
+    /**
+     * Au lobby, amène le menu sur une de ses pages ; s'il n'est pas encore ouvert (le pack, puis le décor arrivent : jusqu'à
+     * 16 s sur un PC lent), dès qu'il est là. Pas s'il est parti jouer entre-temps.
+     */
+    private void onceThere(Player p, int left, java.util.function.Consumer<WorldHub> page) {
+        if (left > 0 && p.isOnline() && !plugin.lobby().busy(p) && (settling.contains(p.getUniqueId()) || !isOpen(p))) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> onceThere(p, left - 1, page), 1L);
+            return;
+        }
+        Open o = open.get(p.getUniqueId());
+        if (o != null && o.menu instanceof WorldHub hub) {
+            page.accept(hub);
+        }
+    }
+
+    /** Le menu du lobby, sur les mini-jeux. */
+    public void openMiniGames(Player p) {
+        if (!isOpen(p)) {
+            plugin.lobby().open(p);
+        }
+        onceThere(p, 400, WorldHub::startMini);
+    }
+
+    /** La page de l'armure de Doom (SMP). Renvoie la raison si elle ne peut pas s'ouvrir ici. */
+    public String openDoom(Player p) {
+        String no = open(p, WorldHub.Tab.DUNGEONS);
+        if (no != null) {
+            return no;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Open o = open.get(p.getUniqueId());
+            if (o != null && o.menu instanceof WorldHub hub) {
+                hub.startDoom();
+            }
+        }, settling.contains(p.getUniqueId()) ? 24L : 0L);
+        return null;
+    }
+
+    /** L'onglet Faction (SMP), sur cette vue. Renvoie la raison s'il ne peut pas s'ouvrir ici. */
+    public String openFaction(Player p, String view) {
+        String no = open(p, WorldHub.Tab.FACTION);
+        if (no != null) {
+            return no;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Open o = open.get(p.getUniqueId());
+            if (o != null && o.menu instanceof WorldHub hub) {
+                hub.startFaction(view);
+            }
+        }, settling.contains(p.getUniqueId()) ? 1L : 0L);
+        return null;
+    }
+
+    /** Le choix d'une émote (SMP). Renvoie la raison s'il ne peut pas s'ouvrir ici. */
+    public String openEmotes(Player p) {
+        String no = open(p, WorldHub.Tab.PROFILE);
+        if (no != null) {
+            return no;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Open o = open.get(p.getUniqueId());
+            if (o != null && o.menu instanceof WorldHub hub) {
+                hub.startEmotes();
+            }
+        }, settling.contains(p.getUniqueId()) ? 24L : 0L);
+        return null;
     }
 
     /** Ouvre le menu, ou à défaut le menu classique des paramètres (avec la raison dans la barre d'action). */

@@ -91,8 +91,15 @@ public final class XSMPPlugin extends JavaPlugin {
     private fr.slipers.xsmp.net.Network network;
     private fr.slipers.xsmp.lobby.Lobby lobby;
     private fr.slipers.xsmp.duel.Duels duels;
+    private fr.slipers.xsmp.minigame.MiniGames miniGames;
     private fr.slipers.xsmp.duel.Stakes stakes;
     private fr.slipers.xsmp.cosmetic.Cosmetics cosmetics;
+    private fr.slipers.xsmp.relic.Relics relics;
+    private fr.slipers.xsmp.dungeon.Dungeons dungeons;
+    private fr.slipers.xsmp.doom.Doom doom;
+    private fr.slipers.xsmp.museum.Museum museum;
+    private fr.slipers.xsmp.cosmetic.Emotes emotes;
+    private fr.slipers.xsmp.faction.Factions factions;
 
     @Override
     public void onEnable() {
@@ -140,6 +147,7 @@ public final class XSMPPlugin extends JavaPlugin {
         friends.load();
         messages = new fr.slipers.xsmp.social.PrivateMessages(this);
         duels = new fr.slipers.xsmp.duel.Duels(this);
+        miniGames = new fr.slipers.xsmp.minigame.MiniGames(this);
         // Au SMP : les mises ; au lobby : la fenêtre de mise du kit « SMP » (sur des copies)
         stakes = new fr.slipers.xsmp.duel.Stakes(this);
         cosmetics = new fr.slipers.xsmp.cosmetic.Cosmetics(this);
@@ -181,6 +189,14 @@ public final class XSMPPlugin extends JavaPlugin {
         ritual.load();
         homes = new fr.slipers.xsmp.home.HomeManager(this);
         homes.load();
+        if (smp) {
+            relics = new fr.slipers.xsmp.relic.Relics(this);
+            doom = new fr.slipers.xsmp.doom.Doom(this);
+            museum = new fr.slipers.xsmp.museum.Museum(this);
+            emotes = new fr.slipers.xsmp.cosmetic.Emotes(this);
+            factions = new fr.slipers.xsmp.faction.Factions(this);
+            dungeons = new fr.slipers.xsmp.dungeon.Dungeons(this);
+        }
 
         PluginManager pm = getServer().getPluginManager();
         // Partout (lobby et SMP)
@@ -193,6 +209,7 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(friends, this);
         pm.registerEvents(messages, this);
         pm.registerEvents(duels, this);
+        pm.registerEvents(miniGames, this);
         pm.registerEvents(cosmetics, this);
         if (stakes != null) {
             pm.registerEvents(stakes, this);
@@ -235,6 +252,14 @@ public final class XSMPPlugin extends JavaPlugin {
         pm.registerEvents(claims, this);
         pm.registerEvents(compass, this);
         pm.registerEvents(ritual, this);
+        pm.registerEvents(new fr.slipers.xsmp.boss.Creatures(), this);
+        pm.registerEvents(new fr.slipers.xsmp.util.VoidWorlds(this), this);
+        pm.registerEvents(relics, this);
+        pm.registerEvents(emotes, this);
+        pm.registerEvents(factions, this);
+        pm.registerEvents(doom, this);
+        pm.registerEvents(doom.powers(), this);
+        pm.registerEvents(dungeons, this);
         }
 
         PluginCommand xsmp = getCommand("xsmp");
@@ -263,6 +288,7 @@ public final class XSMPPlugin extends JavaPlugin {
         worldMenus.start();
         friends.start();
         duels.start();
+        miniGames.start();
         cosmetics.start();
         if (stakes != null) {
             stakes.start();
@@ -289,6 +315,12 @@ public final class XSMPPlugin extends JavaPlugin {
             map.start();
             ritual.start();
             compass.start();
+            relics.start();
+            doom.start();
+            museum.start();
+            emotes.start();
+            factions.start();
+            dungeons.start();
             restart.startDaily();
             new fr.slipers.xsmp.feature.ServerTuning(this).retire();
             // Ancienne pré-génération (retirée) : on oublie le travail en cours
@@ -344,118 +376,68 @@ public final class XSMPPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (stakes != null) {
-            stakes.shutdown();
-        }
-        if (duels != null) {
-            duels.shutdown();
-        }
-        if (cosmetics != null) {
-            cosmetics.shutdown();
-        }
-        if (lobby != null) {
-            lobby.shutdown();
-        }
-        if (network != null) {
-            network.shutdown();
-        }
-        if (ritual != null) {
-            ritual.shutdown();
-        }
-        if (compass != null) {
-            compass.shutdown();
-        }
+        // D'abord ceux qui sont dans un monde à part : chacun retrouve sa place et ses affaires
+        stop(dungeons, x -> x.shutdown());
+        stop(doom, x -> x.shutdown());
+        stop(museum, x -> x.shutdown());
+        stop(relics, x -> x.shutdown());
+        stop(factions, x -> x.shutdown());
+        stop(stakes, x -> x.shutdown());
+        stop(miniGames, x -> x.shutdown());
+        stop(duels, x -> x.shutdown());
+        stop(emotes, x -> x.shutdown());
+        stop(cosmetics, x -> x.shutdown());
+        stop(lobby, x -> x.shutdown());
+        stop(network, x -> x.shutdown());
+        stop(ritual, x -> x.shutdown());
+        stop(compass, x -> x.shutdown());
         // Ferme les menus XSMP ouverts (leurs clics ne seraient plus gérés)
-        if (friends != null) {
-            friends.shutdown();
-        }
-        if (worldMenus != null) {
-            worldMenus.shutdown();
-        }
+        stop(friends, x -> x.shutdown());
+        stop(worldMenus, x -> x.shutdown());
         fr.slipers.xsmp.gui.Screen.closeAll();
-        if (disguises != null) {
-            disguises.shutdown();
-        }
-        if (inventories != null) {
-            inventories.shutdown();
-        }
-        if (map != null) {
-            map.stop();
-        }
-        if (performance != null) {
-            performance.shutdown();
-        }
-        if (flightView != null) {
-            flightView.shutdown();
-        }
-        if (christmas != null) {
-            christmas.shutdown();
-        }
-        if (chunkLimit != null) {
-            chunkLimit.shutdown();
-        }
-        if (settings != null) {
-            settings.shutdown();
-        }
-        if (profiles != null) {
-            profiles.shutdown();
-        }
-        if (homes != null) {
-            homes.shutdown();
-        }
-        if (vanish != null) {
-            vanish.shutdown();
-        }
-        if (cheatCheck != null) {
-            cheatCheck.shutdown();
-        }
-        if (vocab != null) {
-            vocab.shutdown();
-        }
-        if (mobs != null) {
-            mobs.shutdown();
-        }
-        if (deathChests != null) {
-            deathChests.shutdown();
-        }
-        if (combat != null) {
-            combat.shutdown();
-        }
-        if (tablist != null) {
-            tablist.shutdown();
-        }
-        if (afk != null) {
-            afk.shutdown();
-        }
-        if (ranks != null) {
-            ranks.shutdown();
-        }
-        if (pack != null) {
-            pack.shutdown();
-        }
-        if (restart != null) {
-            restart.shutdown();
-        }
-        if (access != null) {
-            access.shutdown();
-        }
-        if (applications != null) {
-            applications.shutdown();
-        }
-        if (data != null) {
-            data.save();
-        }
-        if (topLuck != null) {
-            topLuck.save();
-        }
-        if (updater != null) {
-            updater.shutdown();
-        }
+        stop(disguises, x -> x.shutdown());
+        stop(inventories, x -> x.shutdown());
+        stop(map, x -> x.stop());
+        stop(performance, x -> x.shutdown());
+        stop(flightView, x -> x.shutdown());
+        stop(christmas, x -> x.shutdown());
+        stop(chunkLimit, x -> x.shutdown());
+        stop(settings, x -> x.shutdown());
+        stop(profiles, x -> x.shutdown());
+        stop(homes, x -> x.shutdown());
+        stop(vanish, x -> x.shutdown());
+        stop(cheatCheck, x -> x.shutdown());
+        stop(vocab, x -> x.shutdown());
+        stop(mobs, x -> x.shutdown());
+        stop(deathChests, x -> x.shutdown());
+        stop(combat, x -> x.shutdown());
+        stop(tablist, x -> x.shutdown());
+        stop(afk, x -> x.shutdown());
+        stop(ranks, x -> x.shutdown());
+        stop(pack, x -> x.shutdown());
+        stop(restart, x -> x.shutdown());
+        stop(access, x -> x.shutdown());
+        stop(applications, x -> x.shutdown());
+        stop(data, x -> x.save());
+        stop(topLuck, x -> x.save());
+        stop(updater, x -> x.shutdown());
         if (discord != null) {
             if (!hotSwapping) {
                 discord.send(DiscordEvent.SERVER_STOP, "🔴 Serveur arrêté", "Le serveur s'est arrêté.");
             }
             discord.shutdown();
+        }
+    }
+
+    /** Arrête cette partie du plugin : une erreur dans l'une n'empêche pas les suivantes de tout ranger. */
+    private <T> void stop(T part, java.util.function.Consumer<T> how) {
+        if (part == null) {
+            return;
+        }
+        try {
+            how.accept(part);
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(java.util.logging.Level.WARNING, "Arrêt de " + part.getClass().getSimpleName() + " : une erreur", e);
         }
     }
 
@@ -696,6 +678,52 @@ public final class XSMPPlugin extends JavaPlugin {
 
     public fr.slipers.xsmp.cosmetic.Cosmetics cosmetics() {
         return cosmetics;
+    }
+
+    /** Mini-jeux (ils se jouent au lobby ; au SMP, la commande y emmène). */
+    public fr.slipers.xsmp.minigame.MiniGames miniGames() {
+        return miniGames;
+    }
+
+    /** Donjons (au SMP seulement : null au lobby). */
+    public fr.slipers.xsmp.dungeon.Dungeons dungeons() {
+        return dungeons;
+    }
+
+    public fr.slipers.xsmp.relic.Relics relics() {
+        return relics;
+    }
+
+    /** L'histoire et l'armure de Doom (au SMP seulement : null au lobby). */
+    public fr.slipers.xsmp.doom.Doom doom() {
+        return doom;
+    }
+
+    /** Le musée des premières découvertes (au SMP seulement : null au lobby). */
+    /** Les émotes (SMP seulement, null au lobby). */
+    public fr.slipers.xsmp.cosmetic.Emotes emotes() {
+        return emotes;
+    }
+
+    /** Les factions : quêtes communes, niveaux, coffre (SMP seulement, sinon null). */
+    public fr.slipers.xsmp.faction.Factions factions() {
+        return factions;
+    }
+
+    public fr.slipers.xsmp.museum.Museum museum() {
+        return museum;
+    }
+
+    /** Ce joueur vient de participer à la mort de l'Arpenteur Spectral : la première fois, un mini-Arpenteur le suit. */
+    public void bossBeaten(Player p) {
+        if (factions != null) {
+            factions.adventure(p, fr.slipers.xsmp.faction.Quest.BOSS, 1);
+        }
+        var c = fr.slipers.xsmp.cosmetic.Cosmetic.ARPENTEUR;
+        if (cosmetics != null && cosmetics.grant(p, c)) {
+            fr.slipers.xsmp.util.Text.send(p, "<prefix><#7fe9ff>Nouveau compagnon</#7fe9ff> <gray>: le <white>" + c.label + "</white> te suit. <dark_gray>Il se change au lobby, onglet Cosmétiques.");
+            p.playSound(p, org.bukkit.Sound.ENTITY_VEX_CHARGE, 0.8f, 0.7f);
+        }
     }
 
     public fr.slipers.xsmp.duel.Duels duels() {

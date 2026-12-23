@@ -370,7 +370,7 @@ public final class ExploredMap implements Listener {
         List<MapWorld> list = new ArrayList<>();
         Map<World.Environment, Integer> seen = new HashMap<>();
         for (World w : Bukkit.getWorlds()) {
-            if (w.getName().equalsIgnoreCase(plugin.applications().worldName())) {
+            if (w.getName().equalsIgnoreCase(plugin.applications().worldName()) || fr.slipers.xsmp.util.VoidWorlds.ours(w)) {
                 continue;
             }
             int n = seen.merge(w.getEnvironment(), 1, Integer::sum);

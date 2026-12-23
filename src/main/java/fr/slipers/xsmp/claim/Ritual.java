@@ -1778,7 +1778,10 @@ public final class Ritual implements Listener {
         }
         RitualBattle.State state = r.fight.tick();
         if (state == RitualBattle.State.WON) {
+            List<Player> victors = r.fight.victors();
             r.fight.end();
+            plugin.relics().spoils(victors, s);
+            victors.forEach(plugin::bossBeaten);
             r.fight = null;
             r.phase = Phase.FINALE;
             r.phaseTick = 0;
@@ -1957,6 +1960,9 @@ public final class Ritual implements Listener {
         int credits = o.credits();
         claims.addPact(r.owner, new ClaimManager.Pact(r.thrower, r.name, o.item().name(), o.amount(), credits, System.currentTimeMillis()));
         claims.advanceStage(r.owner);
+        if (plugin.factions() != null) {
+            plugin.factions().gain(plugin.factions().crew(r.owner), 120);
+        }
         RitualTiers.Offering next = offering(r.owner);
         plugin.getLogger().info("Rituel accompli (" + stageLabel(o) + ") par " + r.name + " pour " + claims.ownerName(r.owner) + " : " + o.amount()
                 + " × " + o.item().name() + " = " + credits + " crédit(s).");

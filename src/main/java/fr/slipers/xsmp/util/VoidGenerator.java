@@ -1,6 +1,7 @@
 package fr.slipers.xsmp.util;
 
 import org.bukkit.HeightMap;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.generator.BlockPopulator;
@@ -38,5 +39,11 @@ public class VoidGenerator extends ChunkGenerator {
     @Override
     public @NotNull List<BlockPopulator> getDefaultPopulators(@NotNull World world) {
         return List.of(CLEAR);
+    }
+
+    /** Un point d'arrivée tout trouvé : sinon, le jeu en cherche un dans le vide et fige le serveur plusieurs secondes. */
+    @Override
+    public Location getFixedSpawnLocation(@NotNull World world, @NotNull Random random) {
+        return new Location(world, 0.5, 80, 0.5);
     }
 }

@@ -186,6 +186,14 @@ public final class RankManager implements Listener {
         applied.put(id, state);
     }
 
+    /** Les autres joueurs le bousculent, ou le traversent (courses des mini-jeux). */
+    public void collisions(Player player, boolean on) {
+        Team team = board().getTeam(teamName(player.getUniqueId()));
+        if (team != null) {
+            team.setOption(Team.Option.COLLISION_RULE, on ? Team.OptionStatus.ALWAYS : Team.OptionStatus.NEVER);
+        }
+    }
+
     /** Retire un pseudo d'emprunt (fin de déguisement) de l'équipe du joueur. */
     public void forgetEntry(Player player, String name) {
         Team team = board().getTeam(teamName(player.getUniqueId()));

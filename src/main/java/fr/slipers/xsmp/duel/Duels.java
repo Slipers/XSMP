@@ -344,7 +344,7 @@ public final class Duels implements Listener {
 
     public record Result(int matchId, Kit kit, int rounds, boolean ranked, boolean won, String scoreline, String opponents,
                          int eloBefore, int eloAfter, int games, List<List<UUID>> teams, Map<UUID, String> names, Map<UUID, String> origins,
-                         long at, String stake, MapPick map, BotLevel bot, UUID botId, FightLine fight, boolean dummy, int comboRecord) {
+                         long at, String stake, MapPick map, BotLevel bot, UUID botId, FightLine fight, boolean dummy, int comboRecord, ArenaTheme arena) {
     }
 
     /** Ses chiffres du duel : dégâts donnés et reçus (en points de vie), critiques, meilleur combo, flèches tirées et touchées. */
@@ -583,7 +583,7 @@ public final class Duels implements Listener {
         Match m = byPlayer.get(id);
         // Fin de duel : encore dans l'arène quelques secondes (titre, résultat), pas de menu du lobby là-bas
         return editing.containsKey(id) || bySpectator.containsKey(id) || m != null && (m.active() || m.state == Match.State.ENDED)
-                || plugin.stakes() != null && plugin.stakes().trading(p);
+                || plugin.stakes() != null && plugin.stakes().trading(p) || plugin.miniGames() != null && plugin.miniGames().playing(id);
     }
 
     public Match match(UUID id) {
@@ -1387,6 +1387,10 @@ public final class Duels implements Listener {
         }
         matches.add(m);
         for (UUID id : m.humans()) {
+            Player human = Bukkit.getPlayer(id);
+            if (human != null && plugin.miniGames() != null) {
+                plugin.miniGames().leave(human);
+            }
             byPlayer.put(id, m);
             queue.remove(id);
             results.remove(id);
@@ -1428,6 +1432,8 @@ public final class Duels implements Listener {
                 Text.send(p, "<prefix>" + reason);
                 if (inArena) {
                     toLobby(p);
+                } else {
+                    plugin.worldMenus().stay(p);
                 }
             }
             sendBackLater(id, m.origins.get(id), 80L);
@@ -1537,7 +1543,7 @@ public final class Duels implements Listener {
                 int cur = k == null ? Tier.START : k.elo;
                 results.put(id, new Result(m.id, m.kit, m.rounds, m.ranked, won, scoreline, m.teamNames(1 - t),
                         e == null ? cur : e[0], cur, k == null ? 0 : k.games(), m.teams, m.names, m.origins, now + (Match.STAY + Cinematic.LEAVE) * 50L, m.pot,
-                        m.map, m.bot == null ? null : m.bot.level, m.bot == null ? null : m.bot.id, fightLine(m, id), m.dummy(), s.comboRecord));
+                        m.map, m.bot == null ? null : m.bot.level, m.bot == null ? null : m.bot.id, fightLine(m, id), m.dummy(), s.comboRecord, m.theme));
             }
         }
         dirty = true;
@@ -1624,16 +1630,39 @@ public final class Duels implements Listener {
 
     /** Les joueurs et spectateurs du duel ne voient plus les autres (ni dans le monde, ni dans la liste Tab). */
     void isolate(Match m) {
-        Set<UUID> group = new HashSet<>(m.participants());
-        group.addAll(m.spectators);
-        for (Player p : m.members()) {
+        isolate(m.members());
+    }
+
+    /** Ces joueurs se voient entre eux, et plus personne d'autre. */
+    public void isolate(Collection<? extends Player> group) {
+        Set<UUID> ids = new HashSet<>();
+        group.forEach(p -> ids.add(p.getUniqueId()));
+        for (Player p : group) {
             for (Player o : Bukkit.getOnlinePlayers()) {
-                if (o != p && !group.contains(o.getUniqueId())) {
+                if (o != p && !ids.contains(o.getUniqueId())) {
                     p.hidePlayer(plugin, o);
                     o.hidePlayer(plugin, p);
                 }
             }
         }
+    }
+
+    /** Il part jouer à un mini-jeu : menu fermé, hors de la file, et son chat n'est plus celui du lobby. */
+    public void enterGroup(Player p, int group) {
+        queue.remove(p.getUniqueId());
+        plugin.worldMenus().forceClose(p);
+        chatGroup.put(p.getUniqueId(), group);
+    }
+
+    /** Fini : il revoit tout le monde et retrouve sa place au lobby ({@code dark} : son écran est déjà noir). */
+    public void leaveGroup(Player p, boolean dark) {
+        toLobby(p, dark);
+    }
+
+    /** Il se déconnecte pendant un mini-jeu : rien de la partie ne reste sur lui. */
+    public void forgetGroup(Player p) {
+        chatGroup.remove(p.getUniqueId());
+        resetPlayer(p);
     }
 
     /** De retour au lobby : il revoit les joueurs du lobby (pas ceux des autres duels). */
@@ -2162,10 +2191,6 @@ public final class Duels implements Listener {
                 }
             }
         }
-        // Le temps qui passe dans le menu (file, compte à rebours du retour)
-        List<UUID> refresh = new ArrayList<>(queue.keySet());
-        results.keySet().stream().filter(id -> returnIn(id) >= 0).forEach(refresh::add);
-        refreshMenus(refresh);
         if (dirty && ticks % 600 == 0) {
             save();
         }

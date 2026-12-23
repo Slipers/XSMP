@@ -406,7 +406,7 @@ public final class ClaimMenu extends Screen {
                     + "</white> sur la magnétite (" + Ritual.stageLabel(next) + ", <white>+" + next.credits() + "</white> crédit" + (next.credits() > 1 ? "s" : "")
                     + "). À plusieurs, vos offrandes s'additionnent.");
             if (ritual.battle()) {
-                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Défendez-la : <white>3 vagues</white> de gardiens, la dernière est <#c792ff>Le Géomètre Déchu</#c792ff>. "
+                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Défendez-la : <white>3 vagues</white> de gardiens, la dernière est <#7fe9ff>L'Arpenteur Spectral</#7fe9ff>. "
                         + "Si vous tombez tous, l'offrande est perdue.");
             }
             steps.add(GOLD + step++ + ".</#ffd27f> <gray>Avec le <white>Compas du Géomètre</white>, choisis tes chunks (<white>" + claims.chunkCost() + "</white> crédit chacun).");

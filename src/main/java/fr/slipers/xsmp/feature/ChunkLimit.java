@@ -373,7 +373,7 @@ public final class ChunkLimit implements Listener {
         if (m instanceof Boss || m instanceof ElderGuardian || m instanceof Warden || m instanceof Allay) {
             return true;
         }
-        if (m.getPersistentDataContainer().has(guardianKey, PersistentDataType.BYTE)) {
+        if (m.getPersistentDataContainer().has(guardianKey, PersistentDataType.BYTE) || fr.slipers.xsmp.boss.Creatures.of(m) != null) {
             return true; // gardien d'un rituel en cours
         }
         EntityEquipment eq = m.getEquipment();
@@ -400,6 +400,9 @@ public final class ChunkLimit implements Listener {
         long now = System.currentTimeMillis();
         Set<ChunkKey> over = new HashSet<>();
         for (World w : Bukkit.getWorlds()) {
+            if (fr.slipers.xsmp.util.VoidWorlds.ours(w)) {
+                continue; // donjons : les vagues sont comptées ailleurs
+            }
             Map<Long, int[]> byChunk = new HashMap<>();
             for (Mob m : w.getEntitiesByClass(Mob.class)) {
                 Location l = m.getLocation();
@@ -537,6 +540,9 @@ public final class ChunkLimit implements Listener {
     public static List<Crowded> crowded(int max) {
         List<Crowded> all = new ArrayList<>();
         for (World w : Bukkit.getWorlds()) {
+            if (fr.slipers.xsmp.util.VoidWorlds.ours(w)) {
+                continue;
+            }
             Map<Long, Tally> byChunk = new HashMap<>();
             for (Mob m : w.getEntitiesByClass(Mob.class)) {
                 Location l = m.getLocation();

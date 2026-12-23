@@ -137,6 +137,9 @@ public final class MobCaps implements Listener {
     public int loaded(Kind kind) {
         int count = 0;
         for (World world : Bukkit.getWorlds()) {
+            if (fr.slipers.xsmp.util.VoidWorlds.ours(world)) {
+                continue;
+            }
             for (LivingEntity entity : world.getLivingEntities()) {
                 if (kind.categories.contains(entity.getSpawnCategory())) {
                     count++;

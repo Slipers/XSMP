@@ -1630,6 +1630,9 @@ public final class ClaimManager implements Listener {
         if (faction == null || faction.isWilderness()) {
             return;
         }
+        if (plugin.factions() != null) {
+            plugin.factions().merge(uuid, faction.id());
+        }
         String from = personalId(uuid);
         String to = faction.id();
         int moved = 0;

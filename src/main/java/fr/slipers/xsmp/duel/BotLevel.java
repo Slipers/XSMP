@@ -74,6 +74,16 @@ public enum BotLevel {
         this.bowError = bowError;
     }
 
+    /** Son apparence : un skin de base du jeu (aucun compte n'est imité). */
+    public io.papermc.paper.datacomponent.item.ResolvableProfile profile() {
+        return Bot.skin(this);
+    }
+
+    /** L'image de ce skin (pour sa tête dans un texte). */
+    public net.kyori.adventure.key.Key face() {
+        return net.kyori.adventure.key.Key.key("entity/player/wide/" + skin);
+    }
+
     /** « Bot difficile ». */
     public String botName() {
         return "Bot " + label.toLowerCase(Locale.ROOT);

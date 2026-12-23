@@ -101,17 +101,17 @@ Au démarrage, le proxy liste les serveurs de `velocity.toml`, mais il ne sait p
 - **Bannissements (LiteBans)** : seulement sur le SMP. Un joueur banni peut encore aller au lobby.
 - **Amis et messages privés** : sur tout le réseau. La liste est gardée par le proxy.
 - **Duels** : au lobby. Stats et kits réorganisés dans `plugins/XSMP/duels.yml` du lobby.
-- **Mises des duels** : sur le SMP (`plugins/XSMP/enjeux.yml`). La copie des inventaires du SMP pour la tuile **SMP** est gardée par le proxy (`plugins/xsmp/inventaires-smp.json`).
+- **Mises des duels** : sur le SMP (`plugins/XSMP/enjeux.yml`). La copie des inventaires du SMP pour la carte **SMP** est gardée par le proxy (`plugins/xsmp/inventaires-smp.json`).
 
 ## Duels
 
 - **Arènes** : `duels.arenes` dans `config.yml` **du lobby**. Par défaut, `plaine` et `oasis` (licence MIT, crédit dans `LICENCE-oasis.txt`). Autres décors possibles : `desert`, `mesa`, `aquatique`, `glace`, `champignons`, `nether`, `end`. Les mondes d'arènes (`world/dimensions/minecraft/xsmp_arenes*` du lobby) sont **effacés et reconstruits à chaque démarrage** : inutile de les sauvegarder.
-- **Duel avec son stuff du SMP** : dans le menu des duels du lobby, la tuile dorée **SMP** (à droite des kits). On choisit les manches, puis **Sans mise** (par défaut) ou **Avec mise**, puis le joueur (il doit être au lobby). Défi seulement, sans file d'attente ni ELO. En commande : `/duel <joueur> smp <1|3|5> [mise]`.
+- **Duel avec son stuff du SMP** : dans le menu des duels du lobby, la carte dorée **SMP** (à droite des kits). On choisit les manches, puis **Sans mise** (par défaut) ou **Avec mise**, puis le joueur (il doit être au lobby). Défi seulement, sans file d'attente ni ELO. En commande : `/duel <joueur> smp <1|3|5> [mise]`.
   - **Sans mise** : chacun se bat avec une copie de son inventaire du SMP, rien n'est perdu.
   - **Avec mise** : une fenêtre d'échange s'ouvre au lobby. Les objets misés sont retirés de l'inventaire du SMP du perdant à sa prochaine venue, et le gagnant reçoit les deux mises en revenant sur le SMP.
-  - La tuile est grisée pour un joueur qui n'a pas encore de stuff sur le SMP. Après la mise à jour, la copie de tout le monde arrive au proxy dès que le SMP a redémarré avec au moins un joueur connecté.
+  - La carte est grisée pour un joueur qui n'a pas encore de stuff sur le SMP. Après la mise à jour, la copie de tout le monde arrive au proxy dès que le SMP a redémarré avec au moins un joueur connecté.
 - **Duels à enjeu depuis le SMP** : `/duel enjeu <joueur>` marche toujours comme avant.
-- **Réglages des mises** : `duels.enjeu` dans `config.yml` **du SMP** (`enabled`, `remboursement-minutes`). Avec `enabled: false`, la tuile SMP ne propose plus que **Sans mise**.
+- **Réglages des mises** : `duels.enjeu` dans `config.yml` **du SMP** (`enabled`, `remboursement-minutes`). Avec `enabled: false`, la carte SMP ne propose plus que **Sans mise**.
 
 ## Mises à jour
 
@@ -141,7 +141,7 @@ Au démarrage, le proxy liste les serveurs de `velocity.toml`, mais il ne sait p
 | Le SMP n'apparaît pas dans le menu du lobby | Le SMP doit être dans `[servers]` de `velocity.toml`, avoir `XSMP.jar` et être allumé. Tant qu'il ne s'est pas présenté, le proxy devine d'après le nom (« lobby » ou « hub » = lobby, tout autre nom = SMP) : un SMP nommé `smp` ou `factions` apparaît donc quand même avec **Rejoindre**. |
 | Impossible de se connecter au proxy, alors qu'il est allumé | Sur Pterodactyl, l'adresse affichée dans la console (*Address*) est l'**alias** du nœud et peut être fausse. Connecte-toi avec l'IP publique de la machine (celle du panel, en général) et le port du proxy, et mets aussi cette IP publique dans `[servers]` de `velocity.toml`, puis redémarre le proxy. |
 | `0 serveur(s) connu(s)` au démarrage du proxy | Normal avant la première connexion d'un joueur : voir l'étape 5. |
-| La tuile SMP reste grisée pour tout le monde | Le proxy est-il à jour ? Le SMP doit avoir tourné une fois avec un joueur connecté depuis la mise à jour. |
+| La carte SMP reste grisée pour tout le monde | Le proxy est-il à jour ? Le SMP doit avoir tourné une fois avec un joueur connecté depuis la mise à jour. |
 
 ## Revenir sans proxy
 

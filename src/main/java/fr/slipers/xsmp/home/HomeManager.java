@@ -513,6 +513,9 @@ public final class HomeManager implements Listener {
         if (plugin.applications().isWaiting(p) || l.getWorld().getName().equals(plugin.applications().worldName())) {
             return "Impossible de poser un home dans la salle d'attente.";
         }
+        if (fr.slipers.xsmp.util.VoidWorlds.ours(l.getWorld())) {
+            return "Impossible de poser un home ici.";
+        }
         if (protectClaims() && !p.hasPermission(Perms.ADMIN) && plugin.claims() != null) {
             String owner = plugin.claims().ownerId(l);
             if (owner != null && !plugin.claims().isMember(p.getUniqueId(), owner)) {

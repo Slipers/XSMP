@@ -1,5 +1,8 @@
 package fr.slipers.xsmp;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import fr.slipers.xsmp.chat.Emojis;
 import fr.slipers.xsmp.rank.Rank;
 import fr.slipers.xsmp.util.Glyphs;
@@ -10,6 +13,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -51,6 +56,36 @@ class PackFontTest {
                     font |= e.getName().equals("assets/xsmp/font/icons.json");
                 }
                 assertTrue(font, "icons.json absent du zip");
+            }
+        }
+    }
+
+    /** Une seule règle oubliée et le jeu refuse toute la police : des carrés à la place des images. */
+    @Test
+    void clientAcceptsEveryFont() throws IOException {
+        List<Path> fonts;
+        try (Stream<Path> all = Files.list(SRC.resolve("pack/assets/xsmp/font"))) {
+            fonts = all.filter(f -> f.toString().endsWith(".json")).toList();
+        }
+        assertTrue(fonts.size() >= 4, "polices : " + fonts);
+        for (Path font : fonts) {
+            for (JsonElement e : JsonParser.parseString(Files.readString(font, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("providers")) {
+                JsonObject p = e.getAsJsonObject();
+                if (!p.get("type").getAsString().equals("bitmap")) {
+                    continue;
+                }
+                String file = p.get("file").getAsString();
+                String what = font.getFileName() + ", " + file;
+                assertTrue(p.get("ascent").getAsInt() <= p.get("height").getAsInt(), what + " : ascent plus grand que height");
+                int rows = p.getAsJsonArray("chars").size();
+                int columns = p.getAsJsonArray("chars").get(0).getAsString().codePointCount(0, p.getAsJsonArray("chars").get(0).getAsString().length());
+                for (JsonElement row : p.getAsJsonArray("chars")) {
+                    assertEquals(columns, row.getAsString().codePointCount(0, row.getAsString().length()), what + " : lignes de longueurs différentes");
+                }
+                Path image = SRC.resolve("pack/assets/xsmp/textures/" + file.substring("xsmp:".length()));
+                assertTrue(Files.isRegularFile(image), image + " introuvable");
+                java.awt.image.BufferedImage i = javax.imageio.ImageIO.read(image.toFile());
+                assertTrue(i.getWidth() / columns <= 256 && i.getHeight() / rows <= 256, what + " : caractère de plus de 256 points");
             }
         }
     }

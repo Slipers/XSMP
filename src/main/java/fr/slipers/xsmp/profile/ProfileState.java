@@ -127,7 +127,7 @@ public final class ProfileState {
 
     // ───────────────────────────── Fichier ─────────────────────────────
 
-    void save(ConfigurationSection s) {
+    public void save(ConfigurationSection s) {
         s.set("inventory", inventory);
         s.set("ender", ender);
         s.set("items", items);
@@ -151,7 +151,7 @@ public final class ProfileState {
         }
     }
 
-    static ProfileState load(ConfigurationSection s) {
+    public static ProfileState load(ConfigurationSection s) {
         ProfileState st = new ProfileState();
         if (s == null) {
             return st;

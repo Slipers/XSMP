@@ -9,7 +9,6 @@ import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
-import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.LivingEntity;
@@ -303,18 +302,23 @@ public final class Match {
         return all;
     }
 
-    boolean isBot(UUID id) {
+    public boolean isBot(UUID id) {
         return bot != null && bot.id.equals(id);
     }
 
     /** Un duel de Training : seul contre un bot (pas un 2 contre 2 complété par un bot). */
-    boolean training() {
+    public boolean training() {
         return bot != null && teams.get(team(bot.id)).size() == 1;
     }
 
     /** Entraînement au combo : le bot est un mannequin qui ne se défend pas. */
-    boolean dummy() {
+    public boolean dummy() {
         return bot != null && bot.dummy;
+    }
+
+    /** Le niveau du bot (null : pas de bot). */
+    public BotLevel level() {
+        return bot == null ? null : bot.level;
     }
 
     /** Où le bot commence chaque manche (à sa place dans son équipe). */

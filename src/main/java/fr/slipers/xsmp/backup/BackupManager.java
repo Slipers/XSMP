@@ -173,7 +173,7 @@ public final class BackupManager {
                 }
                 for (Path file : files) {
                     String fileName = file.getFileName().toString();
-                    if (fileName.equals("session.lock") || file.startsWith(target.getParent())) {
+                    if (fileName.equals("session.lock") || file.startsWith(target.getParent()) || disposable(file)) {
                         continue;
                     }
                     String entryName = (file.startsWith(root) ? root.relativize(file) : folder.getParent().relativize(file))
@@ -196,6 +196,16 @@ public final class BackupManager {
         if (skipped > 0) {
             plugin.getLogger().warning("Sauvegarde : " + skipped + " fichier(s) illisible(s) ignoré(s).");
         }
+    }
+
+    /** Les mondes vides de XSMP (donjons…) sont refaits à chaque démarrage : rien à garder. */
+    private static boolean disposable(Path file) {
+        for (Path part : file) {
+            if (fr.slipers.xsmp.util.VoidWorlds.ours(part.toString())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Garde les "backup.keep" sauvegardes les plus récentes. */

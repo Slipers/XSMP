@@ -1,6 +1,8 @@
 package fr.slipers.xsmp.claim;
 
 import fr.slipers.xsmp.XSMPPlugin;
+import fr.slipers.xsmp.boss.Arpenteur;
+import fr.slipers.xsmp.boss.Field;
 import fr.slipers.xsmp.util.BossBars;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.bossbar.BossBar;
@@ -33,7 +35,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
@@ -56,7 +57,7 @@ import java.util.function.Consumer;
 /**
  * Les gardiens de l'autel : pendant le rituel, trois vagues de plus en plus dures défendent l'offrande — des morts
  * (zombies, squelettes), puis des gardiens d'acier (armurés, vindicateurs, pillards, un ravageur à 3 défenseurs),
- * puis Le Géomètre Déchu. Tout se règle sur le nombre de membres du territoire présents.
+ * puis l'Arpenteur Spectral. Tout se règle sur le nombre de membres du territoire présents.
  */
 final class RitualBattle implements Listener {
 
@@ -73,6 +74,9 @@ final class RitualBattle implements Listener {
     static final int TIMEOUT = 20 * 60 * 10;
     private static final int FIRST_PAUSE = 60;
     private static final int PAUSE = 100;
+    /** Vie du boss pour un défenseur (le Warden en a 500), puis + par défenseur en plus. */
+    static final double BOSS_HEALTH = 750;
+    static final double BOSS_HEALTH_PER_PLAYER = 250;
 
     private final XSMPPlugin plugin;
     private final NamespacedKey key;
@@ -110,11 +114,13 @@ final class RitualBattle implements Listener {
 
     // ───────────────────────────── Un combat ─────────────────────────────
 
-    final class Fight {
+    final class Fight implements Field {
         private final String owner;
         private final Location center;
         private final Set<UUID> mobs = new LinkedHashSet<>();
         private final Set<UUID> shown = new HashSet<>();
+        /** Les défenseurs venus se battre contre l'Arpenteur : son butin est pour eux. */
+        private final Set<UUID> brave = new LinkedHashSet<>();
         private final BossBar bar = BossBar.bossBar(Text.mm("<#ffd27f>✦ Les gardiens de l'autel s'éveillent…"), 0f, BossBar.Color.WHITE,
                 BossBar.Overlay.NOTCHED_10);
         private int wave;
@@ -123,7 +129,7 @@ final class RitualBattle implements Listener {
         private int ticks;
         private int absent;
         private int players = 1;
-        private FallenGeometer boss;
+        private Arpenteur boss;
         private boolean ended;
         private String failure;
 
@@ -137,8 +143,34 @@ final class RitualBattle implements Listener {
             bar();
         }
 
-        Location center() {
+        @Override
+        public Location center() {
             return center.clone();
+        }
+
+        @Override
+        public double radius() {
+            return 22;
+        }
+
+        @Override
+        public List<Player> fighters() {
+            return participants();
+        }
+
+        @Override
+        public Location spot(double min, double max) {
+            return ringPoint(min, max);
+        }
+
+        @Override
+        public void minions(Location near, int perCall) {
+            summonMinions(scaled(4, 2)); // 2 joueurs : 8 serviteurs à mi-vie, 8 au quart
+        }
+
+        /** Les défenseurs qui ont affronté l'Arpenteur, encore connectés. */
+        List<Player> victors() {
+            return brave.stream().map(Bukkit::getPlayer).filter(java.util.Objects::nonNull).toList();
         }
 
         /** Pourquoi le combat est perdu (null tant qu'il ne l'est pas). */
@@ -146,12 +178,14 @@ final class RitualBattle implements Listener {
             return failure;
         }
 
-        void tag(Entity e) {
+        @Override
+        public void tag(Entity e) {
             e.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         }
 
-        boolean isGuardian(Entity e) {
-            return RitualBattle.this.isGuardian(e);
+        @Override
+        public boolean ally(Entity e) {
+            return isGuardian(e);
         }
 
         /** Les membres du territoire qui défendent l'autel (vivants, à moins de 32 blocs). */
@@ -167,7 +201,8 @@ final class RitualBattle implements Listener {
         }
 
         /** Tous ceux qui voient le combat (titres, barre). */
-        List<Player> viewers() {
+        @Override
+        public List<Player> viewers() {
             List<Player> list = new ArrayList<>();
             for (Player p : center.getWorld().getPlayers()) {
                 if (p.getLocation().distanceSquared(center) <= VIEW * VIEW) {
@@ -201,7 +236,7 @@ final class RitualBattle implements Listener {
             }
             prune();
             if (boss != null) {
-                boss.tick();
+                boss.update();
             }
             if (ticks % 5 == 0) {
                 bar();
@@ -215,10 +250,17 @@ final class RitualBattle implements Listener {
             if (ticks % 20 == 0) {
                 retarget(here);
                 leash();
+                if (boss != null) {
+                    here.forEach(p -> brave.add(p.getUniqueId()));
+                }
             }
             boolean cleared = wave < WAVES ? mobs.isEmpty() : boss == null || boss.finished();
             if (!cleared) {
                 return State.RUNNING;
+            }
+            if (boss != null && !boss.killed()) {
+                failure = "le gardien a disparu.";
+                return State.LOST;
             }
             if (wave >= WAVES) {
                 crumble();
@@ -335,8 +377,8 @@ final class RitualBattle implements Listener {
                 }
                 default -> {
                     Location at = ringPoint(3, 4);
-                    boss = FallenGeometer.spawn(plugin, this, at, p);
-                    title("<#c792ff>✦ " + FallenGeometer.NAME + " ✦", "<gray>Le premier arpenteur réclame son compas", 3000);
+                    boss = new Arpenteur(plugin, this, at, new Arpenteur.Strength(BOSS_HEALTH + BOSS_HEALTH_PER_PLAYER * (p - 1), 1, 1));
+                    title("<#7fe9ff>✦ " + Arpenteur.NAME + " ✦", "<gray>Le premier arpenteur réclame son compas", 3000);
                 }
             }
             total = Math.max(1, mobs.size());
@@ -353,8 +395,8 @@ final class RitualBattle implements Listener {
             return Math.max(1, (int) Math.round((base + perPlayer * players) * size));
         }
 
-        /** Les serviteurs que le Géomètre appelle à mi-vie et au quart. */
-        void summonMinions(Location near, int count) {
+        /** Les serviteurs que le boss appelle à mi-vie et au quart. */
+        private void summonMinions(int count) {
             for (int i = 0; i < count; i++) {
                 if (i % 2 == 0) {
                     armoredZombie(ringPoint(5, 9));
@@ -472,8 +514,8 @@ final class RitualBattle implements Listener {
                 bar.color(wave == 1 ? BossBar.Color.YELLOW : BossBar.Color.RED);
                 bar.progress(clamp(mobs.size() / (float) total));
             } else if (boss != null) {
-                bar.name(Text.mm((boss.rage() ? "<#ff5e5e>" : "<#c792ff>") + "✦ " + FallenGeometer.NAME + " ✦"));
-                bar.color(boss.rage() ? BossBar.Color.RED : BossBar.Color.PURPLE);
+                bar.name(Text.mm((boss.rage() ? "<#ff5e5e>" : "<#7fe9ff>") + "✦ " + Arpenteur.NAME + " ✦"));
+                bar.color(boss.rage() ? BossBar.Color.RED : BossBar.Color.BLUE);
                 bar.progress(clamp(boss.progress()));
             }
             Set<UUID> now = new HashSet<>();
@@ -577,13 +619,6 @@ final class RitualBattle implements Listener {
     public void onFriendlyFire(EntityDamageByEntityEvent event) {
         if (isGuardian(event.getEntity()) && isGuardian(source(event.getDamager()))) {
             event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onBossDamage(EntityDamageEvent event) {
-        if (fight != null && fight.boss != null && fight.boss.is(event.getEntity())) {
-            fight.boss.onDamage(event);
         }
     }
 

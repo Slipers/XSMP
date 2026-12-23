@@ -179,21 +179,66 @@ Un territoire se compte **par chunk** (16×16, toute la hauteur). Il appartient 
 - **Les gardiens de l'autel** (`claims.ritual.battle`) : chaque offrande (l'étoile comme les paliers) est défendue par **3 vagues**, de plus en plus dures et réglées sur le nombre de membres présents :
   - vague 1 : zombies et squelettes (24 mobs à 2 défenseurs) ;
   - vague 2 : zombies et squelettes en fer, vindicateurs, pillards, plus un ravageur à partir de 2 défenseurs (27 mobs à 2 défenseurs) ;
-  - vague 3 : le boss **Le Géomètre Déchu**, qui appelle des serviteurs à mi-vie et au quart (8 à chaque fois à 2 défenseurs).
+  - vague 3 : le boss **L'Arpenteur Spectral**, qui appelle des serviteurs à mi-vie et au quart (8 à chaque fois à 2 défenseurs).
 
   Le nombre de mobs grandit avec les défenseurs présents et se règle en % (*Réglages* → *Taille des vagues*, `claims.ritual.battle-size`, de 25 à 400 %). Les gardiens sont **en surbrillance** (visibles à travers les murs), ne brûlent pas au soleil, ne se battent pas entre eux et ne lâchent rien. Une barre de boss suit la vague. Si **tous les défenseurs meurent ou s'éloignent** plus de 10 s, ou si le combat dépasse 10 min, **l'offrande est perdue**. Un redémarrage du serveur pendant le combat la rend. Le rituel est refusé si le monde est en Paisible.
-- **Le Géomètre Déchu** : un colosse de quartz et de cuivre de près de 5 blocs (des *block displays* sur un golem invisible), avec une tête de magnétite, des bras-compas et des anneaux armillaires qui tournent. Il a 750 PV, plus 250 par défenseur supplémentaire, une bonne armure, et frappe fort. Ses pouvoirs :
-  - **Rayon du Méridien** : il vise un joueur, puis un rayon sonique traverse tout ;
-  - **Onde de Bornage** : il frappe le sol, une onde s'étend sur 14 blocs, il faut sauter pour l'éviter ;
-  - **Chaînes de cuivre** : il ramène à lui les joueurs éloignés et les ralentit ;
+- **L'Arpenteur Spectral** : le tout premier géomètre, un spectre encapuchonné armé d'une grande faux (modèle 3D animé : il flotte, frappe, encaisse, s'effondre). Il a 750 PV, plus 250 par défenseur supplémentaire. De près, il **fauche large** ou **abat sa faux**. De loin, il a ses pouvoirs :
+  - **Rayon du Méridien** : une orbe suit un joueur, se fige, puis tire droit sur 32 blocs ;
+  - **Onde de Bornage** : il s'élève, retombe, et une onde court au sol jusqu'à 14 blocs, il faut la sauter ;
+  - **Chaînes d'arpenteur** : elles accrochent les joueurs éloignés et les ramènent à lui ;
+  - **Tablettes** : elles quittent son orbite une par une (4, puis 5 en rage) et suivent un joueur ;
   - **Éclipse** : obscurité.
 
-  À mi-vie, il entre en **rage** (plus rapide, plus fort). À 50 % puis à 25 %, il appelle des serviteurs. Il ne craint ni le feu, ni les chutes, ni la noyade, et les flèches et explosions lui font moins de dégâts. S'il est entraîné trop loin, il revient à l'autel.
+  À mi-vie, il entre en **rage** (plus rapide, plus fort). À 50 % puis à 25 %, il appelle des serviteurs. Il ne craint ni le feu, ni les chutes, ni la noyade, et les flèches et explosions lui font moins de dégâts.
+- **Son butin**, pour chaque défenseur : un **trophée 3D** gravé à son nom et à la date, à poser chez soi, et 4 à 6 **éclats d'éclipse**. Une fois sur trois, l'un d'eux reçoit la **Faux du Méridien** (clic droit : un rayon de 14 blocs, toutes les 15 s). Les éclats servent aussi à fabriquer la faux (4 éclats, une houe en netherite, un bâton de breeze) ou un trophée (3 éclats, un bloc d'améthyste, 3 ardoises polies) : les recettes sont dans le livre de recettes. La première victoire donne le compagnon **Mini-Arpenteur**.
 - **Le Passage du Compas** : un arpenteur peut transmettre son compas à un autre membre de sa faction. Il clique sur la magnétite **compas en main**, ou passe par `/claim` → *Passer le compas*, puis choisit l'héritier, qui doit être près d'un autel encore debout (même épuisé) et **accepter** dans les 60 s. Le passage use l'autel d'un cran, comme un rituel. Le compas s'élève au-dessus de la magnétite, une rose des vents s'allume au sol, l'aiguille s'affole puis désigne l'héritier, et le compas vole jusqu'à lui. L'héritier devient arpenteur et le donneur ne l'est plus. Délai : **un passage par territoire toutes les 24 h** (`claims.ritual.passage-cooldown-hours`). Si l'héritier s'éloigne ou se déconnecte, le compas revient au donneur.
 - **Le livre** : le *Traité de l'Arpenteur* raconte la légende de l'autel et explique le rituel, l'usure de l'autel et la météorite, les gardiens, les paliers et le passage. Il ne donne **aucune coordonnée** : la boussole mène à l'autel intact. Il est donné une fois à chaque joueur, à l'acceptation de sa candidature, ou à sa prochaine connexion pour les anciens. Les exemplaires déjà donnés se **mettent à jour** tout seuls (à la connexion, ou quand on ouvre un vieux livre).
 - **Protection** dans le territoire (chacune désactivable) : construire/casser, coffres, portes et leviers, animaux, explosions, feu. Les membres et les admins ne sont pas bloqués.
 - **Gestion admin** (`/xsmp claims`, ou menu de la faction → *Territoire & crédits*) : crédits, **Paliers du rituel** (voir le palier, **remettre à l'Étoile**, ±1 palier, sans toucher aux crédits ni aux chunks), **claim gratuit** du chunk où tu es, liste des chunks (s'y téléporter, retirer), tout retirer, territoires perso des joueurs solo. **Autels du rituel** (`/xsmp rituel`) : aller à l'autel intact, **liste de tous les autels** (intact en tête, puis les ruines, avec l'origine, l'**usure** sur 4 et la date de chaque cran) pour **s'y téléporter**, l'**user d'un cran** (comme après une cérémonie ; `/xsmp rituel user <n°>`), **restaurer** une ruine (elle redevient l'autel intact, et l'autel intact actuel est supprimé) ou **supprimer** un autel (le terrain d'origine revient, blocs et biome, pour les autels bâtis depuis la 1.7.5), **faire tomber un nouvel autel** (brise l'intact et lance la météorite), bâtir l'autel intact là où tu es, distances min/max de la chute, sanctuaire doré on/off, **donner un compas** à un joueur (sans rituel), recevoir le livre.
 - **Réglages** (menu *Réglages* ou `claims.ritual.*`) : offrande (étoile, cœur de la mer, netherite...), crédits de l'Étoile, paliers (`claims.ritual.tiers`, liste `MATIÈRE:quantité`), crédits par palier, gardiens de l'autel, délai du Passage du Compas, nuit seulement, membres présents, annonce, éclair, boussoles, livre, nouveaux autels (`claims.ritual.altars` : `min-distance` 1000, `max-distance` 1500, `biomes` recherchés, `sanctuary`) ; coût d'un chunk, 64 chunks max par territoire (`claims.max-chunks`), territoire d'un seul bloc (`claims.adjacent`), mondes autorisés (`claims.worlds`, vide = tous sauf la salle d'attente). La suppression d'une faction libère son territoire (étoiles en attente rendues). Données dans `plugins/XSMP/claims.yml`, `ritual.yml` et `autels/` (terrain d'origine de chaque autel).
+
+### Factions et quêtes communes (`/f`)
+L'onglet **Faction** du menu (`/f`, `/faction`, `/quetes`) : la vie de la faction, sans rien changer aux territoires. Un joueur sans faction a la même chose pour lui seul (tout le suit s'il en rejoint une).
+- **Six quêtes communes par semaine**, une de chaque sorte (Livraison, Minage, Récolte, Chasse, Aventure, Métiers), les mêmes pour tout le serveur, renouvelées le lundi à minuit. Tous les membres avancent ensemble, et la quantité dépend du nombre de joueurs actifs. Les livraisons se font depuis le menu. Les blocs posés à la main et les mobs de générateurs ne comptent pas.
+- **Récompenses** : 100 XP de faction par quête, 200 de plus si les six sont faites, et 40 XCoins pour chacun de ceux qui ont vraiment aidé (au moins 8 % de la quête). Un rituel réussi et les donjons rapportent aussi de l'XP.
+- **Niveaux** (20 au plus) : chacun donne **un chunk à prendre** ; certains agrandissent le **coffre de faction** (jusqu'à 6 rangées) ; les niveaux 5, 10, 15 et 20 donnent des XCoins à tous les membres.
+- **Coffre de faction** : `/f coffre`, partagé entre les membres. Si la faction est supprimée, son contenu est rendu aux membres.
+- **Membres** (ce que chacun a apporté cette semaine) et **Classement** des factions. Admins : `/f xp <faction|joueur> <nombre>`. Données dans `plugins/XSMP/factions.yml`.
+
+### Donjons (`/donjon`)
+Des salles à vagues, seul ou jusqu'à 5, dans un monde à part. Depuis le SMP (`/donjon` ou l'onglet **Donjons**), ou depuis le **lobby** (onglet Jouer → **Donjons** : le joueur part au SMP, et on peut inviter tout le réseau).
+- **Trois lieux** modélisés en 3D, chacun avec ses créatures : la **Carrière d'Améthyste**, la **Crypte des Arpenteurs** et la **Fonderie Ardente**. Au bout : L'Arpenteur Spectral.
+- **Plus on est nombreux, plus c'est dur** : par joueur en plus, 45 % de monstres, 12 % de vie pour chacun et 55 % pour le boss. Avec un équipement prêté, qui s'améliore à chaque salle, les monstres frappent aussi plus fort de salle en salle.
+- **On choisit** : 5, 10 ou 15 manches, ou **sans fin** (un boss toutes les 5 manches, puis on s'arrête avec son butin ou on continue) ; Facile, Normal, Difficile ou Cauchemar ; et son **équipement** : le sien, ou un prêté (Chevalier, Rôdeur, Mage).
+- **Entre deux manches**, trois cartes : chacun prend un **bonus** pour le reste du donjon (vie, dégâts, foudre, sangsue...). Certaines créatures sont renforcées (blindée, rapide, explosive, vampire).
+- **À terre au lieu de mourir** : un allié resté 3 s à côté relève le joueur. Tout le monde à terre : c'est perdu, mais **personne ne perd jamais ses affaires**. L'inventaire et la position d'avant sont sur le disque pendant le donjon : un plantage ou une déconnexion ne coûte rien (90 s pour revenir).
+- **Le coffre de fin** : un butin différent pour chacun, meilleur si c'est long et difficile, des XCoins et de l'XP. Après 3 victoires dans la journée, il est réduit.
+- Records par lieu et par difficulté. Réglages : `donjons` dans `config.yml` (4 donjons à la fois, 5 joueurs). Données : `donjons.yml` et `donjons/`.
+
+### L'armure de Doom (`/doom`)
+Une longue quête en cinq chapitres, racontée dans un journal (`/doom journal`).
+1. **Le masque brisé** : la première victoire en donjon donne un **fragment de Doom**. Les coffres en cachent d'autres (à partir de Normal ; plus c'est dur et long, plus il y en a).
+2. **Trois mondes** : dans chaque lieu, en Difficile ou en Cauchemar, trois **sceaux** sont cachés contre les murs. Les toucher tous avant le boss donne la **relique** du lieu.
+3. **La forge** : les trois reliques ouvrent la **salle du trône** (`/doom trone`). Chaque pièce demande la même en netherite (ses enchantements restent) et des fragments : 8 pour le masque, 14 pour le plastron, 10 pour les jambières, 8 pour les bottes (**40 en tout**).
+4. **L'épreuve** : armure complète sur soi, `/doom epreuve` ouvre la **Citadelle de Doom** (10 manches en Cauchemar, amis bienvenus).
+5. **Doom** : l'armure s'éveille.
+
+- **Incomplète ou endormie, elle ne fait que protéger**, comme la netherite. **Éveillée et portée en entier**, elle protège plus, ne s'use plus, et donne ses pouvoirs :
+  - **voler** : saut en l'air pour planer, saut maintenu pour foncer (44 blocs par seconde, un tiers plus vite qu'une fusée d'élytres) ; pas de dégâts de chute ni de noyade ;
+  - **arrêt sur place** : accroupi en plein vol, pour rester immobile dans le ciel (construire, viser, regarder) ; un saut et il repart ;
+  - **piqué** : accroupi + saut en vol, il fonce vers le sol et l'impact frappe les monstres à 5 blocs autour ;
+  - **éclair** : main vide + <kbd>F</kbd> (24 blocs, saute sur deux autres cibles) ;
+  - **bouclier** : accroupi + <kbd>F</kbd> ;
+  - **grand bond** : accroupi + saut, au sol ; et des poings aussi forts qu'une épée.
+
+  Une réserve d'énergie limite tout ça. **Au sol**, elle se remplit seule (17 s). **En l'air**, non : l'armure brûle alors le **charbon** de l'inventaire (un charbon = 5 s de propulsion, un bloc = 9 charbons ; `doom.energie-par-charbon`). Sans charbon, une réserve pleine donne 25 s de propulsion, puis il ne reste qu'à planer. Rien de tout ça en vol pendant un combat contre un joueur (`doom.vol-en-combat`). L'éclair et l'impact touchent les joueurs (`doom.pvp`), 3 cœurs au plus.
+- Portée par quelqu'un qui n'a pas passé l'épreuve, elle se rendort. Fragments plus ou moins fréquents : `doom.chance-fragments`. Essais : `/doom admin`. Données : `doom.yml`.
+
+### Musée des premières découvertes (`/musee`)
+Une salle à visiter, avec 22 vitrines : œuf de dragon, élytres, trident, masse, totem, Faux du Méridien, masque de Doom... Le **premier joueur du serveur** qui a l'objet en main y laisse son nom et la date ; tant que personne ne l'a trouvé, on n'en voit que l'ombre. Données dans `musee.yml`.
+
+### Émotes (`/emote`)
+`/emote` ouvre le choix, `/emote danser` la joue tout de suite : **S'asseoir**, **Saluer**, **Applaudir**, **Danser**, **Robot**, **Cosaque**. Un clic droit main vide sur un escalier fait aussi s'asseoir. Les autres voient le vrai skin du joueur bouger ; lui se voit de face (assis, il garde sa vue). Bouger, s'accroupir ou prendre un coup y met fin. Sur le SMP seulement.
 
 ### Carte web personnelle (`/carte`)
 Chaque joueur a **sa propre carte** dans le navigateur, qui ne montre **que les chunks qu'il a chargés lui-même** (pas la carte du serveur : rien à espionner). Vue de dessus avec les couleurs des blocs, zoom et déplacement, sa position, Overworld / Nether / End.
@@ -207,7 +252,7 @@ Chaque joueur a **sa propre carte** dans le navigateur, qui ne montre **que les 
 Tous les menus (`/xsmp`, `/parametres`, `/profile`, `/homes`, `/claim`, le formulaire de candidature...) sont des **dialogues du jeu** et plus des coffres : titre, texte, boutons avec icônes sur deux colonnes, infos au survol, champs de texte, curseurs et cases à cocher. Rien à installer côté joueur (le pack de ressources n'est pas nécessaire pour les menus).
 
 ### Menu plein écran des joueurs (`/parametres`, `/ami`, `/profile`)
-Les menus des joueurs s'affichent **en plein écran, dans le monde** : une barre en haut avec les onglets (**Profil**, **Amis**, **Inventaires**, **Noël** pendant la période, **Paramètres**), des colonnes et des boutons façon Minecraft, et une **flèche** qu'on bouge à la souris. Clic pour choisir, molette pour changer d'onglet, accroupi pour fermer. Pendant le menu, le jeu du joueur n'affiche ni viseur, ni main, ni barre d'XP (il s'y croit spectateur ; pour le serveur, rien ne change).
+Les menus des joueurs s'affichent **en plein écran, dans le monde**, dans un style futuriste (panneaux sombres, néons, titres dessinés, cartes qui s'animent au survol) : une barre en haut avec les onglets (**Profil**, **Faction**, **Donjons**, **Amis**, **Inventaires**, **Noël** pendant la période, **Paramètres**), et une **flèche** qu'on bouge à la souris. Clic pour choisir, molette pour changer d'onglet, accroupi pour fermer. Pendant le menu, le jeu du joueur n'affiche ni viseur, ni main, ni barre d'XP (il s'y croit spectateur ; pour le serveur, rien ne change).
 - À l'ouverture, la caméra **descend dans une grotte luxuriante** (faux blocs vus par le joueur seul, environ 5 000, retirés à la fermeture) où s'affiche le menu ; sans place dessous (près du fond du monde, au-dessus du vide), la grotte se fait autour de lui derrière un fondu au noir. L'animation se coupe dans Paramètres → Affichage → **Animation du menu** : le menu s'ouvre alors directement dans la grotte. Paramètres → Affichage → **Décor désert** remplace la grotte luxuriante par une grotte de grès, avec sable, cactus, buissons morts, lanternes et une petite oasis.
 - La première fois, on règle la **taille du menu** pour qu'il remplisse l'écran ; la vitesse de la flèche se règle dans l'onglet Paramètres.
 - Pour écrire un nom (profil) : un clic sur le champ, puis on tape dans le chat (<kbd>T</kbd>) et Entrée : le message ne part pas dans le chat, il arrive dans le champ.
@@ -284,6 +329,12 @@ Chaque commande marche en raccourci (`/coords`) **et** via `/xsmp` (`/xsmp coord
 | `/parametres` (`/settings`, `/options`) | Menu plein écran du joueur : profil, amis, inventaires, paramètres (chat, notifications, affichage, confidentialité). |
 | `/ami [ajouter\|accepter\|refuser\|retirer\|liste\|paix\|localisation] [joueur]` (`/amis`, `/friend`) | Tes amis : sans argument, l'onglet Amis du menu. |
 | `/duel [joueur\|file\|accepter\|refuser\|regarder\|revanche\|stats\|kit\|reglage] ...` (`/defi`, `/1v1`) | Duels au lobby (voir *Duels*). Depuis le SMP : `/duel enjeu <joueur> [1\|3\|5]` pour un duel avec mise, `/duel recuperer` pour récupérer un gain. Au lobby : `/duel <joueur> smp <1\|3\|5> [mise]` avec son stuff du SMP, `/duel bot [difficulté] [kit] [1\|3\|5] [map]` contre un bot. |
+| `/minijeux [rejoindre\|inviter\|quitter] [joueur]` (`/minijeu`, `/mj`) | Mini-jeux au lobby : Spleef, TNT Run, parkour, course en élytres (voir *Mini-jeux*). Depuis le SMP, la commande y emmène. |
+| `/donjon [inviter\|rejoindre\|quitter] [joueur]` (`/donjons`, `/dungeon`) | Les donjons du SMP : le menu, inviter quelqu'un, le rejoindre, sortir. |
+| `/doom [journal\|trone\|epreuve]` | L'armure de Doom : où tu en es, le journal, la salle du trône, l'épreuve. |
+| `/f [quetes\|membres\|niveaux\|classement\|coffre]` (`/faction`, `/quetes`) | Ta faction : quêtes communes, membres, niveaux, classement, coffre partagé. |
+| `/musee` | Visiter le musée des premières découvertes. |
+| `/emote [asseoir\|saluer\|applaudir\|danser\|robot\|cosaque]` (`/assis`, `/danse`, `/saluer`) | Une émote ; sans nom, le menu pour choisir. |
 | `/msg <joueur> <message>` (`/tell`, `/w`, `/mp`), `/r <message>` | Messages privés ; `/r` répond au dernier. |
 | `/ignorer [joueur]` (`/ignore`) | Ne plus recevoir les messages privés ni les demandes d'ami d'un joueur (sans nom : la liste). |
 | `/profile [nom\|sauver\|liste]` (`/profil`) | Profils d'inventaire (admins et permission `xsmp.profile`). |
@@ -360,7 +411,7 @@ Le **même `XSMP.jar`** va sur les trois serveurs : il voit tout seul s'il tourn
 - **SMP fermé ou qui redémarre** : les joueurs partent au lobby au lieu d'être déconnectés, et **reviennent tout seuls** à la réouverture. Un kick du SMP renvoie aussi au lobby.
 - **Amis sur tout le réseau** : une seule liste d'amis (gardée par le proxy) ; on voit sur quel serveur est un ami, on peut le rejoindre, lui écrire (`/msg`, `/r`) et lui envoyer des demandes d'un serveur à l'autre.
 - **Candidatures au lobby** : si le SMP est sur candidature, le bouton du SMP devient **Candidater** et le formulaire s'ouvre au lobby. Les dossiers restent sur le SMP (c'est là que les admins les traitent, comme avant) : le lobby reçoit tout seul le formulaire du SMP et lui envoie les candidatures. Le joueur est prévenu au lobby quand un admin décide ; une fois accepté, **Rejoindre** le fait entrer. Candidature en attente : **Suivre ma candidature** ouvre le suivi et la discussion avec l'équipe (salle d'attente du SMP, bouton *Retourner au lobby*). Un joueur pas encore accepté qui arrive au SMP est renvoyé au lobby au lieu d'être déconnecté. Le formulaire se règle **sur le SMP** (`/xsmp` → *Candidatures & factions*), pas au lobby.
-- **Duels** (au lobby), avec les kits du lobby ou **avec son stuff du SMP** (tuile **SMP**, avec ou sans mise), et **duels à enjeu** lancés depuis le SMP : voir plus bas.
+- **Duels** (au lobby), avec les kits du lobby ou **avec son stuff du SMP** (carte **SMP**, avec ou sans mise), et **duels à enjeu** lancés depuis le SMP : voir plus bas.
 - `/lobby` (`/hub`) et `/serveur` (`/smp`) pour changer de serveur.
 - La liste des serveurs du jeu affiche le MOTD et le logo du SMP.
 - LiteBans reste **seulement sur le SMP** : un joueur banni peut encore aller au lobby.
@@ -393,7 +444,7 @@ Revenir sans proxy : sur le lobby et le SMP, remets `online-mode=true` dans `ser
 
 ## Cosmétiques et XCoins (lobby)
 
-Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui tourne doucement ; à droite, les cosmétiques en deux catégories (**Tenues** et **Traînées**), ton solde au-dessus. Un clic sur un cosmétique l'essaie sur le personnage, puis le bouton du bas l'achète, le met ou l'enlève. Un seul par emplacement (tête, compagnon, traînée).
+Onglet **Cosmétiques** du menu du lobby : à gauche, ton personnage en 3D qui tourne doucement ; à droite, les cosmétiques dans trois rayons (**Tenues**, **Compagnons** et **Traînées**), ton solde au-dessus. Un clic sur un cosmétique l'essaie sur le personnage, puis le bouton du bas l'achète, le met ou l'enlève. Un seul par emplacement (tête, compagnon, traînée).
 
 Chacun choisit de montrer ou non ses cosmétiques : `/parametres` → Confidentialité → **Mes cosmétiques** (le même réglage au lobby et au SMP, gardé dans `cosmetiques.yml`). Déguisé en mob, on les porte sur la tête du mob.
 
@@ -401,7 +452,12 @@ Chacun choisit de montrer ou non ses cosmétiques : `/parametres` → Confidenti
 |---|---|---|---|
 | Haut-de-forme | Tenues | tête | 300 |
 | Auréole lumineuse | Tenues | tête | 500 |
-| Lanterne-luciole | Tenues | compagnon | 800 |
+| Lanterne-luciole | Compagnons | compagnon | 800 |
+| Chouette | Compagnons | compagnon | 1 000 |
+| Renard | Compagnons | compagnon | 1 200 |
+| Mini-golem | Compagnons | compagnon | 1 500 |
+| Dragonnet | Compagnons | compagnon | 2 500 |
+| Mini-Arpenteur | Compagnons | compagnon | battre l'Arpenteur Spectral |
 | Couronne royale | Tenues | tête | 900 |
 | Pétales de cerisier | Traînées | traînée | 400 |
 | Flocons de neige | Traînées | traînée | 400 |
@@ -409,18 +465,21 @@ Chacun choisit de montrer ou non ses cosmétiques : `/parametres` → Confidenti
 | Flammes d'âme | Traînées | traînée | 700 |
 
 - **Vus par tout le monde**, au lobby, en duel et sur le SMP, et par le joueur lui-même (vue de derrière ou de face ; rien pendant les caméras des duels ni dans les menus). Le haut-de-forme et la couronne se voient à la place du casque (la protection du vrai casque reste ; en créatif aussi, sans que le chapeau devienne un vrai objet ni que le vrai casque se perde), avec une petite étincelle de temps en temps. L'auréole tourne en flottant au-dessus de la tête et la lanterne suit le joueur en se balançant. Une **traînée** laisse quelques particules derrière le joueur quand il avance. Rien ne se voit en spectateur, invisible, en vanish ni dans le menu du lobby.
-- **XCoins** : ils se gagnent en jouant, jamais en payant. 5 par tranche de 10 min de jeu actif (rien en AFK), 10 à la première connexion du jour (+5 par jour de série, 40 au plus), 15 par duel gagné et 3 par duel perdu (pas contre un bot), 20 par défi du jour, 10 par progrès du SMP. Chaque gain s'affiche discrètement au-dessus de la barre d'objets.
+- **Compagnons 3D** : animés, ils suivent le joueur partout (les uns trottent, les autres volent près de l'épaule), l'attendent, s'assoient quand il s'arrête. S'accroupir en les regardant les caresse. Le **Mini-Arpenteur** ne s'achète pas : il vient à la première victoire sur le vrai, au rituel ou au bout d'un donjon.
+- **XCoins** : ils se gagnent en jouant, jamais en payant. 5 par tranche de 10 min de jeu actif (rien en AFK), 10 à la première connexion du jour (+5 par jour de série, 40 au plus), 15 par duel gagné et 3 par duel perdu (pas contre un bot), pareil pour un mini-jeu à plusieurs, 20 par défi du jour, 10 par progrès du SMP, 40 par quête de faction à laquelle on a vraiment aidé, et ceux des donjons et des niveaux de faction. Chaque gain s'affiche discrètement au-dessus de la barre d'objets.
 - Les ailes de dragon et les épées croisées ont été retirées : ceux qui les avaient achetées sont remboursés (1 200 et 600 XCoins) au premier démarrage du lobby.
 - Le lobby tient les comptes (`plugins/XSMP/cosmetiques.yml`) ; le SMP lui envoie ce qui s'y gagne et en reçoit ce que chacun porte. Modèles 3D et pièce XCoin dans le pack de ressources.
 
 ## Duels (lobby)
 
-Onglet **Jouer** du menu du lobby → tuile **Duels** → **Jouer** : on choisit son **kit**, le nombre de **manches** (1, 3 ou 5), la **map**, puis **classé**, **non classé** ou **défier** un joueur. Aussi en commande : `/duel` (`/defi`, `/1v1`).
+Onglet **Jouer** du menu du lobby → **Duels** → **Combat** : on choisit son **kit**, le nombre de **manches** (1, 3 ou 5), la **map**, puis **classé**, **non classé** ou **défier** un joueur. Aussi en commande : `/duel` (`/defi`, `/1v1`).
 
-- **Kits** : Épée, Hache et bouclier, Arc, UHC, Netherite et potions, Crystal, Masse et vent, Sumo, Boxe, Stuff au hasard, Lance (ruée et bouclier), Soupe (un clic droit rend 3,5 cœurs), Toiles (toiles d'araignée, eau et perles), le **kit perso**, plus la tuile **SMP** (son propre stuff du SMP, voir plus bas). Chacun peut **réorganiser la barre** d'un kit (`/duel kit <kit>`, puis `enregistrer` / `defaut` / `annuler`).
-- **Kit perso** : chacun compose les siens dans le menu (tuile *Kit perso*) : jusqu'à **5 kits nommés** (bouton du nom en haut de l'atelier : en changer, en créer, renommer, supprimer) ; le kit choisi sert aux défis et contre les bots. À gauche son inventaire, à droite le catalogue (armes, distance, armure, soins, potions, blocs) ; on règle les quantités et les enchantements, on déplace, on peut partir d'un kit existant. Tout est gardé au fur et à mesure (`persos` dans `duels.yml`). Dans un défi, **les deux joueurs se battent avec le kit de celui qui défie** ; pas de file d'attente ni d'ELO. Contre un bot, il a le même kit.
-- **Map** : une map précise, **aléatoire**, ou au **vote**. Au vote, tous les joueurs du duel ont 12 s pour voter juste avant de commencer (dans le menu, ou `/duel vote <map>`) ; à égalité, tirage au sort parmi les premières. La liste défile (molette ou barre), et une **étoile** sur chaque map la met en **favori** : elle passe en tête de liste. En file d'attente : vote si l'un des joueurs l'a demandé, sinon une des maps choisies.
-- **Training** (tuile à droite de **Duels**) : un duel contre un **bot**. On choisit le kit, les manches, la map et la difficulté, ou avec `/duel bot [facile|moyen|difficile|expert] [kit] [1|3|5] [map]`. Ils jouent tous les kits (sauf le stuff du SMP) avec les objets et les règles d'un joueur : la difficulté change leurs réflexes, leur visée, leurs critiques et leurs soins, jamais leur vie ni leurs dégâts. Ils n'utilisent ni la canne à pêche ni les seaux. Rien ne compte dans les stats ni dans l'ELO, et la revanche part tout de suite.
+Chaque étape a sa page : les kits en cartes, les **photos des arènes**, puis le récapitulatif à gauche (un clic revient à une étape). En file d'attente, un **radar** tourne avec le temps d'attente. Avant le combat, un face-à-face montre les deux camps ; à la fin, l'écran de résultat donne le score, l'ELO gagné ou perdu sur une barre et les chiffres du duel. L'onglet **Classement** a un podium, au général ou par kit.
+
+- **Kits** : Épée, Hache et bouclier, Arc, UHC, Netherite et potions, Crystal, Masse et vent, Sumo, Boxe, Stuff au hasard, Lance (ruée et bouclier), Soupe (un clic droit rend 3,5 cœurs), Toiles (toiles d'araignée, eau et perles), le **kit perso**, plus la carte **SMP** (son propre stuff du SMP, voir plus bas). Chacun peut **réorganiser la barre** d'un kit (`/duel kit <kit>`, puis `enregistrer` / `defaut` / `annuler`).
+- **Kit perso** : chacun compose les siens dans le menu (carte *Kit perso*) : jusqu'à **5 kits nommés** (bouton du nom en haut de l'atelier : en changer, en créer, renommer, supprimer) ; le kit choisi sert aux défis et contre les bots. À gauche son inventaire, à droite le catalogue (armes, distance, armure, soins, potions, blocs) ; on règle les quantités et les enchantements, on déplace, on peut partir d'un kit existant. Tout est gardé au fur et à mesure (`persos` dans `duels.yml`). Dans un défi, **les deux joueurs se battent avec le kit de celui qui défie** ; pas de file d'attente ni d'ELO. Contre un bot, il a le même kit.
+- **Map** : une map précise, **aléatoire**, ou au **vote**. Au vote, tous les joueurs du duel ont 12 s pour voter juste avant de commencer (dans le menu, où la tête de chacun se pose sur la map qu'il veut, ou `/duel vote <map>`) ; à égalité, tirage au sort parmi les premières. La liste défile (molette ou barre), et une **étoile** sur chaque map la met en **favori** : elle passe en tête de liste. En file d'attente : vote si l'un des joueurs l'a demandé, sinon une des maps choisies.
+- **Training** (à droite de **Duels**) → **Combat** : un duel contre un **bot**. Quand personne n'est en ligne, la page de défi y mène aussi. On choisit le kit, les manches, la map et la difficulté, ou avec `/duel bot [facile|moyen|difficile|expert] [kit] [1|3|5] [map]`. Ils jouent tous les kits (sauf le stuff du SMP) avec les objets et les règles d'un joueur : la difficulté change leurs réflexes, leur visée, leurs critiques et leurs soins, jamais leur vie ni leurs dégâts. Ils n'utilisent ni la canne à pêche ni les seaux. Rien ne compte dans les stats ni dans l'ELO, et la revanche part tout de suite.
 - **Défis de Training** : sous chaque kit, le plus fort bot que tu as battu avec ce kit (✔ sur les difficultés déjà battues). Battre le bot **expert** dans tous les kits (sauf le kit perso) donne le tag **◎ Maître du Training** après le pseudo, au lobby (chat, liste Tab, au-dessus de la tête). `/duel stats` montre où tu en es.
 - **File d'attente** 1 contre 1 ou 2 contre 2, classée ou non (`/duel file <kit> [2v2] [non-classe]`, la même commande une 2e fois quitte la file). Les adversaires sont choisis par ELO ; l'écart accepté grandit avec l'attente. **À trois en 2 contre 2** depuis 15 s (`duels.bot-2v2-secondes`, 0 = jamais), un bot rejoint le joueur le plus fort contre les deux autres : son niveau suit votre ELO moyen, et rien ne compte (ni ELO, ni stats).
 - **Tiers** par kit, comme des minerais : Charbon, Cuivre, Fer, Or, Lapis, Émeraude, Diamant, Netherite, chacun en divisions III → I (50 ELO par division). Tout le monde part de 1000 (Fer III), avec 5 parties de placement par kit. `/duel stats [joueur]`.
@@ -428,7 +487,7 @@ Onglet **Jouer** du menu du lobby → tuile **Duels** → **Jouer** : on choisit
 - **Le match** : compte à rebours de 5 s, puis un **écran de chargement** de 0 à 100 % (l'arène se construit, puis ses tronçons sont envoyés au jeu de chaque joueur : rien ne se charge sous ses yeux). Les joueurs **s'attendent** : le chargement se termine quand le PC le plus lent a tout reçu, et tout le monde voit la map en même temps. La caméra fait ensuite le **tour de l'arène** (6,5 s), plonge vers la trappe, puis chaque joueur monte sur un **ascenseur** jusqu'à son point de départ (la tête reste libre). Entre deux manches, les joueurs sont **relancés** en l'air vers leur point de départ pendant que l'arène se remet à neuf. Impossible de sortir de l'arène (bordure du monde).
 - **Ralenti du coup final** : au moment même du dernier coup, les combattants sont figés, la caméra sort de leurs yeux et se place de côté, et l'on voit le coup se terminer au ralenti : le perdant est projeté, retombe lentement et s'écroule (environ 4 s), puis les feux d'artifice. Personne ne peut agir pendant ce temps. Seuls les joueurs du duel et ses spectateurs le voient : le reste du lobby n'est pas touché (`duels.ralenti`). Pas de ralenti sur un abandon ni en boxe.
 - **Rétro 1.8** : un kit à part (classé) où les coups n'ont plus de temps de recharge, comme avant la 1.9 : épée, canne à pêche, arc, pommes d'or, et pas de bouclier.
-- **Entraînement au combo** : dans Training, après le kit, la tuile **Combo** lance une minute contre un mannequin qui ne se défend pas et ne perd pas de vie. Chaque coup enchaîné (moins d'1,5 s entre deux coups) fait monter le combo ; ton record est gardé.
+- **Entraînement au combo** : dans Training, après le kit, la carte **Combo** lance une minute contre un mannequin qui ne se défend pas et ne perd pas de vie. Chaque coup enchaîné (moins d'1,5 s entre deux coups) fait monter le combo ; ton record est gardé.
 - **Chiffres du duel** : à la fin, dégâts donnés et reçus, plus long combo (coups enchaînés sans être touché), coups critiques et précision à l'arc (écran de fin, détail au survol, et une ligne dans le chat).
 - **Série de victoires** : à partir de 3 victoires d'affilée contre des joueurs, 🔥 et le nombre s'affichent après le pseudo au lobby. Aucun message.
 - **Défis du jour** : trois défis par jour, les mêmes pour tout le monde, renouvelés à minuit (Duels → Classement → **Défis**). Gagner des duels dans un kit, jouer des duels, battre un bot, faire un combo, des critiques ou toucher des flèches. Un message (à toi seul) quand tu en réussis un.
@@ -451,16 +510,33 @@ Depuis le SMP : `/duel enjeu <joueur> [1|3|5]` (`/duel mise`). L'autre accepte a
 - **Annonce** dans le chat du SMP (objets visibles en survolant) et sur **Discord** (événement *Duels à enjeu*, activé par défaut, se coupe dans `/xsmp` → *Réglages* → *Discord*).
 - Pas de revanche automatique. Coupé avec `duels.enjeu.enabled: false` (config du SMP). Il faut le réseau (proxy + lobby).
 
-### Duel avec son stuff du SMP, depuis le lobby (tuile **SMP**)
+### Duel avec son stuff du SMP, depuis le lobby (carte **SMP**)
 
-Dans le menu des duels du lobby, la tuile dorée **SMP** (à droite des kits) lance un duel avec **une copie de son inventaire du SMP** :
+Dans le menu des duels du lobby, la carte dorée **SMP** (à droite des kits) lance un duel avec **une copie de son inventaire du SMP** :
 
 - **Défi seulement** : pas de file d'attente ni d'ELO. Après les manches, on choisit **Sans mise** (par défaut) ou **Avec mise**, puis le joueur à défier (au lobby ou sur le SMP). En commande : `/duel <joueur> smp <1|3|5> [mise]`.
-- La tuile est **grisée** pour qui n'a pas encore de stuff sur le SMP.
+- La carte est **grisée** pour qui n'a pas encore de stuff sur le SMP.
 - **D'où vient la copie** : le SMP envoie au proxy l'inventaire de chaque joueur connecté (toutes les 2 secondes s'il a changé, et au moment où il part au lobby), plus, à chaque démarrage, celui des joueurs venus ces 120 derniers jours. Le proxy la garde (`plugins/xsmp/inventaires-smp.json` du proxy) : ça marche **même si personne n'est sur le SMP**, ou s'il est éteint. Après la mise à jour, il suffit que le SMP ait redémarré une fois avec un joueur connecté.
 - À l'acceptation, le lobby demande au proxy la copie des deux inventaires. **Sans mise** : le duel part tout de suite, rien ne change de main.
 - **Avec mise** : la fenêtre d'échange s'ouvre **au lobby**, sur la copie de son inventaire du SMP. Chacun pose sa mise et valide ; on se bat avec ce qui reste. Le SMP garde la trace de la mise (`plugins/XSMP/enjeux.yml`, section `a-retirer`) : les objets misés sont **retirés de l'inventaire du SMP** du joueur à sa prochaine venue, et le gagnant reçoit les deux mises **en revenant sur le SMP**. Match annulé : rien n'est retiré. Si le SMP est vide ou éteint, la mise et le résultat attendent au proxy et sont traités au prochain passage d'un joueur sur le SMP. Annonce dans le chat du SMP et sur Discord comme pour un duel à enjeu.
 - Fenêtre fermée ou annulée avant la fin : rien ne bouge, retour au menu. Avec `duels.enjeu.enabled: false` (config du SMP), seul **Sans mise** reste possible.
+
+## Mini-jeux (lobby)
+
+Onglet **Jouer** → **Duels** → **Mini-jeux** (contre des joueurs) ou **Training** → **Mini-jeux** (contre des bots ou un fantôme). Aussi : `/minijeux`, même depuis le SMP.
+
+| Mini-jeu | Principe | Maps |
+|---|---|---|
+| **Spleef** | Creuser le sol sous les autres à la pelle, ou leur lancer des boules de neige. Le dernier debout gagne. | Glacier, Volcan |
+| **TNT Run** | Le sol disparaît sous les pas : ne jamais s'arrêter. Trois doubles sauts. | Temple, Station |
+| **Parkour** | De point de passage en point de passage, contre la montre. | Îles célestes, Néon |
+| **Élytres** | Traverser les anneaux à toute vitesse, avec trois fusées. | Canyon, Archipel |
+
+- **À plusieurs** (2 à 8) : on ouvre une **salle** (publique, ou sur invitation), on choisit la map (ou au hasard) et, pour Spleef et TNT Run, 1, 3 ou 5 manches. Les amis s'invitent depuis la salle, même s'ils sont au SMP. Au bout d'un moment, les sols s'effritent par les bords pour que la partie finisse.
+- **L'arrivée est filmée**, comme pour les duels : la caméra du menu recule, un **écran de chargement** va de 0 à 100 % (les joueurs **s'attendent** : tout le monde voit la map en même temps), puis la caméra survole la map et finit dans tes yeux, à ta place. Au Spleef et au TNT Run, elle tourne autour du plateau ; aux courses, elle remonte le parcours à reculons, à travers les anneaux. Environ 8 s, et 3 s seulement quand tous les joueurs connaissent déjà la map. À la fin, elle s'élève et redescend jusqu'au menu.
+- **Training** : au Spleef et au TNT Run, des bots de quatre niveaux ; aux courses, un **fantôme** à battre : le sien (son record), ou celui d'une **médaille** (bronze, argent, or, diamant).
+- **Records** par map, avec l'écart à chaque point de passage pendant la course. Une partie à plusieurs rapporte 15 XCoins au gagnant et 3 aux autres.
+- Les maps sont dessinées par le plugin, dans leur propre monde (`xsmp_minijeux`), tranquillement au premier démarrage du lobby puis gardées. Rien à installer. Coupé avec `minijeux.enabled: false`. Données : `minijeux.yml` et `minijeux/` (les fantômes). Permission `xsmp.minijeux` (tout le monde).
 
 ## Fonctionnement de l'auto-update
 
@@ -499,4 +575,10 @@ Les textures du pack (badges, emojis) et l'aperçu `design/apercu-rangs.png` son
 
 ```powershell
 java -Dfile.encoding=UTF-8 tools/design/BadgeDesigner.java .
+```
+
+Le style des menus (panneaux, cartes, icônes, polices, affiches) vient d'un autre script, qui écrit aussi `src/main/resources/ui.json` :
+
+```powershell
+java -Dfile.encoding=UTF-8 tools/design/UiDesigner.java .
 ```

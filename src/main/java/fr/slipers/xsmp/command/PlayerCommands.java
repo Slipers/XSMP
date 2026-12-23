@@ -77,6 +77,18 @@ public final class PlayerCommands implements Listener {
                 "[serveur]", "xsmp.network", new NetworkCommand(plugin, false)));
         add(new Entry("duel", List.of("duels", "defi", "defier", "1v1"), Material.IRON_SWORD, "Duels au lobby : défier, regarder, file d'attente",
                 "<joueur> [kit] [1|3|5]", "xsmp.duel", new DuelCommand(plugin)));
+        add(new Entry("donjon", List.of("donjons", "dungeon"), Material.TRIAL_SPAWNER, "Donjons : des manches, un boss, un trésor, seul ou à plusieurs",
+                "[inviter|rejoindre|quitter] [joueur]", "xsmp.dungeon", new DungeonCommand(plugin)));
+        add(new Entry("minijeux", List.of("minijeu", "mj"), Material.FEATHER, "Mini-jeux au lobby : Spleef, TNT Run, parkour, élytres",
+                "[rejoindre|inviter|quitter] [joueur]", "xsmp.minijeux", new MiniCommand(plugin)));
+        add(new Entry("doom", List.of(), Material.NETHERITE_HELMET, "L'armure de Doom : son histoire, sa forge, l'épreuve",
+                "[journal|trone|epreuve]", "xsmp.dungeon", new DoomCommand(plugin)));
+        add(new Entry("faction", List.of("f", "factions", "quetes"), Material.WHITE_BANNER, "Ta faction : quêtes communes, niveaux, coffre",
+                "[quetes|membres|niveaux|classement|coffre]", "xsmp.faction", new FactionCommand(plugin)));
+        add(new Entry("emote", List.of("emotes", "émote", "assis", "danse", "danser", "saluer"), Material.NOTE_BLOCK, "S'asseoir, saluer, applaudir, danser",
+                "[" + String.join("|", java.util.Arrays.stream(fr.slipers.xsmp.cosmetic.Emote.values()).map(fr.slipers.xsmp.cosmetic.Emote::id).toList()) + "]", "xsmp.emote", new EmoteCommand(plugin)));
+        add(new Entry("musee", List.of("musée", "museum"), Material.GOLD_INGOT, "Visiter le musée : le premier à avoir trouvé chaque objet rare",
+                "", "xsmp.dungeon", new MuseumCommand(plugin)));
         add(new Entry("msg", List.of("tell", "w", "m", "mp", "whisper"), Material.PAPER, "Message privé à un joueur",
                 "<joueur> <message>", "xsmp.msg", plugin.messages().msg()));
         add(new Entry("r", List.of("reply", "rep"), Material.PAPER, "Répondre au dernier message privé",

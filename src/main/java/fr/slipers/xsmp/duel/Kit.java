@@ -424,15 +424,20 @@ public enum Kit {
         c[39] = item(Material.valueOf(tier + "_HELMET"), 1, enchants);
     }
 
-    /** Nom du kit en couleur pour le chat. */
-    public String colored() {
-        String color = switch (group) {
+    /** La couleur de son groupe (celle du stuff du SMP : or). */
+    public String color() {
+        return this == STAKE ? "#ffb84d" : switch (group) {
             case CLASSIC -> "#9edcff";
             case SURVIVAL -> "#ffcf5c";
             case TECHNICAL -> "#ff5c9e";
             case FUN -> "#7ee07e";
             case OWN -> "#c79bff";
         };
+    }
+
+    /** Nom du kit en couleur pour le chat. */
+    public String colored() {
+        String color = color();
         return "<" + color + ">" + Text.escape(label) + "</" + color + ">";
     }
 }

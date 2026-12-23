@@ -913,7 +913,7 @@ public final class ClaimsAdminMenu extends Screen {
             configNumber(Icon.of(Material.IRON_INGOT), "<white>Crédits par palier", List.of("<gray>Crédits donnés par chaque palier", "<gray>après l'Étoile."),
                     "claims.ritual.credits-per-tier", 1, 0, 64, 1, " cr.", null);
             configToggle(Icon.of(Material.IRON_SWORD), "<white>Gardiens de l'autel", "claims.ritual.battle", true,
-                    List.of("<gray>3 vagues de mobs défendent chaque", "<gray>offrande (perdue si tous tombent).", "<gray>La 3e : Le Géomètre Déchu."), null);
+                    List.of("<gray>3 vagues de mobs défendent chaque", "<gray>offrande (perdue si tous tombent).", "<gray>La 3e : L'Arpenteur Spectral."), null);
             configNumber(Icon.of(Material.ZOMBIE_HEAD), "<white>Taille des vagues", List.of("<gray>Nombre de mobs des vagues, en %.",
                     "<gray>100 % avec 2 joueurs : 24 mobs, puis 27,", "<gray>puis 8 serviteurs 2 fois pendant le boss.", "<dark_gray>Grandit avec les joueurs présents."),
                     "claims.ritual.battle-size", 100, 25, 400, 25, " %", null);
