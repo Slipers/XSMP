@@ -821,6 +821,15 @@ public final class Stakes implements Listener {
             }
             return;
         }
+        if (plugin.dungeons() != null && plugin.dungeons().busy(p)) {
+            // Son vrai sac est peut-être de côté : à sa sortie
+            if (asked) {
+                Text.send(p, "<prefix><gray>Sors d'abord du donjon : tes objets t'attendent.");
+            } else {
+                claimLater(p.getUniqueId(), 100L);
+            }
+            return;
+        }
         int given = 0;
         List<ItemStack> left = new ArrayList<>();
         for (ItemStack it : list) {
@@ -855,12 +864,17 @@ public final class Stakes implements Listener {
         }
         applyDebits(p);
         if (payouts.containsKey(p.getUniqueId())) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (p.isOnline()) {
-                    claim(p, false);
-                }
-            }, 40L);
+            claimLater(p.getUniqueId(), 40L);
         }
+    }
+
+    private void claimLater(UUID id, long ticks) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                claim(p, false);
+            }
+        }, ticks);
     }
 
     // ───────────────────────────── Annonces ─────────────────────────────

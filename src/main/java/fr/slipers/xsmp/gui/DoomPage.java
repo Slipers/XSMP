@@ -103,8 +103,6 @@ final class DoomPage {
                         String no = plugin.doom().trial(viewer);
                         if (no != null) {
                             hub.bar(no);
-                        } else {
-                            plugin.worldMenus().forceClose(viewer);
                         }
                     });
         }

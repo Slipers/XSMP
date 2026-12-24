@@ -745,7 +745,7 @@ public final class VocabQuiz implements Listener {
                     + " avec le meilleur temps du serveur" + (before != null ? " (repris à " + Text.escape(before) + ")" : "") + ".");
         }
         int xp = rewardXp();
-        if (xp > 0) {
+        if (xp > 0 && (plugin.dungeons() == null || !plugin.dungeons().hold(player, xp))) {
             player.giveExp(xp);
         }
         Text.send(player, "<" + COLOR + ">✎</" + COLOR + "> <green>Bravo !</green> <gray>" + (xp > 0 ? "+" + xp + " XP · " : "")

@@ -35,6 +35,7 @@ import fr.slipers.xsmp.web.WebEditor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.configuration.Configuration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -688,6 +689,19 @@ public final class XSMPPlugin extends JavaPlugin {
     /** Donjons (au SMP seulement : null au lobby). */
     public fr.slipers.xsmp.dungeon.Dungeons dungeons() {
         return dungeons;
+    }
+
+    /**
+     * Donne ces objets à ce joueur ; ce qui ne rentre pas tombe à ses pieds. S'il joue un donjon avec un équipement prêté, ils
+     * l'attendent à la sortie.
+     */
+    public void give(Player p, ItemStack... items) {
+        if (dungeons != null && dungeons.hold(p, 0, items)) {
+            return;
+        }
+        for (ItemStack left : p.getInventory().addItem(items).values()) {
+            p.getWorld().dropItem(p.getLocation(), left);
+        }
     }
 
     public fr.slipers.xsmp.relic.Relics relics() {

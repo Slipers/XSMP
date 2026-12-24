@@ -42,8 +42,12 @@ final class Keep {
     }
 
     static Keep of(Player p, boolean lent) {
+        return of(p, lent, p.getLocation());
+    }
+
+    /** {@code l} : là où il faudra le ramener. */
+    static Keep of(Player p, boolean lent, Location l) {
         Keep k = new Keep(p.getUniqueId());
-        Location l = p.getLocation();
         k.world = l.getWorld().getName();
         k.x = l.getX();
         k.y = l.getY();

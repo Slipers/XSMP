@@ -70,7 +70,8 @@ public final class ResourcePackManager implements Listener {
     private final Map<UUID, String> hostnames = new ConcurrentHashMap<>();
     private volatile byte[] zip;
     private volatile String sha1;
-    private volatile UUID packId;
+    /** Toujours le même : une nouvelle version du pack prend la place de l'ancienne chez le joueur. */
+    private final UUID packId = UUID.nameUUIDFromBytes("xsmp-pack".getBytes());
     private volatile Hosting hosting = Hosting.GITHUB;
     private volatile String url;
     private HttpServer server;
@@ -127,7 +128,6 @@ public final class ResourcePackManager implements Listener {
             enabled = false;
             return;
         }
-        packId = UUID.nameUUIDFromBytes(("xsmp-pack-" + sha1).getBytes());
         try {
             Files.write(new File(plugin.getDataFolder(), "xsmp-pack.zip").toPath(), zip);
         } catch (IOException e) {
@@ -188,7 +188,6 @@ public final class ResourcePackManager implements Listener {
                 } else {
                     // Pack personnalisé : on envoie le hash du fichier réellement hébergé
                     sha1 = remote;
-                    packId = UUID.nameUUIDFromBytes(("xsmp-pack-" + remote).getBytes());
                     status = "en ligne (pack personnalisé, sha1 " + remote.substring(0, 10) + ")";
                 }
             } catch (IOException | InterruptedException | IllegalArgumentException e) {
@@ -302,10 +301,19 @@ public final class ResourcePackManager implements Listener {
             return;
         }
         plugin.getLogger().info("Le pack de ressources a changé : envoi de la nouvelle version aux joueurs connectés.");
-        Bukkit.getScheduler().runTaskLater(plugin, () -> Bukkit.getOnlinePlayers().forEach(this::send), 40L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> Bukkit.getOnlinePlayers().forEach(p -> send(p, true)), 40L);
     }
 
+    /**
+     * Envoie le pack. Sans rien retirer de ce qu'il a déjà : en passant du lobby au SMP, le proxy sait alors qu'il a ce pack
+     * et son jeu ne recharge pas toutes ses ressources.
+     */
     public boolean send(Player player) {
+        return send(player, false);
+    }
+
+    /** {@code fresh} : retire d'abord les packs déjà reçus (une version d'avant, sous un autre identifiant). */
+    public boolean send(Player player, boolean fresh) {
         if (!enabled) {
             return false;
         }
@@ -320,7 +328,7 @@ public final class ResourcePackManager implements Listener {
         ResourcePackRequest request = ResourcePackRequest.resourcePackRequest()
                 .packs(ResourcePackInfo.resourcePackInfo(packId, URI.create(target), sha1))
                 .required(plugin.getConfig().getBoolean("resource-pack.required", true))
-                .replace(true)
+                .replace(fresh)
                 .prompt(Text.msg("pack-prompt"))
                 .build();
         player.sendResourcePacks(request);

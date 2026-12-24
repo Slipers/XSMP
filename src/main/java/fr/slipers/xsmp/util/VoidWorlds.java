@@ -30,8 +30,8 @@ import java.util.stream.Stream;
 public final class VoidWorlds implements Listener {
 
     private static final String[] OURS = {"xsmp_arenes", "xsmp_lobby", "xsmp_donjons", "xsmp_minijeux"};
-    /** Celui-ci naît avec ses maps déjà dessinées : on ne le vide pas. */
-    private static final String DRAWN = "xsmp_minijeux";
+    /** Ceux-là naissent avec leurs lieux déjà dessinés : on ne les vide pas. */
+    private static final List<String> DRAWN = List.of("xsmp_minijeux", "xsmp_donjons");
 
     private final Plugin plugin;
     private boolean warned;
@@ -105,7 +105,7 @@ public final class VoidWorlds implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChunk(ChunkLoadEvent event) {
         World w = event.getWorld();
-        if (!event.isNewChunk() || !ours(w.getName()) || w.getName().startsWith(DRAWN)) {
+        if (!event.isNewChunk() || !ours(w.getName()) || DRAWN.stream().anyMatch(w.getName()::startsWith)) {
             return;
         }
         Chunk chunk = event.getChunk();

@@ -514,7 +514,7 @@ public final class Doom implements Listener {
         Story s = open(p);
         switch (what) {
             case "fragments" -> {
-                give(p, fragments(Math.max(1, Math.min(64, n))));
+                plugin.give(p, fragments(Math.max(1, Math.min(64, n))));
                 found(p, Math.max(1, Math.min(64, n)));
             }
             case "reliques" -> {
@@ -525,7 +525,7 @@ public final class Doom implements Listener {
             }
             case "pieces" -> {
                 for (DoomPiece d : DoomPiece.values()) {
-                    give(p, d.make(s.awake()));
+                    plugin.give(p, d.make(s.awake()));
                     s.forged.add(d);
                 }
                 if (s.begun == null) {
@@ -552,12 +552,6 @@ public final class Doom implements Listener {
         }
         save();
         return null;
-    }
-
-    private static void give(Player p, ItemStack i) {
-        for (ItemStack left : p.getInventory().addItem(i).values()) {
-            p.getWorld().dropItem(p.getLocation(), left);
-        }
     }
 
     /** L'emplacement d'armure d'une pièce (pour l'affichage). */

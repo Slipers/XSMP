@@ -4,6 +4,8 @@ import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.WorldCreator;
+import org.bukkit.WorldType;
 import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.LimitedRegion;
@@ -19,6 +21,17 @@ import java.util.Random;
  * ici, pendant la création du tronçon (hors du fil principal). Sur un Paper sans ce défaut, il n'y a rien à enlever.
  */
 public class VoidGenerator extends ChunkGenerator {
+
+    /** Un monde plat sans aucune couche. */
+    private static final String EMPTY = "{\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}],\"biome\":\"minecraft:the_void\",\"features\":false,\"lakes\":false,\"structure_overrides\":[]}";
+
+    /**
+     * Un monde vide sur une base plate. Ces mêmes premiers builds calculent tout le relief naturel avant qu'on l'enlève ;
+     * sur une base plate, il n'y a rien à calculer : un tronçon se crée une vingtaine de fois plus vite.
+     */
+    public static WorldCreator flat(String name) {
+        return new WorldCreator(name).type(WorldType.FLAT).generatorSettings(EMPTY).generateStructures(false);
+    }
 
     private static final BlockPopulator CLEAR = new BlockPopulator() {
         @Override

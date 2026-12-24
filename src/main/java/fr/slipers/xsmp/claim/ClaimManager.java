@@ -1607,9 +1607,7 @@ public final class ClaimManager implements Listener {
             refunds.computeIfAbsent(id, k -> new HashMap<>()).merge(m.name(), amount, Integer::sum);
             return;
         }
-        for (ItemStack rest : p.getInventory().addItem(new ItemStack(m, amount)).values()) {
-            p.getWorld().dropItemNaturally(p.getLocation(), rest);
-        }
+        plugin.give(p, new ItemStack(m, amount));
     }
 
     /** Message aux membres en ligne d'un territoire (sauf {@code except}). */

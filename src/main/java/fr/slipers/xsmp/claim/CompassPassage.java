@@ -513,7 +513,7 @@ public final class CompassPassage implements Listener {
         }
         ClaimManager claims = plugin.claims();
         claims.passSurveyor(c.owner, c.giver, c.heir);
-        Ritual.give(heir, compass.create(heir));
+        plugin.give(heir, compass.create(heir));
         World w = heir.getWorld();
         Location l = heir.getLocation().add(0, 1, 0);
         w.spawnParticle(Particle.TOTEM_OF_UNDYING, l, 80, 0.4, 0.6, 0.4, 0.4);
@@ -571,7 +571,7 @@ public final class CompassPassage implements Listener {
         ritual.setBulbs(c.altar, false);
         Player giver = Bukkit.getPlayer(c.giver);
         if (giver != null) {
-            Ritual.give(giver, compass.create(giver));
+            plugin.give(giver, compass.create(giver));
             Text.send(giver, "<prefix><gray>✦ Le Passage du Compas s'interrompt (" + Text.escape(why) + ") : ton compas te revient.");
         } else {
             ritual.oweCompass(c.giver);

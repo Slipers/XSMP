@@ -205,6 +205,9 @@ public final class ProfileManager implements Listener {
         if (plugin.applications().isWaiting(p)) {
             return "Impossible pendant une candidature.";
         }
+        if (plugin.dungeons() != null && plugin.dungeons().busy(p)) {
+            return "Pas pendant un donjon.";
+        }
         long now = System.currentTimeMillis();
         Long last = lastSwitch.get(p.getUniqueId());
         if (last != null && now - last < SWITCH_COOLDOWN_MS) {

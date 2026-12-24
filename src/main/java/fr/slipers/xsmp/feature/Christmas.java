@@ -37,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 /**
  * Thème de Noël (du 1er décembre au 6 janvier par défaut) : préfixe et nom du serveur aux couleurs de Noël, MOTD et
@@ -246,12 +247,21 @@ public final class Christmas implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        Player p = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (p.isOnline() && active() && option("gifts") && !Text.isolated(p)) {
-                giveDaily(p);
-            }
-        }, 100L);
+        UUID id = event.getPlayer().getUniqueId();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> greet(id), 100L);
+    }
+
+    /** Son cadeau du jour ; s'il est déjà parti dans un donjon, il l'aura en rentrant. */
+    private void greet(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        if (p == null || !active() || !option("gifts") || Text.isolated(p)) {
+            return;
+        }
+        if (plugin.dungeons() != null && plugin.dungeons().busy(p)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> greet(id), 100L);
+            return;
+        }
+        giveDaily(p);
     }
 
     public boolean receivedToday(Player p) {
@@ -286,9 +296,7 @@ public final class Christmas implements Listener {
             items.add(new ItemStack(DISCS[random.nextInt(DISCS.length)]));
             names.add("un disque de musique");
         }
-        for (ItemStack leftover : p.getInventory().addItem(items.toArray(ItemStack[]::new)).values()) {
-            p.getWorld().dropItem(p.getLocation(), leftover);
-        }
+        plugin.give(p, items.toArray(ItemStack[]::new));
         p.showTitle(Title.title(Text.mm(christmas ? "<red>★ <white>Joyeux Noël</white> ★" : "<red>★ <white>Cadeau de Noël</white> ★"),
                 Text.mm("<gray>Regarde ton inventaire"), Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(800))));
         Text.send(p, "<prefix><red>★</red> <white>" + (christmas ? "Ton gros cadeau de Noël" : "Ton cadeau du jour") + "</white> <gray>: "

@@ -1213,7 +1213,7 @@ public final class Ritual implements Listener {
     }
 
     public void giveBook(Player p) {
-        give(p, book());
+        plugin.give(p, book());
         Text.send(p, "<prefix><#ffd27f>📖 Tu as reçu le <white>Traité de l'Arpenteur</white> : il raconte le rituel de l'Étoile, qui donne "
                 + "un territoire. <dark_gray>(/claim livre pour en ravoir un)");
         p.playSound(p.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
@@ -1282,15 +1282,9 @@ public final class Ritual implements Listener {
     /** Donne un compas (admin) : le joueur peut borner le territoire de sa faction, ou le sien. */
     public void grantCompass(Player p) {
         plugin.claims().addSurveyor(p.getUniqueId());
-        give(p, compass.create(p));
+        plugin.give(p, compass.create(p));
         Text.send(p, "<prefix><#ffd27f>✦ Un admin t'a confié le Compas du Géomètre</#ffd27f> <gray>: clic droit pour ajouter le chunk où tu es, "
                 + "accroupi + clic droit pour envoyer ta demande.");
-    }
-
-    static void give(Player p, ItemStack item) {
-        for (ItemStack rest : p.getInventory().addItem(item).values()) {
-            p.getWorld().dropItemNaturally(p.getLocation(), rest);
-        }
     }
 
     @EventHandler
@@ -1308,7 +1302,7 @@ public final class Ritual implements Listener {
             if (owedCompass.remove(p.getUniqueId())) {
                 save();
                 if (!compass.has(p)) {
-                    give(p, compass.create(p));
+                    plugin.give(p, compass.create(p));
                     Text.send(p, "<prefix><#ffd27f>✦ Le rituel s'est achevé pendant ton absence</#ffd27f> <gray>: voici ton Compas du Géomètre.");
                 }
             }
@@ -1364,7 +1358,7 @@ public final class Ritual implements Listener {
                 Text.send(p, "<prefix><gray>La magnétite vibre doucement : ton compas est déjà avec toi. <dark_gray>(tiens-le en main et clique "
                         + "la magnétite pour le transmettre à un autre membre : le Passage du Compas)");
             } else {
-                give(p, compass.create(p));
+                plugin.give(p, compass.create(p));
                 Text.send(p, "<prefix><#ffd27f>✦ L'autel te confie un nouveau Compas du Géomètre.");
                 p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.2f);
             }
@@ -1976,7 +1970,7 @@ public final class Ritual implements Listener {
             save();
         } else {
             if (!compass.has(p)) {
-                give(p, compass.create(p));
+                plugin.give(p, compass.create(p));
             }
             p.showTitle(Title.title(Text.mm("<#ffd27f>" + head), Text.mm("<gray>+" + gain + (personal ? "" : " pour " + tag)),
                     Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(4), Duration.ofSeconds(1))));

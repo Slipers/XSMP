@@ -13,6 +13,7 @@ import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Color;
 import org.bukkit.EntityEffect;
 import org.bukkit.GameMode;
@@ -126,9 +127,9 @@ public final class DungeonRun implements DungeonMob.Arena {
         }
     }
 
-    private static final int Y = 64;
-    private static final int BLOCKS_PER_TICK = 5000;
-    private static final long TIME_PER_TICK = 14_000_000L;
+    static final int Y = 64;
+    /** Pas encore ouvert au bout de ce temps : on abandonne. */
+    private static final int STUCK = 45 * 20;
     private static final NamespacedKey BONUS = new NamespacedKey("xsmp", "donjon_bonus");
     /** Temps pour choisir un bonus. */
     private static final int CHOOSE = 15 * 20;
@@ -143,7 +144,9 @@ public final class DungeonRun implements DungeonMob.Arena {
     private final int ox;
     UUID leader;
     private Blueprint plan;
-    private Iterator<Blueprint.Cell> building;
+    /** Ses tronçons : combien, et combien sont déjà là. */
+    private int tiles;
+    private int loaded;
     final Map<UUID, Fighter> fighters = new LinkedHashMap<>();
     private State state = State.BUILDING;
     private int room;
@@ -196,6 +199,11 @@ public final class DungeonRun implements DungeonMob.Arena {
         return state;
     }
 
+    /** Pas encore lancé : on peut y entrer. */
+    boolean waits() {
+        return state == State.BUILDING || state == State.LOBBY;
+    }
+
     public Settings settings() {
         return settings;
     }
@@ -208,10 +216,38 @@ public final class DungeonRun implements DungeonMob.Arena {
         return ox;
     }
 
-    /** Le plan est prêt : on le pose, bloc par bloc, sans figer le serveur. */
-    void build(Blueprint plan) {
+    /** Un tronçon de plus à attendre. */
+    void expect() {
+        tiles++;
+    }
+
+    void arrived() {
+        loaded++;
+    }
+
+    /** Ce qui est prêt du donjon, de 0 à 1. */
+    double progress() {
+        return state != State.BUILDING ? 1 : loaded / (double) Math.max(1, tiles);
+    }
+
+    /** Les tronçons autour de l'entrée : ce que son jeu doit avoir reçu avant qu'un joueur y ouvre les yeux. */
+    long[] doorstep() {
+        long[] all = new long[24];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = Chunk.getChunkKey((ox >> 4) - 3 + i % 6, i / 6 - 1);
+        }
+        return all;
+    }
+
+    /** Le lieu est là, peint par le monde : ses portes, les décors de l'entrée et l'autel. */
+    void ready(Blueprint plan) {
         this.plan = plan;
-        this.building = plan.cells().iterator();
+        for (Blueprint.Gate g : plan.gates) {
+            gates[g.room()] = rig(lair.prop("porte"), loc(0.5, 0, g.z() + 0.5), 0, 1);
+        }
+        show(Architect.ENTRANCE);
+        altar();
+        to(State.LOBBY);
     }
 
     Location loc(double x, double y, double z) {
@@ -248,7 +284,7 @@ public final class DungeonRun implements DungeonMob.Arena {
     public List<Player> fighters() {
         List<Player> list = new ArrayList<>();
         for (Fighter f : fighters.values()) {
-            Player p = f.down ? null : f.player();
+            Player p = f.down || dungeons.arriving(f.id) ? null : f.player();
             if (p != null && p.getWorld() == world && !p.isDead()) {
                 list.add(p);
             }
@@ -261,7 +297,7 @@ public final class DungeonRun implements DungeonMob.Arena {
         List<Player> list = new ArrayList<>();
         for (Fighter f : fighters.values()) {
             Player p = f.player();
-            if (p != null) {
+            if (p != null && !dungeons.arriving(f.id)) {
                 list.add(p);
             }
         }
@@ -343,7 +379,9 @@ public final class DungeonRun implements DungeonMob.Arena {
     void tick() {
         ticks++;
         if (state == State.BUILDING) {
-            place();
+            if (ticks > STUCK) {
+                dungeons.cancel(this);
+            }
             return;
         }
         if (state == State.ENDED) {
@@ -373,29 +411,6 @@ public final class DungeonRun implements DungeonMob.Arena {
         }
     }
 
-    private void place() {
-        if (building == null) {
-            return;
-        }
-        long until = System.nanoTime() + TIME_PER_TICK;
-        int n = 0;
-        while (building.hasNext()) {
-            Blueprint.Cell c = building.next();
-            world.getBlockAt(ox + c.x(), Y + c.y(), c.z()).setBlockData(c.data(), false);
-            if (++n >= BLOCKS_PER_TICK || (n & 127) == 0 && System.nanoTime() > until) {
-                return;
-            }
-        }
-        building = null;
-        for (Blueprint.Gate g : plan.gates) {
-            gates[g.room()] = rig(lair.prop("porte"), loc(0.5, 0, g.z() + 0.5), 0, 1);
-        }
-        show(Architect.ENTRANCE);
-        altar();
-        to(State.LOBBY);
-        dungeons.ready(this);
-    }
-
     private void to(State s) {
         state = s;
         timer = 0;
@@ -410,7 +425,7 @@ public final class DungeonRun implements DungeonMob.Arena {
                 continue;
             }
             Player p = Bukkit.getPlayer(f.id);
-            if (p == null) {
+            if (p == null || dungeons.arriving(f.id)) {
                 continue;
             }
             if (f.shield > 0) {
@@ -430,7 +445,9 @@ public final class DungeonRun implements DungeonMob.Arena {
             }
         }
         if (fighters.isEmpty()) {
-            end();
+            if (!dungeons.awaits(this)) {
+                end();
+            }
         } else if (!fighters.containsKey(leader)) {
             leader = fighters.keySet().iterator().next();
         }
@@ -516,6 +533,10 @@ public final class DungeonRun implements DungeonMob.Arena {
         Fighter chief = fighters.get(leader);
         if (!p.getUniqueId().equals(leader) && chief != null && chief.player() != null && timer < 45 * 20) {
             p.sendActionBar(Text.mm("<gray>C'est à <white>" + Text.escape(chief.name) + "</white> de lancer le donjon."));
+            return;
+        }
+        if (fighters.keySet().stream().anyMatch(dungeons::arriving)) {
+            p.sendActionBar(Text.mm("<gray>Encore quelques secondes : un joueur arrive."));
             return;
         }
         begin();

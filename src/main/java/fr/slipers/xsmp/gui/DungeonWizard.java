@@ -434,12 +434,10 @@ final class DungeonWizard {
         if (d != null) {
             DungeonRun.Settings s = new DungeonRun.Settings(pr.lair, pr.rounds, pr.difficulty, pr.loadout);
             List<UUID> with = List.copyOf(guests);
-            String no = d.create(viewer, s, with);
+            String no = d.create(viewer, s, with); // le menu passe au noir, puis l'écran de chargement prend la suite
             if (no != null) {
                 hub.bar(no);
-                return;
             }
-            plugin.worldMenus().forceClose(viewer);
             return;
         }
         Network net = plugin.network();

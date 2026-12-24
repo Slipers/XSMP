@@ -1,7 +1,6 @@
 package fr.slipers.xsmp.gui;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -9,7 +8,6 @@ import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -17,6 +15,7 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
@@ -25,8 +24,6 @@ import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -56,8 +53,6 @@ public abstract class CameraFlight {
     private static final int LOAD_MIN = 50;
     private static final double STEP = 2.2;
     public static final int LOAD_WAIT = WORLD_WAIT + CHUNK_WAIT + 40;
-    /** Petite question sans effet posée à son jeu : il n'y répond qu'après avoir digéré tout ce qu'il a reçu. */
-    private static final NamespacedKey PROBE = new NamespacedKey("xsmp", "pret");
     protected static final double EYE = 1.62;
 
     /** Joueurs dont le jeu a fini de charger le monde où ils arrivent. */
@@ -82,18 +77,14 @@ public abstract class CameraFlight {
     private TextDisplay curtain;
     private int waited;
     private boolean started;
-    /** Écran de chargement : barre, pourcentage ; avancement affiché et tronçons à attendre. */
-    private final List<TextDisplay> loading = new ArrayList<>();
+    /** Écran de chargement, avancement affiché, et ce que son jeu a reçu du lieu. */
+    private LoadingBar loading;
+    private Reception reception;
     private boolean viewing;
     private double percent;
-    private long[] chunks;
     private int full;
     /** Le lieu est prêt chez lui : reçu, et son jeu suit. */
     private boolean ready;
-    private long asked;
-    private int askedAt = -1;
-    private int calm;
-    private boolean answered;
     private int waitingSince = -1;
     private Location from;
     private double lift;
@@ -168,11 +159,12 @@ public abstract class CameraFlight {
 
     /** La caméra et son écran noir (encore noir : la suite du fondu commencé au lobby). */
     private void setUpView(Location at) {
-        camera = eye(at);
-        curtain = curtain(at.getWorld(), at, p);
+        camera = eye(plugin, p, at);
+        curtain = curtain(plugin, p, at);
     }
 
-    private ItemDisplay eye(Location at) {
+    /** Une caméra que seul ce joueur connaît (son jeu y passe avec {@link Camera#set}). */
+    public static ItemDisplay eye(Plugin plugin, Player p, Location at) {
         ItemDisplay e = at.getWorld().spawn(at, ItemDisplay.class, d -> {
             d.setVisibleByDefault(false);
             d.setPersistent(false);
@@ -183,8 +175,8 @@ public abstract class CameraFlight {
     }
 
     /** Écran noir juste devant la caméra ; son opacité fait le fondu. */
-    private TextDisplay curtain(World w, Location cam, Player viewer) {
-        TextDisplay d = w.spawn(curtainAt(cam), TextDisplay.class, e -> {
+    public static TextDisplay curtain(Plugin plugin, Player viewer, Location cam) {
+        TextDisplay d = cam.getWorld().spawn(curtainAt(cam), TextDisplay.class, e -> {
             e.setVisibleByDefault(false);
             e.setPersistent(false);
             e.setTeleportDuration(0);
@@ -199,7 +191,7 @@ public abstract class CameraFlight {
         return d;
     }
 
-    private static Location curtainAt(Location cam) {
+    public static Location curtainAt(Location cam) {
         return cam.clone().add(cam.getDirection().multiply(0.35));
     }
 
@@ -285,33 +277,24 @@ public abstract class CameraFlight {
             Camera.hideHands(p, true);
             Camera.set(p, camera);
             Camera.fakeSpectator(p, true);
-            chunks = near(area());
-            loadingScreen();
+            reception = new Reception(plugin, p, area());
+            String[] title = title();
+            loading = new LoadingBar(plugin, p, curtainAt(camera.getLocation()), title[0], title[1], percent);
             return false;
         }
-        int sent = 0;
-        for (long c : chunks) {
-            if (p.isChunkSent(c)) {
-                sent++;
-            }
-        }
-        boolean all = sent == chunks.length;
-        if (!ready && (waited >= CHUNK_WAIT || all && follows() && waited >= LOAD_MIN)) {
+        double received = reception.received();
+        if (!ready && (waited >= CHUNK_WAIT || received >= 1 && reception.follows(waited, 40) && waited >= LOAD_MIN)) {
             ready = true;
         }
         boolean together = ready && group.stream().allMatch(c -> c.ready || c.finished || !c.p.isOnline());
         // Les tronçons d'abord, puis son jeu qui les digère ; les derniers % quand tout le monde est prêt
-        double target = together ? 100 : ready ? 99 : chunks.length == 0 ? 90 : 90.0 * sent / chunks.length;
-        // La barre avance en douceur vers le vrai chiffre, sans jamais reculer ni le dépasser
-        if (target > percent) {
-            percent = Math.min(target, percent + Math.max(0.5, Math.min(STEP, (target - percent) / 6)));
-        }
-        showPercent();
+        percent = LoadingBar.towards(percent, together ? 100 : ready ? 99 : 90 * received, STEP);
+        loading.show(percent);
         if (ready && !together) {
             if (waitingSince < 0) {
                 waitingSince = waited;
             } else if (waited == waitingSince + 15) {
-                loading.get(1).text(Text.mm("<gray>On attend les autres joueurs…"));
+                loading.line("<gray>On attend les autres joueurs…");
             }
         }
         if (!together || group.stream().anyMatch(c -> !c.finished && c.p.isOnline() && c.percent < 100) || percent < 100) {
@@ -321,116 +304,9 @@ public abstract class CameraFlight {
         if (++full < 14) {
             return false;
         }
-        loading.forEach(Display::remove);
-        loading.clear();
+        loading.remove();
+        loading = null;
         return true;
-    }
-
-    /**
-     * Son jeu suit-il ? On lui pose une petite question : il n'y répond qu'une fois tout ce qui précède traité. Deux
-     * réponses rapides de suite (à son ping près) : son PC a fini d'avaler la carte. Pas de réponse du tout (proxy,
-     * version) : deux secondes de marge.
-     */
-    private boolean follows() {
-        if (calm >= 2) {
-            return true;
-        }
-        if (askedAt < 0) {
-            askedAt = waited;
-            long at = asked = System.nanoTime();
-            try {
-                p.retrieveCookie(PROBE).whenComplete((value, error) -> {
-                    long ms = (System.nanoTime() - at) / 1_000_000;
-                    Bukkit.getScheduler().runTask(plugin, () -> answer(at, ms, error == null));
-                });
-            } catch (RuntimeException e) {
-                return true;
-            }
-            return false;
-        }
-        return !answered && waited - askedAt > 40;
-    }
-
-    private void answer(long at, long ms, boolean ok) {
-        if (at != asked || !ok) {
-            return;
-        }
-        answered = true;
-        askedAt = -1; // question suivante au prochain tick
-        calm = ms <= Math.min(300, Math.max(0, p.getPing())) + 120 ? calm + 1 : 0;
-    }
-
-    /** Ceux de ces tronçons que son jeu doit recevoir : dans sa distance de vue. */
-    private long[] near(long[] all) {
-        int view = Math.min(p.getSendViewDistance() > 0 ? p.getSendViewDistance() : p.getViewDistance(), Math.max(2, p.getClientViewDistance())) - 1;
-        int px = p.getLocation().getBlockX() >> 4;
-        int pz = p.getLocation().getBlockZ() >> 4;
-        return Arrays.stream(all).filter(k -> {
-            long x = (int) k - px;
-            long z = (int) (k >> 32) - pz;
-            return x * x + z * z < (long) view * view;
-        }).toArray();
-    }
-
-    private static final float BAR_WIDTH = 0.3f;
-    private static final float BAR_HEIGHT = 0.011f;
-
-    private void loadingScreen() {
-        String[] title = title();
-        panel("<white><bold>" + title[0], 0.042f, 0.085f);
-        panel("<gray>" + title[1], 0.014f, 0.06f);
-        bar(BAR_WIDTH + 0.005f, BAR_HEIGHT + 0.005f, 0.001f, Color.fromARGB(255, 96, 96, 100));
-        bar(BAR_WIDTH, BAR_HEIGHT, 0.002f, Color.fromARGB(255, 28, 28, 28));
-        bar(BAR_WIDTH, BAR_HEIGHT, 0.003f, Color.fromARGB(255, 255, 92, 158));
-        panel("", -0.052f, 0.08f);
-        showPercent();
-    }
-
-    private void showPercent() {
-        TextDisplay fill = loading.get(4);
-        float w = Math.max(0.0001f, BAR_WIDTH * (float) (percent / 100));
-        fill.setInterpolationDuration(2);
-        fill.setInterpolationDelay(0);
-        fill.setTransformation(rect(w, BAR_HEIGHT, (w - BAR_WIDTH) / 2, -0.026f, 0.003f));
-        loading.get(5).text(Text.mm("<#ff8fb8><bold>" + (int) percent + " %"));
-    }
-
-    /** Un texte de l'écran de chargement, devant le noir : {@code y} et l'échelle pour une caméra à 0,35 bloc. */
-    private void panel(String mm, float y, float scale) {
-        piece(d -> {
-            d.text(Text.mm(mm));
-            d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-            d.setTransformation(new Transformation(new Vector3f(0, y - 0.125f * scale, 0.004f), new Quaternionf(),
-                    new Vector3f(scale, scale, scale), new Quaternionf()));
-        });
-    }
-
-    private void bar(float w, float h, float z, Color color) {
-        piece(d -> {
-            d.text(Component.text(" "));
-            d.setBackgroundColor(color);
-            d.setTransformation(rect(w, h, 0, -0.026f, z));
-        });
-    }
-
-    /** Un fond d'« espace » (5 × 10 pixels) étiré à w × h, centré en (x, y), avancé de z vers la caméra. */
-    private static Transformation rect(float w, float h, float x, float y, float z) {
-        float sx = w / 0.125f;
-        float sy = h / 0.25f;
-        return new Transformation(new Vector3f(x - 0.0125f * sx, y - 0.125f * sy, z), new Quaternionf(), new Vector3f(sx, sy, 1), new Quaternionf());
-    }
-
-    private void piece(Consumer<TextDisplay> setup) {
-        TextDisplay d = world().spawn(curtainAt(camera.getLocation()), TextDisplay.class, e -> {
-            e.setVisibleByDefault(false);
-            e.setPersistent(false);
-            e.setTeleportDuration(0);
-            e.setBillboard(Display.Billboard.CENTER);
-            e.setBrightness(new Display.Brightness(15, 15));
-            setup.accept(e);
-        });
-        p.showEntity(plugin, d);
-        loading.add(d);
     }
 
     // ───────────────────────────── Retour au menu ─────────────────────────────
@@ -438,7 +314,6 @@ public abstract class CameraFlight {
     /** Fin de la partie : la caméra part de ses yeux, s'élève en regardant le lieu, et l'écran passe au noir. */
     public void leave() {
         leaving = true;
-        World w = world();
         from = p.getEyeLocation();
         if (p.isInsideVehicle()) {
             p.leaveVehicle();
@@ -449,8 +324,8 @@ public abstract class CameraFlight {
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
         hang();
-        camera = eye(from);
-        curtain = curtain(w, from, p);
+        camera = eye(plugin, p, from);
+        curtain = curtain(plugin, p, from);
         curtain.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::leaveStep, 1L, 1L);
     }
@@ -578,8 +453,10 @@ public abstract class CameraFlight {
             curtain.remove();
             curtain = null;
         }
-        loading.forEach(Display::remove);
-        loading.clear();
+        if (loading != null) {
+            loading.remove();
+            loading = null;
+        }
     }
 
     // ───────────────────────────── Calculs ─────────────────────────────

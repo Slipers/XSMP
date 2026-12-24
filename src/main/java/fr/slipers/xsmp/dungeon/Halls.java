@@ -348,10 +348,15 @@ public final class Halls {
         }
     }
 
-    /** Il passe de cette salle à un donjon : d'où il venait vraiment (null s'il n'est pas dans une salle). */
-    Keep take(Player p) {
-        Visit v = forget(p);
-        return v == null ? null : v.keep;
+    /** D'où il venait vraiment, s'il est dans une salle (sinon null). */
+    Keep keep(Player p) {
+        Place pl = place(p);
+        return pl == null ? null : pl.visits.get(p.getUniqueId()).keep;
+    }
+
+    /** Il passe de cette salle à un donjon. */
+    void take(Player p) {
+        forget(p);
     }
 
     /** Parti autrement (téléporté par un admin…) : rien à lui rendre que son mode de jeu. */

@@ -7,6 +7,7 @@ import fr.slipers.xsmp.XSMPPlugin;
 import fr.slipers.xsmp.boss.Creature;
 import fr.slipers.xsmp.boss.Creatures;
 import fr.slipers.xsmp.cosmetic.Cosmetics;
+import fr.slipers.xsmp.gui.CameraFlight;
 import fr.slipers.xsmp.util.Text;
 import fr.slipers.xsmp.util.VoidGenerator;
 import fr.slipers.xsmp.util.VoidWorlds;
@@ -16,7 +17,6 @@ import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.WorldCreator;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Biome;
 import org.bukkit.entity.Entity;
@@ -39,6 +39,8 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.hanging.HangingPlaceEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
@@ -52,6 +54,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.generator.BiomeProvider;
+import org.bukkit.generator.BlockPopulator;
+import org.bukkit.generator.LimitedRegion;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -72,9 +76,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -111,8 +118,14 @@ public final class Dungeons implements Listener {
     private BukkitTask task;
     private final List<DungeonRun> runs = new ArrayList<>();
     private final Map<UUID, DungeonRun> inside = new HashMap<>();
-    /** Ceux qui attendent que leur donjon soit construit. */
+    /** Ceux qui partent pour ce donjon (leur menu passe au noir). */
     private final Map<UUID, DungeonRun> waiting = new HashMap<>();
+    /** Ceux qui y arrivent : leur écran de chargement est affiché. */
+    private final Map<UUID, Arrival> arrivals = new HashMap<>();
+    /** Ceux qu'on ramène chez eux : leurs affaires ne sont pas encore toutes rendues. */
+    private final Set<UUID> returning = new java.util.HashSet<>();
+    /** Le plan de chaque donjon ouvert, par place (X / {@link #SPACING}) : le monde le peint en créant ses tronçons. */
+    private final Map<Integer, CompletableFuture<Blueprint>> plans = new ConcurrentHashMap<>();
     private final Map<UUID, Keep> keeps = new HashMap<>();
     private final Map<UUID, Invite> invites = new HashMap<>();
     private final Map<UUID, Pending> pending = new HashMap<>();
@@ -181,10 +194,46 @@ public final class Dungeons implements Listener {
         return records;
     }
 
+    /** La place où tombe X. */
+    private static int place(int x) {
+        return Math.floorDiv(x + SPACING / 2, SPACING);
+    }
+
     /** Le lieu dont c'est la place, d'après X. */
     private static Lair lairAt(int x) {
-        return Lair.values()[Math.floorMod(Math.floorDiv(x + SPACING / 2, SPACING), Lair.values().length)];
+        return Lair.values()[Math.floorMod(place(x), Lair.values().length)];
     }
+
+    private interface Each {
+        void at(int x, int z);
+    }
+
+    /** Tous les tronçons du donjon posé à {@code ox}. */
+    private static void tiles(int ox, Each each) {
+        for (int cx = ox - 36 >> 4; cx <= ox + 36 >> 4; cx++) {
+            for (int cz = -1; cz <= 13; cz++) {
+                each.at(cx, cz);
+            }
+        }
+    }
+
+    /** Peint les donjons dans les tronçons neufs (hors du fil principal), après le nettoyage de {@link VoidGenerator}. */
+    private final BlockPopulator painter = new BlockPopulator() {
+        @Override
+        public void populate(@NotNull WorldInfo info, @NotNull Random random, int chunkX, int chunkZ, @NotNull LimitedRegion region) {
+            int place = place((chunkX << 4) + 8);
+            CompletableFuture<Blueprint> plan = plans.get(place);
+            if (plan == null) {
+                return;
+            }
+            int ox = place * SPACING;
+            try {
+                plan.join().paint(chunkX - (ox >> 4), chunkZ, (x, y, z, data) -> region.setBlockData(ox + x, DungeonRun.Y + y, z, data));
+            } catch (CompletionException e) {
+                // le dessin a raté : create() ferme ce donjon et le dit
+            }
+        }
+    };
 
     public World world() {
         String name = VoidWorlds.name(WORLD, series);
@@ -195,7 +244,14 @@ public final class Dungeons implements Listener {
         if (world != null) {
             return world;
         }
-        World w = new WorldCreator(name).generator(new VoidGenerator() {
+        World w = VoidGenerator.flat(name).generator(new VoidGenerator() {
+            @Override
+            public @NotNull List<BlockPopulator> getDefaultPopulators(@NotNull World world) {
+                List<BlockPopulator> all = new ArrayList<>(super.getDefaultPopulators(world));
+                all.add(painter);
+                return all;
+            }
+
             @Override
             public BiomeProvider getDefaultBiomeProvider(@NotNull WorldInfo info) {
                 return new BiomeProvider() {
@@ -210,7 +266,7 @@ public final class Dungeons implements Listener {
                     }
                 };
             }
-        }).generateStructures(false).createWorld();
+        }).createWorld();
         if (w == null) {
             return null;
         }
@@ -252,6 +308,16 @@ public final class Dungeons implements Listener {
         return inside.get(p.getUniqueId());
     }
 
+    /** Son écran de chargement est encore là. */
+    boolean arriving(UUID id) {
+        return arrivals.containsKey(id);
+    }
+
+    /** Quelqu'un est en route pour ce donjon. */
+    boolean awaits(DungeonRun run) {
+        return waiting.containsValue(run);
+    }
+
     public boolean busy(Player p) {
         return inside.containsKey(p.getUniqueId()) || waiting.containsKey(p.getUniqueId()) || halls.in(p);
     }
@@ -271,6 +337,9 @@ public final class Dungeons implements Listener {
         if (inside.containsKey(p.getUniqueId()) || waiting.containsKey(p.getUniqueId())) {
             return "Tu es déjà dans un donjon.";
         }
+        if (returning.contains(p.getUniqueId())) {
+            return "Tes affaires te sont rendues : réessaie dans un instant.";
+        }
         if (plugin.applications().isWaiting(p)) {
             return "Il faut d'abord être accepté sur le serveur.";
         }
@@ -285,9 +354,15 @@ public final class Dungeons implements Listener {
 
     // ───────────────────────────── Créer, inviter, rejoindre ─────────────────────────────
 
+    /** Comme {@link #refuse}, pour un donjon. Déguisé, son sac n'est pas le sien : on ne le met pas de côté. */
+    private String stopped(Player p) {
+        String no = refuse(p);
+        return no == null && plugin.disguises() != null && plugin.disguises().current(p) != null ? "Enlève d'abord ton déguisement : /disguise off." : no;
+    }
+
     /** Crée un donjon pour ce joueur et invite les autres. Renvoie la raison si c'est impossible. */
     public String create(Player p, DungeonRun.Settings s, Collection<UUID> guests) {
-        String no = refuse(p);
+        String no = stopped(p);
         if (no != null) {
             return no;
         }
@@ -299,35 +374,50 @@ public final class Dungeons implements Listener {
             return "Le monde des donjons ne s'ouvre pas.";
         }
         slot++;
-        int ox = SPACING * (slot * Lair.values().length + s.lair().ordinal());
-        DungeonRun run = new DungeonRun(this, plugin, w, ox, s, p.getUniqueId());
+        int place = slot * Lair.values().length + s.lair().ordinal();
+        DungeonRun run = new DungeonRun(this, plugin, w, SPACING * place, s, p.getUniqueId());
         runs.add(run);
-        waiting.put(p.getUniqueId(), run);
         long seed = ThreadLocalRandom.current().nextLong();
-        List<CompletableFuture<?>> work = new ArrayList<>();
-        CompletableFuture<Blueprint> plan = CompletableFuture.supplyAsync(() -> Architect.draw(s.lair(), seed));
-        work.add(plan);
-        for (int cx = ox - 36 >> 4; cx <= ox + 36 >> 4; cx++) {
-            for (int cz = -1; cz <= 13; cz++) {
-                int x = cx;
-                int z = cz;
-                work.add(w.getChunkAtAsync(x, z).thenAccept(c -> w.addPluginChunkTicket(x, z, plugin)));
-            }
-        }
+        CompletableFuture<Blueprint> plan = CompletableFuture.supplyAsync(() -> Architect.draw(s.lair(), seed).split());
+        plans.put(place, plan);
+        List<CompletableFuture<?>> work = new ArrayList<>(List.of(plan));
+        tiles(run.ox(), (x, z) -> {
+            run.expect();
+            work.add(w.getChunkAtAsync(x, z).thenAccept(c -> {
+                if (run.state() != DungeonRun.State.ENDED) {
+                    w.addPluginChunkTicket(x, z, plugin);
+                    run.arrived();
+                }
+            }));
+        });
         CompletableFuture.allOf(work.toArray(CompletableFuture[]::new)).whenComplete((ok, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            if (ex != null) {
-                plugin.getLogger().warning("Donjon : " + ex);
-                waiting.values().removeIf(r -> r == run);
-                run.end();
+            if (run.state() == DungeonRun.State.ENDED) {
                 return;
             }
-            run.build(plan.join());
+            if (ex != null) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Donjon : le lieu n'a pas pu être créé", ex);
+                cancel(run);
+                return;
+            }
+            run.ready(plan.join());
         }));
         for (UUID g : guests) {
             invite(p, run, g);
         }
-        p.sendActionBar(Text.mm("<" + s.lair().color + ">Le donjon s'ouvre…"));
+        depart(p, run);
         return null;
+    }
+
+    /** Le donjon ne s'ouvrira pas : tout le monde rentre. */
+    void cancel(DungeonRun run) {
+        for (UUID id : List.copyOf(run.fighters.keySet())) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                leave(p, false);
+                Text.send(p, "<prefix><red>Le donjon n'a pas pu s'ouvrir. Réessaie.");
+            }
+        }
+        run.end(); // ceux qui étaient en route l'apprennent en partant (voir depart)
     }
 
     /** Invite ce joueur (sur le SMP ou au lobby). */
@@ -364,7 +454,7 @@ public final class Dungeons implements Listener {
 
     /** Rejoint le donjon de ce joueur, s'il y a été invité (ou si c'est un ami du chef). */
     public String join(Player p, UUID leader) {
-        String no = refuse(p);
+        String no = stopped(p);
         if (no != null) {
             return no;
         }
@@ -373,15 +463,10 @@ public final class Dungeons implements Listener {
         if (run == null || !runs.contains(run)) {
             return "Cette invitation n'est plus valable.";
         }
-        if (run.state() == DungeonRun.State.BUILDING) {
-            waiting.put(p.getUniqueId(), run);
-            return null;
-        }
-        if (run.state() != DungeonRun.State.LOBBY) {
+        if (!run.waits()) {
             return "Ce donjon a déjà commencé.";
         }
-        invites.remove(p.getUniqueId());
-        enter(p, run);
+        depart(p, run);
         return null;
     }
 
@@ -414,10 +499,14 @@ public final class Dungeons implements Listener {
             pending.remove(p.getUniqueId());
             return;
         }
-        if (world == null) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> arrive(p), 40L);
+        if (!p.isOnline()) {
             return;
         }
+        if (p.isDead() || returning.contains(p.getUniqueId()) || Keep.exists(p.getUniqueId())) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> arrive(p), 5L); // ce qu'il avait laissé dans un donjon lui est d'abord rendu
+            return;
+        }
+        world(); // le serveur vient de démarrer : il attend déjà
         pending.remove(p.getUniqueId());
         String no = w.join() != null ? join(p, w.join()) : create(p, w.settings(), w.guests());
         if (no != null) {
@@ -427,56 +516,75 @@ public final class Dungeons implements Listener {
 
     // ───────────────────────────── Entrer, sortir ─────────────────────────────
 
-    /** Le lieu est construit : ceux qui attendaient y entrent. */
-    void ready(DungeonRun run) {
-        for (Map.Entry<UUID, DungeonRun> e : Map.copyOf(waiting).entrySet()) {
-            if (e.getValue() != run) {
-                continue;
-            }
-            waiting.remove(e.getKey());
-            Player p = Bukkit.getPlayer(e.getKey());
-            if (p == null) {
-                continue;
-            }
-            String no = refuse(p);
-            if (no != null) {
-                Text.send(p, "<prefix><red>" + no);
-                continue;
-            }
-            invites.remove(p.getUniqueId());
-            enter(p, run);
+    /** Il part pour ce donjon, qui se prépare pendant ce temps. Du menu, l'écran passe d'abord au noir. */
+    private void depart(Player p, DungeonRun run) {
+        UUID id = p.getUniqueId();
+        waiting.put(id, run);
+        boolean menu = plugin.worldMenus().isOpen(p);
+        if (menu) {
+            plugin.worldMenus().depart(p, CameraFlight.DEPART);
         }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) {
+                return;
+            }
+            String no = !waiting.remove(id, run) ? "Ce donjon est fermé." : refuse(p);
+            if (no == null) {
+                no = board(p, run);
+            }
+            if (no != null) {
+                plugin.worldMenus().stay(p);
+                Text.send(p, "<prefix><red>" + no);
+            }
+        }, menu ? CameraFlight.DEPART : 1L);
     }
 
-    private void enter(Player p, DungeonRun run) {
-        plugin.worldMenus().leaveInPlace(p);
-        p.closeInventory();
-        p.leaveVehicle();
-        boolean lent = run.settings().loadout().lent();
-        Keep keep = Keep.of(p, lent);
-        Keep hall = halls.take(p);
+    /** Ses affaires sont mises de côté, tout devient noir et son arrivée commence. Renvoie la raison si c'est impossible. */
+    private String board(Player p, DungeonRun run) {
+        UUID id = p.getUniqueId();
+        if (!run.waits()) {
+            return "Ce donjon a déjà commencé.";
+        }
+        p.closeInventory(); // ce qu'il tenait au curseur retourne dans son sac, avant qu'on mette ce sac de côté
+        Keep keep = Keep.of(p, run.settings().loadout().lent(), plugin.worldMenus().home(p));
+        Keep hall = halls.keep(p);
         if (hall != null) {
             keep.from(hall);
+        } else if (Keep.exists(id)) {
+            return "Tes affaires te sont rendues : réessaie dans un instant.";
         }
         if (!keep.save()) {
-            Text.send(p, "<prefix><red>Impossible de mettre tes affaires de côté : le donjon n'a pas démarré.");
-            return;
+            return "Impossible de mettre tes affaires de côté : le donjon n'a pas démarré.";
         }
-        UUID id = p.getUniqueId();
+        invites.remove(id);
         keeps.put(id, keep);
         inside.put(id, run);
         run.fighters.put(id, new DungeonRun.Fighter(id, p.getName()));
-        move(p, run.entrance(run.fighters.size() - 1), ok -> {
-            if (!p.isOnline() || inside.get(id) != run) {
-                return;
-            }
-            if (!ok) {
-                leave(p, false);
-                Text.send(p, "<prefix><red>Impossible d'entrer dans le donjon.");
-                return;
-            }
-            dress(p, run);
-        });
+        Arrival a = new Arrival(plugin, this, p, run, run.entrance(run.fighters.size() - 1));
+        arrivals.put(id, a);
+        a.dark();
+        halls.take(p);
+        plugin.worldMenus().leaveInPlace(p);
+        p.leaveVehicle();
+        a.start();
+        return null;
+    }
+
+    /** Son arrivée a échoué : il rentre. */
+    void stranded(Player p) {
+        if (p.isOnline()) {
+            leave(p, false);
+            Text.send(p, "<prefix><red>Impossible d'entrer dans le donjon.");
+        }
+    }
+
+    /** Arrête le chargement en cours ; faux s'il n'y en avait pas. */
+    private boolean interrupt(UUID id) {
+        Arrival a = arrivals.remove(id);
+        if (a != null) {
+            a.stop();
+        }
+        return a != null;
     }
 
     /** Déplace ce joueur sans que ses protections s'y opposent, puis dit si c'est fait. */
@@ -489,7 +597,7 @@ public final class Dungeons implements Listener {
         }));
     }
 
-    private void dress(Player p, DungeonRun run) {
+    void dress(Player p, DungeonRun run) {
         p.setGameMode(GameMode.ADVENTURE);
         p.setAllowFlight(false);
         p.setGliding(false);
@@ -522,6 +630,7 @@ public final class Dungeons implements Listener {
             halls.leave(p, now);
             return;
         }
+        boolean loading = interrupt(id);
         Keep keep = keeps.remove(id);
         if (keep == null) {
             keep = Keep.load(id);
@@ -540,6 +649,9 @@ public final class Dungeons implements Listener {
         if (keep != null) {
             restore(p, keep, now, true);
         }
+        if (loading && !now) {
+            Arrival.dark(p, 25); // il était très haut au-dessus du donjon : il ne voit pas son retour
+        }
         if (run.fighters.isEmpty() && run.state() != DungeonRun.State.ENDED) {
             run.end();
         }
@@ -549,6 +661,7 @@ public final class Dungeons implements Listener {
     void drop(UUID id, DungeonRun run) {
         inside.remove(id, run);
         keeps.remove(id);
+        interrupt(id);
         run.forget(id);
     }
 
@@ -558,12 +671,15 @@ public final class Dungeons implements Listener {
         p.setFireTicks(0);
         p.setFallDistance(0);
         p.closeInventory();
+        if (p.getFlySpeed() == 0) {
+            p.setFlySpeed(0.1f); // le serveur s'est arrêté net pendant son chargement
+        }
         if (keep.state != null) {
             keep.state.apply(p);
         } else {
-            p.setGameMode(keep.mode);
             p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue());
         }
+        p.setGameMode(keep.mode); // celui d'avant, même s'il est passé par une salle entre-temps
         purge(p);
         Location back = keep.back();
         if (back == null || isDungeonWorld(back.getWorld())) {
@@ -572,9 +688,11 @@ public final class Dungeons implements Listener {
         UUID id = p.getUniqueId();
         Runnable end = () -> {
             moving.remove(id);
+            returning.remove(id);
             if (!p.isOnline()) {
                 return; // le fichier reste : à sa prochaine connexion
             }
+            p.setFallDistance(0);
             for (ItemStack i : keep.loot) {
                 for (ItemStack left : p.getInventory().addItem(i).values()) {
                     p.getWorld().dropItem(p.getLocation(), left);
@@ -596,6 +714,7 @@ public final class Dungeons implements Listener {
             p.teleport(back);
             end.run();
         } else {
+            returning.add(id);
             p.teleportAsync(back).whenComplete((ok, ex) -> Bukkit.getScheduler().runTask(plugin, end));
         }
     }
@@ -686,6 +805,25 @@ public final class Dungeons implements Listener {
         records.save();
     }
 
+    /**
+     * S'il joue avec un équipement prêté, son vrai sac est de côté : ces objets et cette expérience l'attendent à la sortie
+     * (dans son sac d'ici, ils disparaîtraient). Faux s'il a son sac sur lui : rien n'est fait.
+     */
+    public boolean hold(Player p, int xp, ItemStack... items) {
+        Keep keep = keeps.get(p.getUniqueId());
+        if (keep == null || keep.state == null) {
+            return false;
+        }
+        for (ItemStack i : items) {
+            for (int n = i.getAmount(); n > 0; n -= i.getMaxStackSize()) {
+                keep.loot.add(i.asQuantity(Math.min(n, i.getMaxStackSize())));
+            }
+        }
+        keep.xp += xp;
+        keep.save();
+        return true;
+    }
+
     void reward(DungeonRun run, DungeonRun.Fighter f, Player p, Location from) {
         Difficulty d = run.settings().difficulty();
         int rounds = run.settings().endless() ? 5 : run.settings().rounds();
@@ -711,13 +849,7 @@ public final class Dungeons implements Listener {
         run.fountain(p, from, shown);
         Keep keep = keeps.get(f.id);
         int xp = (int) Math.round(value * 14);
-        if (run.settings().loadout().lent()) {
-            if (keep != null) {
-                keep.loot.addAll(loot);
-                keep.xp += xp;
-                keep.save();
-            }
-        } else {
+        if (!hold(p, xp, loot.toArray(ItemStack[]::new))) {
             p.giveExp(xp);
             for (ItemStack i : loot) {
                 for (ItemStack left : p.getInventory().addItem(i).values()) {
@@ -770,18 +902,29 @@ public final class Dungeons implements Listener {
         runs.remove(run);
         invites.values().removeIf(i -> i.run() == run);
         waiting.values().removeIf(r -> r == run);
-        World w = run.world;
-        for (int cx = run.ox() - 36 >> 4; cx <= run.ox() + 36 >> 4; cx++) {
-            for (int cz = -1; cz <= 13; cz++) {
-                w.removePluginChunkTicket(cx, cz, plugin);
-            }
-        }
+        plans.remove(place(run.ox()));
+        tiles(run.ox(), (x, z) -> run.world.removePluginChunkTicket(x, z, plugin));
     }
 
     // ───────────────────────────── Tour de jeu ─────────────────────────────
 
     private void tick() {
         halls.tick();
+        for (Map.Entry<UUID, Arrival> e : List.copyOf(arrivals.entrySet())) {
+            Arrival a = e.getValue();
+            try {
+                a.tick();
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Donjon : une arrivée a échoué", ex);
+                Player p = Bukkit.getPlayer(e.getKey());
+                if (p != null) {
+                    stranded(p);
+                }
+            }
+            if (a.over()) {
+                arrivals.remove(e.getKey(), a);
+            }
+        }
         for (DungeonRun r : List.copyOf(runs)) {
             try {
                 r.tick();
@@ -826,7 +969,7 @@ public final class Dungeons implements Listener {
                 if (p.isOnline()) {
                     arrive(p);
                 }
-            }, 30L);
+            }, 2L);
         }
     }
 
@@ -835,13 +978,15 @@ public final class Dungeons implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         waiting.remove(id);
         moving.remove(id);
+        returning.remove(id);
+        interrupt(id);
         halls.quit(event.getPlayer());
         DungeonRun run = inside.get(id);
         if (run == null) {
             return;
         }
         DungeonRun.Fighter f = run.fighters.get(id);
-        if (run.state() == DungeonRun.State.LOBBY || run.state() == DungeonRun.State.TREASURE || run.state() == DungeonRun.State.ENDED || f == null) {
+        if (run.waits() || run.state() == DungeonRun.State.TREASURE || run.state() == DungeonRun.State.ENDED || f == null) {
             // Rien à reprendre : il retrouvera ses affaires à sa prochaine connexion
             drop(id, run);
             if (run.fighters.isEmpty()) {
@@ -916,7 +1061,7 @@ public final class Dungeons implements Listener {
             }
             return;
         }
-        if (event.getCause() == EntityDamageEvent.DamageCause.VOID || !run.fighting() || f.shield > 0 || f.down) {
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID || arriving(f.id) || !run.fighting() || f.shield > 0 || f.down) {
             event.setCancelled(true);
             return;
         }
@@ -982,6 +1127,10 @@ public final class Dungeons implements Listener {
             return;
         }
         DungeonRun.Fighter f = fighter(p);
+        if (arriving(p.getUniqueId())) {
+            event.setCancelled(true);
+            return;
+        }
         if (f != null && f.cards != null) {
             event.setCancelled(true);
             f.cards.click();
@@ -1090,6 +1239,7 @@ public final class Dungeons implements Listener {
             return;
         }
         inside.remove(id);
+        interrupt(id);
         Keep keep = keeps.remove(id);
         run.hideBar(p);
         run.forget(id);
@@ -1116,7 +1266,22 @@ public final class Dungeons implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
-        if (of(event.getPlayer()) != null && Loadout.isLent(event.getItemDrop().getItemStack()) || halls.in(event.getPlayer())) {
+        if (of(event.getPlayer()) != null && (arriving(event.getPlayer().getUniqueId()) || Loadout.isLent(event.getItemDrop().getItemStack())) || halls.in(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Pendant son chargement, son sac est déjà mis de côté : plus rien n'y bouge. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (arriving(event.getWhoClicked().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (arriving(event.getWhoClicked().getUniqueId())) {
             event.setCancelled(true);
         }
     }

@@ -182,7 +182,15 @@ public final class Disguises implements Listener {
 
     // ───────────────────────────── Mob ─────────────────────────────
 
+    /** Dans un donjon, le sac qu'il a sur lui n'est pas toujours le sien : pas d'échange. */
+    private boolean away(Player p) {
+        return plugin.dungeons() != null && plugin.dungeons().busy(p);
+    }
+
     public String disguiseAsMob(Player p, EntityType type) {
+        if (away(p)) {
+            return "<red>Pas pendant un donjon.";
+        }
         undisguise(p, false);
         ItemStack[] before = copy(p.getInventory().getContents());
         if (!save(p.getUniqueId(), before)) {
@@ -370,6 +378,10 @@ public final class Disguises implements Listener {
     }
 
     private void apply(Player p, String name, Set<ProfileProperty> properties, ItemStack[] items, Rank rank) {
+        if (away(p)) {
+            Text.send(p, "<prefix><red>Pas pendant un donjon.");
+            return;
+        }
         undisguise(p, false);
         ItemStack[] before = copy(p.getInventory().getContents());
         if (items != null && !save(p.getUniqueId(), before)) {

@@ -351,6 +351,12 @@ public final class WorldMenus implements Listener {
         close(p, true, false, false);
     }
 
+    /** Où il est vraiment : menu ouvert, là où il était en l'ouvrant. */
+    public Location home(Player p) {
+        Open o = open.get(p.getUniqueId());
+        return o == null ? p.getLocation() : o.back.clone();
+    }
+
     private String open(Player p, WorldHub.Tab tab, MenuScene.Theme theme) {
         if (plugin.dungeons() != null && plugin.dungeons().busy(p)) {
             return plugin.dungeons().halls().in(p) ? "Passe d'abord le portail pour sortir." : "Pas pendant un donjon.";

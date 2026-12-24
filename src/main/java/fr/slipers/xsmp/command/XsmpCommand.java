@@ -265,7 +265,7 @@ public final class XsmpCommand implements TabExecutor {
         if (sender instanceof Player player) {
             String url = pack.urlFor(player);
             Text.send(sender, "<gray>  Ton URL : <white>" + (url == null ? "<red>inconnue" : Text.escape(url)));
-            pack.send(player);
+            pack.send(player, true);
             Text.send(sender, "<gray>  Pack renvoyé.");
         }
         if (pack.problem() != null && !pack.problem().equals(pack.status())) {
