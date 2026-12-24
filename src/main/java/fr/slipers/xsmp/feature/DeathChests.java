@@ -359,7 +359,8 @@ public final class DeathChests implements Listener {
         if (showCoords()) {
             World world = owner.getWorld();
             Location target = chest.location(world).add(0.5, 0.5, 0.5);
-            text += " <dark_gray>• <gray>" + Math.round(owner.getLocation().distance(target)) + " blocs <gold>" + Locations.arrow(owner, target);
+            long far = Math.round(owner.getLocation().distance(target));
+            text += " <dark_gray>• <gray>" + far + " bloc" + Text.s(far) + " <gold>" + Locations.arrow(owner, target);
         }
         owner.sendActionBar(Text.mm(text));
     }

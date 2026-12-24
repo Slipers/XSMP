@@ -101,6 +101,11 @@ public final class Text {
         return MM.escapeTags(input);
     }
 
+    /** « s » au-delà de 1, pour accorder un mot à un nombre (0 et 1 restent au singulier, comme en français). */
+    public static String s(long n) {
+        return n > 1 ? "s" : "";
+    }
+
     /** Les noms/lores d'items sont en italique par défaut : on l'enlève. */
     public static Component noItalic(Component component) {
         return component.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);

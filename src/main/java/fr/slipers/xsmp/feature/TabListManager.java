@@ -77,7 +77,7 @@ public final class TabListManager implements Listener {
         return TagResolver.resolver(
                 Text.ph("online", String.valueOf(plugin.vanish().visibleCount())),
                 Text.ph("max", String.valueOf(Bukkit.getMaxPlayers())),
-                Text.phc("tps", Text.mm("<" + tpsColor + ">" + String.format("%.1f", tps))),
+                Text.phc("tps", Text.mm("<" + tpsColor + ">" + String.format(java.util.Locale.FRANCE, "%.1f", tps))),
                 Text.ph("time", now.format(HOUR)),
                 Text.ph("date", Durations.formatAbsolute(now)),
                 Text.phc("status", status(now)),

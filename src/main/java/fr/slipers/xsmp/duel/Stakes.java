@@ -850,7 +850,7 @@ public final class Stakes implements Listener {
             Text.send(p, "<prefix><gold>⚔</gold> Objets du duel à enjeu reçus.");
         }
         if (!left.isEmpty()) {
-            Text.send(p, "<prefix><yellow>Inventaire plein : " + left.size() + " objet(s) t'attendent. Fais de la place puis tape "
+            Text.send(p, "<prefix><yellow>Inventaire plein : " + left.size() + (left.size() > 1 ? " objets t'attendent." : " objet t'attend.") + " Fais de la place puis tape "
                     + "<click:run_command:'/duel recuperer'><white><u>/duel recuperer</u></white></click>.");
         }
         save();

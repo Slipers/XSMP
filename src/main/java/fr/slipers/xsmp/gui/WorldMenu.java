@@ -124,6 +124,8 @@ abstract class WorldMenu {
     /** Éléments en mouvement depuis le dernier dessin (voir {@link #glide}). */
     private final Map<Display, Glide> glides = new java.util.LinkedHashMap<>();
     private int glideTick;
+    /** Pendant le dessin : le survol se pose sans mouvement (voir render). */
+    private boolean instant;
     /** La profondeur de chaque élément du dessin. */
     private final Map<Display, Double> depths = new HashMap<>();
     /** Images qui tournent sur elles-mêmes (voir {@link #spin}). */
@@ -273,7 +275,11 @@ abstract class WorldMenu {
             draw();
         }
         placeCursor();
+        // Le bouton sous la flèche est grossi d'un coup : ses éléments viennent peut-être d'ailleurs (réutilisés), un
+        // mouvement les ferait traverser l'écran depuis leur ancienne place
+        instant = true;
         hover(true);
+        instant = false;
         // Ce qui n'a pas resservi est caché (taille nulle), gardé pour un prochain dessin
         for (Display d : spare) {
             if (!gone(d)) {
@@ -289,6 +295,17 @@ abstract class WorldMenu {
     private static final int GLIDE_FAST = 3;
     private static final int GLIDE_SOFT = 4;
     private static final float GLIDE_PART = 0.72f;
+
+    /** Part du trajet faite par un glissement lancé il y a {@code ticks} ticks (de 0 à 1, voir advanceGlides). */
+    protected static double glided(int ticks) {
+        if (ticks <= 1) {
+            return 0;
+        }
+        if (ticks <= 1 + GLIDE_FAST) {
+            return GLIDE_PART * (ticks - 1) / GLIDE_FAST;
+        }
+        return Math.min(1, GLIDE_PART + (1 - GLIDE_PART) * (ticks - 1 - GLIDE_FAST) / GLIDE_SOFT);
+    }
 
     /**
      * Fait glisser un élément déjà dessiné en (x, y), à la profondeur z : il part de {@code from} et arrive en {@code to}
@@ -347,8 +364,12 @@ abstract class WorldMenu {
             if (gone(d) || glides.containsKey(d) || spins.stream().anyMatch(s -> s.display == d)) {
                 return;
             }
-            d.setInterpolationDuration(2);
-            d.setInterpolationDelay(0);
+            if (instant) {
+                still(d);
+            } else {
+                d.setInterpolationDuration(2);
+                d.setInterpolationDelay(0);
+            }
             d.setTransformation(on ? moved(rest, h.x, h.y, depths.getOrDefault(d, 0.02), new double[]{h.x, h.y, h.growth}, d instanceof ItemDisplay) : rest);
             dirty.add(d);
         });

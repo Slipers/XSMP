@@ -117,6 +117,7 @@ final class WorldHub extends WorldMenu {
             creating = false;
             doomPage = null;
             dropEmotes();
+            sliding = 0; // un nouvel onglet ne finit pas le glissement de l'ancien
             tab = t;
             sound(Sound.ITEM_BOOK_PAGE_TURN, 0.5f, 1.2f);
             render();
@@ -662,17 +663,24 @@ final class WorldHub extends WorldMenu {
         }
         serverIndex = Math.max(0, Math.min(serverIndex, list.size() - 1));
         double ty = -0.02;
-        // Juste après un clic : chaque tuile glisse de son ancienne place à la nouvelle
-        int slide = slideFrom < 0 ? 0 : serverIndex - slideFrom;
+        // Juste après un clic : chaque tuile glisse de son ancienne place à la nouvelle. Si le glissement d'avant n'est
+        // pas fini (clics rapides, menu redessiné en route), elle repart d'où elle en est, sans sauter en arrière.
+        int now = Bukkit.getCurrentTick();
+        double shift = (slideFrom < 0 ? 0 : serverIndex - slideFrom) + sliding * (1 - glided(now - slidAt));
         slideFrom = -1;
+        if (Math.abs(shift) < 0.02) {
+            shift = 0;
+        }
+        sliding = shift;
+        slidAt = now;
         for (int i = 0; i < list.size(); i++) {
             int off = i - serverIndex;
-            int before = off + slide;
-            if (Math.abs(off) > 2 && Math.abs(before) > 2) {
+            double before = off + shift;
+            if (Math.abs(off) > 2 && Math.abs(before) >= 3) {
                 continue;
             }
             boolean leaving = Math.abs(off) > 2; // elle sort : encore là le temps de disparaître
-            int at = leaving ? before : off;
+            int at = leaving ? (off > 0 ? 2 : -2) : off;
             Object o = list.get(i);
             boolean picked = at == 0;
             double x = tileX(at);
@@ -717,23 +725,28 @@ final class WorldHub extends WorldMenu {
                                 : "<gray>Clique pour choisir <white>" + n + "</white>.", () -> choose(tile));
             }
             TextDisplay image = sprite(x, ty, 0.03, icon, picked ? WHITE : lighter(c), diag * 0.42 / (48 / Holo.DENSITY));
-            TextDisplay title = fitText(x, NAME_Y, 0.02, Holo.title("<" + hex(lighter(c)) + ">" + n), picked ? 0.42 : 0.3, 0.62);
-            TextDisplay below = fitText(x, NAME_Y - 0.085, 0.02, Holo.tech("<gray>" + count), 0.18, 0.62);
-            if (slide != 0) {
+            String label = Holo.title("<" + hex(lighter(c)) + ">" + n);
+            TextDisplay title = fitText(x, NAME_Y, 0.02, label, tileName(at), NAME_WIDTH);
+            TextDisplay below = fitText(x, NAME_Y - 0.085, 0.02, Holo.tech("<gray>" + count), 0.18, NAME_WIDTH);
+            if (shift != 0) {
                 double size = tileDiagonal(before) / diag;
                 double then = tileDiagonal(off) / diag;
                 glide(plate, x, ty, 0.008, new double[]{tileX(before), ty, size}, new double[]{tileX(off), ty, then});
                 glide(image, x, ty, 0.03, new double[]{tileX(before), ty, size}, new double[]{tileX(off), ty, then});
-                double nameSize = tileName(before) / tileName(at);
-                double nameThen = tileName(off) / tileName(at);
-                glide(title, x, NAME_Y, 0.02, new double[]{tileX(before), NAME_Y, nameSize}, new double[]{tileX(off), NAME_Y, nameThen});
+                // Le nom garde sa vraie taille d'un bout à l'autre (sinon il change d'un coup au départ du glissement)
+                double named = fit(label, tileName(at), NAME_WIDTH);
+                glide(title, x, NAME_Y, 0.02, new double[]{tileX(before), NAME_Y, fit(label, tileName(before), NAME_WIDTH) / named},
+                        new double[]{tileX(off), NAME_Y, fit(label, tileName(off), NAME_WIDTH) / named});
                 double by = NAME_Y - 0.085;
-                glide(below, x, by, 0.02, new double[]{tileX(before), by, Math.min(1, nameSize)}, new double[]{tileX(off), by, Math.min(1, nameThen)});
+                glide(below, x, by, 0.02, new double[]{tileX(before), by, tileShown(before)}, new double[]{tileX(off), by, tileShown(off)});
             }
         }
-        if (list.size() > 1) {
-            iconButton(-1.68, ty, 0.17, "i_gauche", "<gray>Précédent", () -> choose(Math.max(0, serverIndex - 1)));
-            iconButton(1.68, ty, 0.17, "i_droite", "<gray>Suivant", () -> choose(Math.min(list.size() - 1, serverIndex + 1)));
+        // Pas de flèche qui ne mène nulle part, au bout de la liste
+        if (serverIndex > 0) {
+            iconButton(-1.68, ty, 0.17, "i_gauche", "<gray>Précédent", () -> choose(serverIndex - 1));
+        }
+        if (serverIndex < list.size() - 1) {
+            iconButton(1.68, ty, 0.17, "i_droite", "<gray>Suivant", () -> choose(serverIndex + 1));
         }
 
         Object picked = list.get(serverIndex);
@@ -809,8 +822,14 @@ final class WorldHub extends WorldMenu {
     /** Hauteur des noms sous les tuiles. */
     private static final double NAME_Y = -0.43;
 
+    /** Largeur maximum du nom et de la ligne sous une tuile. */
+    private static final double NAME_WIDTH = 0.62;
+
     /** La tuile choisie avant le dernier clic, pour l'animation (-1 : pas d'animation). */
     private int slideFrom = -1;
+    /** Le dernier glissement du carrousel : de combien de rangs (une fraction s'il en interrompait un autre), et quand. */
+    private double sliding;
+    private int slidAt;
 
     private void choose(int i) {
         if (i != serverIndex) {
@@ -822,20 +841,33 @@ final class WorldHub extends WorldMenu {
         }
     }
 
-    /** Place d'une tuile du carrousel, selon son rang depuis le centre ; au-delà de 2, elle est cachée au bord. */
-    private static double tileX(int off) {
-        int a = Math.abs(off);
-        return Math.signum(off) * (a == 0 ? 0 : a == 1 ? 0.72 : a == 2 ? 1.3 : 1.56);
+    /** Selon le rang depuis le centre (0, 1, 2, puis caché au bord) : place, diagonale et taille du nom d'une tuile. */
+    private static final double[] TILE_X = {0, 0.72, 1.3, 1.56};
+    private static final double[] TILE_DIAGONAL = {0.6, 0.42, 0.42, 0.001};
+    private static final double[] TILE_NAME = {0.42, 0.3, 0.3, 0.001};
+
+    /** Valeur à ce rang, même entre deux places (une tuile en plein glissement). */
+    private static double atRank(double[] values, double rank) {
+        double a = Math.min(Math.abs(rank), values.length - 1);
+        int i = (int) Math.floor(a);
+        return i + 1 < values.length ? values[i] + (values[i + 1] - values[i]) * (a - i) : values[i];
     }
 
-    private static double tileDiagonal(int off) {
-        int a = Math.abs(off);
-        return a == 0 ? 0.6 : a <= 2 ? 0.42 : 0.001;
+    private static double tileX(double rank) {
+        return Math.signum(rank) * atRank(TILE_X, rank);
     }
 
-    private static double tileName(int off) {
-        int a = Math.abs(off);
-        return a == 0 ? 0.3 : a <= 2 ? 0.25 : 0.001;
+    private static double tileDiagonal(double rank) {
+        return atRank(TILE_DIAGONAL, rank);
+    }
+
+    private static double tileName(double rank) {
+        return atRank(TILE_NAME, rank);
+    }
+
+    /** La ligne sous la tuile garde sa taille, sauf en sortant du carrousel. */
+    private static double tileShown(double rank) {
+        return Math.min(1, atRank(TILE_NAME, rank) / TILE_NAME[1]);
     }
 
     /** Un défi reçu (ou le mien, en attente) : bandeau en haut de Jouer, avec ses boutons. Vrai s'il est affiché. */

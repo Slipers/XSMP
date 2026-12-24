@@ -55,7 +55,7 @@ public final class FactionMenu extends Screen {
         }
         text("<gray>Aperçu : <white>" + Text.escape(viewer.getName()) + " " + faction.tag(),
                 "<gray>Membres (" + members.size() + ") : <white>" + (names.isEmpty() ? "<dark_gray>aucun" : String.join("<gray>, <white>", names))
-                        + (members.size() > 15 ? " <dark_gray>... et " + (members.size() - 15) + " autre(s)" : ""),
+                        + (members.size() > 15 ? " <dark_gray>... et " + (members.size() - 15) + (members.size() > 16 ? " autres" : " autre") : ""),
                 faction.isWilderness() ? "<dark_gray>Joueurs en solo : pas de territoire, de chat ni de suppression."
                         : "<dark_gray>Ajoute un joueur ici, ou change sa faction depuis sa candidature.");
 
@@ -122,7 +122,7 @@ public final class FactionMenu extends Screen {
                 "<dark_gray>(Il change de faction s'il en avait une.)", "", "<yellow>▸ Clic pour choisir"), () -> new AddScreen().open());
         if (!faction.isWilderness()) {
             button(Icon.of(Material.LAVA_BUCKET), "<red>Supprimer la faction", () -> confirm("Supprimer " + Text.escape(faction.name()) + " ?",
-                    List.of("<gray>Les " + members.size() + " membre(s) n'auront plus de faction", "<gray>(ils restent acceptés).",
+                    List.of(members.size() > 1 ? "<gray>Les " + members.size() + " membres n'auront plus de faction" : "<gray>Le membre n'aura plus de faction", members.size() > 1 ? "<gray>(ils restent acceptés)." : "<gray>(il reste accepté).",
                             "<gray>Son territoire est libéré."), "<red>Supprimer", () -> {
                         apps.deleteFaction(faction);
                         new FactionsMenu(plugin, viewer).done("Faction <white>" + Text.escape(faction.name()) + "</white> supprimée.");

@@ -182,6 +182,11 @@ public final class Factions implements Listener {
         return LocalDate.ofEpochDay((week() + 1) * 7 - 3).atStartOfDay(zone()).toInstant().toEpochMilli();
     }
 
+    /** Millisecondes avant les prochaines quêtes (même horloge que les semaines). */
+    public long untilNextWeek() {
+        return Math.max(0, nextWeek() - clock.millis());
+    }
+
     public List<Quest> quests() {
         return Quest.of(week(), plugin.dungeons() != null && plugin.dungeons().enabled());
     }

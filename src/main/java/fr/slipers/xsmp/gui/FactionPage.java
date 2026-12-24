@@ -222,7 +222,7 @@ final class FactionPage {
             hub.sprite(x, -0.755, 0.012, i < done ? "pas_fait" : "pas_apres", i < done ? GREEN : WorldHub.OFF_TINT, 0.72);
         }
         hub.leftText(RIGHT - RW / 2 + 0.6, -0.753, 0.02, Holo.tech(done == all.size() ? "<#5dffa0>Les six sont faites" : "<gray>Les six : <#ffd35c>+" + Factions.ALL_XP + " XP"), 0.18);
-        long left = Math.max(0, factions.nextWeek() - System.currentTimeMillis()) / 60_000;
+        long left = factions.untilNextWeek() / 60_000;
         String when = left >= 1440 ? left / 1440 + " j " + left % 1440 / 60 + " h" : left >= 60 ? left / 60 + " h " + left % 60 + " min" : left + " min";
         hub.icon(RIGHT + RW / 2 - 0.09, -0.755, "i_sablier", WorldHub.OFF_TINT, 0.055);
         hub.rightText(RIGHT + RW / 2 - 0.14, -0.753, 0.02, Holo.tech("<gray>Nouvelles quêtes dans <white>" + when), 0.18);

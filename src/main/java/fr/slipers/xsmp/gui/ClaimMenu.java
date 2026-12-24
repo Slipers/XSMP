@@ -81,8 +81,8 @@ public final class ClaimMenu extends Screen {
         boolean personal = ClaimManager.isPersonal(owner);
         int size = claims.size(owner);
         int credits = claims.credits(owner);
-        text((personal ? "<gray>Territoire perso " : "") + claims.ownerTag(owner) + " <dark_gray>• <white>" + size + "</white> <gray>chunk(s) <dark_gray>• <white>"
-                + credits + "</white> <gray>crédit(s)");
+        text((personal ? "<gray>Territoire perso " : "") + claims.ownerTag(owner) + " <dark_gray>• <white>" + size + "</white> <gray>chunk" + Text.s(size) + " <dark_gray>• <white>"
+                + credits + "</white> <gray>crédit" + Text.s(credits));
         Location l = viewer.getLocation();
         int cx = l.getBlockX() >> 4;
         int cz = l.getBlockZ() >> 4;
@@ -94,10 +94,10 @@ public final class ClaimMenu extends Screen {
         if (!pending.isEmpty()) {
             ClaimManager.Request r = pending.getFirst();
             int unread = r.review().unreadByPlayer();
-            text(GOLD + "⌛ Demande en cours</#ffd27f> <gray>: <white>" + r.size() + "</white> chunk(s), envoyée par <white>" + Text.escape(r.byName())
-                    + "</white> " + ago(r.at()), "<gray>État : " + stage(r) + (unread > 0 ? " <dark_gray>• " + BLUE + "✉ " + unread + " message(s) d'un admin" : ""));
+            text(GOLD + "⌛ Demande en cours</#ffd27f> <gray>: <white>" + r.size() + "</white> chunk" + Text.s(r.size()) + ", envoyée par <white>" + Text.escape(r.byName())
+                    + "</white> " + ago(r.at()), "<gray>État : " + stage(r) + (unread > 0 ? " <dark_gray>• " + BLUE + "✉ " + unread + (unread > 1 ? " messages d'un admin" : " message d'un admin") : ""));
         } else if (last != null) {
-            text(last.accepted() ? GREEN + "✔ Dernière demande acceptée</#7bed9f> <gray>(" + last.chunks() + " chunk(s), " + ago(last.at()) + ")"
+            text(last.accepted() ? GREEN + "✔ Dernière demande acceptée</#7bed9f> <gray>(" + last.chunks() + " chunk" + Text.s(last.chunks()) + ", " + ago(last.at()) + ")"
                     : "<red>✖ Dernière demande refusée</red>" + (last.reason() == null ? "" : " <gray>: <white>" + Text.escape(last.reason()))
                     + " <dark_gray>(" + ago(last.at()) + ")");
         }
@@ -117,7 +117,7 @@ public final class ClaimMenu extends Screen {
         if (!pending.isEmpty()) {
             ClaimManager.Request r = pending.getFirst();
             button(Icon.of(r.ritual() ? Material.NETHER_STAR : Material.PAPER), "<white>Suivre ma demande", List.of(
-                    "<gray>" + r.size() + " chunk(s) • " + stage(r), "", "<yellow>▸ Clic pour voir"), () -> new PendingScreen(plugin, viewer).open());
+                    "<gray>" + r.size() + " chunk" + Text.s(r.size()) + " • " + stage(r), "", "<yellow>▸ Clic pour voir"), () -> new PendingScreen(plugin, viewer).open());
             int unread = r.review().unreadByPlayer();
             button(Icon.of(Material.WRITABLE_BOOK), (unread > 0 ? BLUE + "<bold>✉ Discussion</bold> <white>(" + unread + " nouveau" + (unread > 1 ? "x" : "") + ")"
                     : "<white>✉ Discussion avec les admins"), List.of("<gray>Écrire aux admins à propos", "<gray>de la demande."), () -> new Discussion(plugin, viewer, "").open());
@@ -127,7 +127,7 @@ public final class ClaimMenu extends Screen {
         if (claims.enabled()) {
             RitualTiers.Offering next = ritual.offering(owner);
             button(Icon.of(next.item()), GOLD + "Paliers du rituel <gray>(" + Ritual.stageLabel(next) + ")", List.of(
-                    "<gray>Prochaine offrande : <white>" + Text.escape(next.label()), "<gray>+" + next.credits() + " crédit(s) de territoire.", "",
+                    "<gray>Prochaine offrande : <white>" + Text.escape(next.label()), "<gray>+" + next.credits() + " crédit" + Text.s(next.credits()) + " de territoire.", "",
                     "<yellow>▸ Clic pour voir tous les paliers"),
                     () -> new RitualTiersMenu(plugin, viewer, owner, new ClaimMenu(plugin, viewer), false).open());
         }
@@ -182,7 +182,7 @@ public final class ClaimMenu extends Screen {
             int n = sel == null ? 0 : sel.size();
             boolean admin = viewer.hasPermission(fr.slipers.xsmp.Perms.ADMIN);
             int cost = admin ? 0 : n * claims.chunkCost();
-            text("<gray>Pour " + tag + " <dark_gray>• <white>" + n + "</white> <gray>chunk(s) <dark_gray>• " + (admin ? "<gray>admin : sans limite"
+            text("<gray>Pour " + tag + " <dark_gray>• <white>" + n + "</white> <gray>chunk" + Text.s(n) + " <dark_gray>• " + (admin ? "<gray>admin : sans limite"
                     : "<gray>coût <white>" + cost + "/" + claims.credits(owner) + "</white> <gray>crédits"));
             if (n == 0) {
                 text("", "<gray>Compas en main, fais un <white>clic droit</white> dans chaque", "<gray>chunk à ajouter (encore un clic = retirer).",
@@ -198,13 +198,13 @@ public final class ClaimMenu extends Screen {
                 text("", "<red>✖ " + Text.escape(problem));
             }
             wideButton(Icon.gui("icon/checkmark"), (problem == null ? GREEN : "<gray>") + "<bold>✔ Envoyer aux admins", List.of(
-                    "<gray>" + cost + " crédit(s) mis de côté.", "<gray>Si un admin refuse, l'étoile est rendue", "<gray>et le pacte rompu."), () -> {
+                    "<gray>" + cost + " crédit" + Text.s(cost) + " mis de côté.", "<gray>Si un admin refuse, l'étoile est rendue", "<gray>et le pacte rompu."), () -> {
                 String now = claims.checkSubmit(viewer);
                 if (now != null) {
                     fail(now);
                     return;
                 }
-                confirm("Envoyer la demande ?", List.of("<white>" + n + "</white> <gray>chunk(s) pour " + tag, "<white>" + cost + "</white> <gray>crédit(s) mis de côté.",
+                confirm("Envoyer la demande ?", List.of("<white>" + n + "</white> <gray>chunk" + Text.s(n) + " pour " + tag, "<white>" + cost + "</white> <gray>crédit" + Text.s(cost) + " mis de côté.",
                         "<gray>Un admin va l'examiner : s'il refuse,", "<gray>l'étoile est rendue et le pacte rompu."), GREEN + "<bold>✔ Envoyer", () -> {
                     String error = claims.submitSelection(viewer);
                     if (error != null) {
@@ -218,7 +218,7 @@ public final class ClaimMenu extends Screen {
                 claims.removeLast(id);
                 refresh();
             });
-            button(Icon.of(Material.LAVA_BUCKET), "<red>Tout vider", () -> confirm("Vider la sélection ?", List.of("<gray>Les " + n + " chunk(s) choisis sont oubliés."),
+            button(Icon.of(Material.LAVA_BUCKET), "<red>Tout vider", () -> confirm("Vider la sélection ?", List.of(n > 1 ? "<gray>Les " + n + " chunks choisis sont oubliés." : "<gray>Le chunk choisi est oublié."),
                     "<red>Tout vider", () -> {
                         claims.clearSelection(id);
                         new SelectionScreen(plugin, viewer).done("Sélection vidée.");
@@ -256,11 +256,11 @@ public final class ClaimMenu extends Screen {
             }
             ClaimManager.Request r = list.getFirst();
             text("<gray>Envoyée par <white>" + Text.escape(r.byName()) + "</white> " + ago(r.at()) + " <dark_gray>• <gray>n° <white>" + r.id(),
-                    "<white>" + r.size() + "</white> <gray>chunk(s) dans <white>" + Text.escape(r.world()) + "</white> <gray>autour de <white>"
+                    "<white>" + r.size() + "</white> <gray>chunk" + Text.s(r.size()) + " dans <white>" + Text.escape(r.world()) + "</white> <gray>autour de <white>"
                             + (r.x() * 16 + 8) + ", " + (r.z() * 16 + 8),
                     "<gray>Chunks : " + chunkList(r.chunks(), 12),
                     "<gray>Crédits mis de côté : <white>" + r.credits(),
-                    r.ritual() ? GOLD + "✦ Pacte : " + r.stars() + " étoile(s)</#ffd27f> <gray>(rendue si refus, il faudra refaire le rituel)" : "");
+                    r.ritual() ? GOLD + "✦ Pacte : " + r.stars() + (r.stars() > 1 ? " étoiles</#ffd27f> <gray>(rendues si refus," : " étoile</#ffd27f> <gray>(rendue si refus,") + " il faudra refaire le rituel)" : "");
             List<String> steps = new ArrayList<>();
             steps.add("<gray>Avancement :");
             for (fr.slipers.xsmp.apply.Application.Stage s : fr.slipers.xsmp.apply.Application.Stage.values()) {
@@ -276,7 +276,7 @@ public final class ClaimMenu extends Screen {
                     List.of("<gray>Poser une question, préciser", "<gray>ta demande, répondre aux admins."), () -> new Discussion(plugin, viewer, "").open());
             if (claims.isSurveyor(viewer.getUniqueId(), owner)) {
                 button(Icon.item("barrier"), "<red>Annuler la demande", List.of("<gray>Crédits rendus ; le pacte reste", "<gray>valable pour une autre demande."),
-                        () -> confirm("Annuler la demande ?", List.of("<gray>Les " + r.credits() + " crédit(s) sont rendus,", "<gray>le pacte reste valable."),
+                        () -> confirm("Annuler la demande ?", List.of(r.credits() > 1 ? "<gray>Les " + r.credits() + " crédits sont rendus," : "<gray>Le crédit est rendu,", "<gray>le pacte reste valable."),
                                 "<red>Annuler la demande", () -> {
                                     claims.cancel(r, viewer);
                                     new ClaimMenu(plugin, viewer).done("Demande annulée.");
@@ -326,14 +326,14 @@ public final class ClaimMenu extends Screen {
             ClaimManager.Review v = r.review();
             long readBefore = v.playerReadAt();
             claims.markPlayerRead(r);
-            text("<gray>Demande <white>" + r.id() + "</white> <dark_gray>• <white>" + r.size() + "</white> <gray>chunk(s) <dark_gray>• " + stage(r));
+            text("<gray>Demande <white>" + r.id() + "</white> <dark_gray>• <white>" + r.size() + "</white> <gray>chunk" + Text.s(r.size()) + " <dark_gray>• " + stage(r));
             List<fr.slipers.xsmp.apply.Application.Message> list = v.messages();
             text("");
             if (list.isEmpty()) {
                 text("<gray>Pas encore de message. Tu peux écrire aux admins", "<gray>pour préciser ta demande.");
             }
             if (list.size() > SHOWN) {
-                text("<dark_gray>(" + (list.size() - SHOWN) + " message(s) plus ancien(s))");
+                text("<dark_gray>(" + (list.size() - SHOWN) + (list.size() - SHOWN > 1 ? " messages plus anciens)" : " message plus ancien)"));
             }
             for (fr.slipers.xsmp.apply.Application.Message m : list.subList(Math.max(0, list.size() - SHOWN), list.size())) {
                 boolean fresh = m.staff() && m.at() > readBefore;
@@ -400,7 +400,7 @@ public final class ClaimMenu extends Screen {
             steps.add(GOLD + "1.</#ffd27f> <gray>Va à " + (next.star() ? "l'autel intact" : "un autel qui entend encore les paliers") + (ritual.nightOnly() ? " <white>de nuit</white>." : "."));
             int step = 2;
             if (ritual.minMembers() > 1) {
-                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> autre(s) membre(s) de ta faction (seul si tu joues solo).");
+                steps.add(GOLD + step++ + ".</#ffd27f> <gray>Viens avec <white>" + (ritual.minMembers() - 1) + "</white> " + (ritual.minMembers() > 2 ? "autres membres" : "autre membre") + " de ta faction (seul si tu joues solo).");
             }
             steps.add(GOLD + step++ + ".</#ffd27f> <gray>Jette <white>" + Text.escape(next.star() ? "1 × " + ClaimManager.itemName(next.item()) : next.label())
                     + "</white> sur la magnétite (" + Ritual.stageLabel(next) + ", <white>+" + next.credits() + "</white> crédit" + (next.credits() > 1 ? "s" : "")

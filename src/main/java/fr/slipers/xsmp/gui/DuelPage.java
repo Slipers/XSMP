@@ -95,6 +95,9 @@ final class DuelPage {
     private int mapRow = -1;
     private int mapRowsHidden;
     private int mapSlide;
+    /** Le dernier défilement des maps : de combien de rangées (une fraction s'il en interrompait un autre), et quand. */
+    private double mapSliding;
+    private int mapSlidAt;
     /** L'ordre des maps à l'écran : les favorites d'abord, figé tant qu'elles sont affichées (rien ne saute sous la souris). */
     private List<ArenaTheme> mapOrder;
     private boolean mapsShown;
@@ -688,6 +691,14 @@ final class DuelPage {
         mapRow = Math.max(0, Math.min(mapRowsHidden, mapRow));
         int slide = mapSlide;
         mapSlide = 0;
+        // Molette tournée vite : les photos repartent d'où elles en sont, sans sauter en arrière
+        int now = org.bukkit.Bukkit.getCurrentTick();
+        double shift = slide + (fresh ? 0 : mapSliding * (1 - WorldMenu.glided(now - mapSlidAt)));
+        if (Math.abs(shift) < 0.02) {
+            shift = 0;
+        }
+        mapSliding = shift;
+        mapSlidAt = now;
         for (int i = mapRow * per; i < Math.min(maps.size(), (mapRow + ROWS) * per); i++) {
             ArenaTheme t = maps.get(i);
             int row = i / per - mapRow;
@@ -710,10 +721,10 @@ final class DuelPage {
             }
             hub.group(first, 1.035);
             star(t, x + w / 2 - 0.062, y + h / 2 - 0.066);
-            if (slide != 0) {
+            if (shift != 0) {
                 // Les photos déjà là glissent depuis leur ancienne place ; la nouvelle rangée grandit en arrivant
                 boolean entering = row + slide < 0 || row + slide >= ROWS;
-                hub.glideSince(first, x, y, entering ? new double[]{x, y, 0.05} : new double[]{x, y - sy * slide, 1});
+                hub.glideSince(first, x, y, entering ? new double[]{x, y, 0.05} : new double[]{x, y - sy * shift, 1});
             } else {
                 enter(first, x, y, i % per + row);
             }
@@ -824,7 +835,7 @@ final class DuelPage {
                 () -> hub.bar(d.startDummy(viewer, pr.kit, map)));
         hub.icon(RIGHT - 0.66, -0.735, "i_cible", GOLD, 0.08);
         hub.leftText(RIGHT - 0.58, -0.733, 0.02, Holo.title("<#ffcf4d>Combo"), 0.28);
-        hub.rightText(RIGHT + 0.69, -0.733, 0.02, Holo.tech(record == 0 ? "<gray>sur un mannequin" : "<gray>record <white>" + record + " coups"), 0.2);
+        hub.rightText(RIGHT + 0.69, -0.733, 0.02, Holo.tech(record == 0 ? "<gray>sur un mannequin" : "<gray>record <white>" + record + " coup" + fr.slipers.xsmp.util.Text.s(record)), 0.2);
     }
 
     // ───────────────────────────── 5. Qui défier ─────────────────────────────
@@ -1140,7 +1151,7 @@ final class DuelPage {
         hub.text(RIGHT, -0.045, 0.02, Holo.tech("<gray>coups d'affilée"), 0.17);
         enter(first, RIGHT, 0.1, 0);
         hub.spin(ring, RIGHT, 0.1, "anneau", 1.05, 24, 20);
-        hub.fitText(RIGHT, -0.4, 0.02, record ? Holo.title("<#ffcf4d>Nouveau record !") : Holo.tech("<gray>Ton record : <white>" + r.comboRecord() + " coups"), record ? 0.42 : 0.24, 2.2);
+        hub.fitText(RIGHT, -0.4, 0.02, record ? Holo.title("<#ffcf4d>Nouveau record !") : Holo.tech("<gray>Ton record : <white>" + r.comboRecord() + " coup" + Text.s(r.comboRecord())), record ? 0.42 : 0.24, 2.2);
         hub.fitText(RIGHT, -0.52, 0.02, Holo.tech(FAINT + "Rien ne compte dans tes stats"), 0.18, 2.2);
     }
 

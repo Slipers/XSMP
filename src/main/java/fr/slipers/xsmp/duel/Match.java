@@ -1101,7 +1101,7 @@ public final class Match {
         if (n > s.comboRecord && n >= 2) {
             s.comboRecord = n;
             duels.touch();
-            p.showTitle(Title.title(Text.mm(""), Text.mm("<#ffcf5c>Nouveau record : <white>" + n + " coups"),
+            p.showTitle(Title.title(Text.mm(""), Text.mm("<#ffcf5c>Nouveau record : <white>" + n + " coup" + Text.s(n)),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(300))));
             p.playSound(p, Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
         } else if (n >= 2) {

@@ -1139,9 +1139,9 @@ public final class ClaimManager implements Listener {
     private String summary(String owner, Selection sel, Player p) {
         int n = sel == null ? 0 : sel.size();
         if (p.hasPermission(Perms.ADMIN)) {
-            return "<white>" + n + "</white> <gray>chunk(s) • admin : sans limite";
+            return "<white>" + n + "</white> <gray>chunk" + Text.s(n) + " • admin : sans limite";
         }
-        return "<white>" + n + "</white> <gray>chunk(s) • <white>" + n * chunkCost() + "/" + credits(owner) + "</white> <gray>crédits";
+        return "<white>" + n + "</white> <gray>chunk" + Text.s(n) + " • <white>" + n * chunkCost() + "/" + credits(owner) + "</white> <gray>crédits";
     }
 
     /** Pourquoi ce chunk ne peut pas rejoindre la sélection (null = il peut). */
@@ -1248,7 +1248,7 @@ public final class ClaimManager implements Listener {
                 }
                 save();
             }
-            return gone.size() + " chunk(s) ne sont plus libres" + (dryRun ? "." : " : retirés de ta sélection, vérifie-la puis renvoie-la.");
+            return gone.size() + (gone.size() > 1 ? " chunks ne sont plus libres" : " chunk n'est plus libre") + (dryRun ? "." : " : retirés de ta sélection, vérifie-la puis renvoie-la.");
         }
         // Admins : sélection illimitée, sans crédits ni limite de chunks
         boolean admin = p.hasPermission(Perms.ADMIN);
@@ -1258,7 +1258,7 @@ public final class ClaimManager implements Listener {
         }
         int max = maxChunks();
         if (!admin && max > 0 && size(owner) + sel.size() > max) {
-            return "Limite de " + max + " chunks : retire " + (size(owner) + sel.size() - max) + " chunk(s).";
+            return "Limite de " + max + " chunks : retire " + (size(owner) + sel.size() - max) + " chunk" + Text.s(size(owner) + sel.size() - max) + ".";
         }
         if (adjacent() && !connected(sel.chunks, claimedIn(owner, sel.world))) {
             return "Ta sélection doit former un seul bloc, collé à ton territoire (s'il y en a un dans ce monde).";
@@ -1277,7 +1277,7 @@ public final class ClaimManager implements Listener {
                 + " chunk(s) autour de " + r.place());
         notifyAdmins(r);
         tellOwner(owner, "<prefix><#ffd27f>✦</#ffd27f> <white>" + Text.escape(p.getName()) + "</white> <gray>a envoyé aux admins une demande de <white>"
-                + r.size() + "</white> chunk(s) pour " + ownerTag(owner) + "<gray>. Suivi : /claim", p.getUniqueId());
+                + r.size() + "</white> chunk" + Text.s(r.size()) + " pour " + ownerTag(owner) + "<gray>. Suivi : /claim", p.getUniqueId());
         return null;
     }
 
@@ -1495,7 +1495,7 @@ public final class ClaimManager implements Listener {
                 continue;
             }
             Text.send(admin, "<prefix><#7bed9f>⚑ Demande de territoire</#7bed9f> " + ownerTag(r.owner()) + " <gray>par <white>" + Text.escape(r.byName())
-                    + "</white> <dark_gray>(" + r.size() + " chunk(s), " + Text.escape(r.place()) + ")</dark_gray> <click:run_command:'/xsmp claims voir "
+                    + "</white> <dark_gray>(" + r.size() + " chunk" + Text.s(r.size()) + ", " + Text.escape(r.place()) + ")</dark_gray> <click:run_command:'/xsmp claims voir "
                     + r.id() + "'><hover:show_text:'<gray>Ouvrir la demande'><#7bed9f><bold>[Voir]</bold></hover></click>");
             admin.playSound(admin.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.7f);
         }
@@ -1534,16 +1534,16 @@ public final class ClaimManager implements Listener {
         save();
         plugin.getLogger().info("Territoire " + r.id() + " accepté par " + by + " : " + ownerName(r.owner()) + ", " + given + " chunk(s)");
         String tag = ownerTag(r.owner());
-        tellOwner(r.owner(), "<prefix><#7bed9f>⚑ Demande acceptée !</#7bed9f> <white>" + given + "</white> <gray>chunk(s) rejoignent " + tag
+        tellOwner(r.owner(), "<prefix><#7bed9f>⚑ Demande acceptée !</#7bed9f> <white>" + given + "</white> <gray>" + (given > 1 ? "chunks rejoignent " : "chunk rejoint ") + tag
                 + (taken > 0 ? " <dark_gray>(" + taken + " pris entre-temps, crédits rendus)" : "") + " <dark_gray>(validé par " + Text.escape(by) + ")", null);
         Player sender = Bukkit.getPlayer(r.by());
         if (sender != null) {
-            sender.showTitle(Title.title(Text.mm("<#7bed9f>⚑ Territoire accepté"), Text.mm("<white>" + given + "</white> <gray>chunk(s) pour " + tag),
+            sender.showTitle(Title.title(Text.mm("<#7bed9f>⚑ Territoire accepté"), Text.mm("<white>" + given + "</white> <gray>chunk" + Text.s(given) + " pour " + tag),
                     Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofSeconds(1))));
         }
         if (plugin.ritual() != null && plugin.ritual().announce() && given > 0) {
             for (Player o : Text.audience()) {
-                Text.send(o, "<prefix><#ffd27f>✦</#ffd27f> " + tag + " <gray>a reçu un nouveau territoire de <white>" + given + "</white> chunk(s) !");
+                Text.send(o, "<prefix><#ffd27f>✦</#ffd27f> " + tag + " <gray>a reçu un nouveau territoire de <white>" + given + "</white> chunk" + Text.s(given) + " !");
             }
         }
         return null;
@@ -1566,7 +1566,7 @@ public final class ClaimManager implements Listener {
         String what = r.ritual()
                 ? "<gray>" + (r.pacts().size() > 1 ? "Les offrandes sont rendues" : "L'offrande est rendue") + " à <white>" + Text.escape(r.pacts().getFirst().byName())
                 + "</white>, le pacte est rompu : il faudra refaire le rituel."
-                : "<gray>Les " + r.credits() + " crédit(s) sont rendus.";
+                : r.credits() > 1 ? "<gray>Les " + r.credits() + " crédits sont rendus." : "<gray>Le crédit est rendu.";
         tellOwner(r.owner(), "<prefix><red>✖ Demande de territoire refusée</red>" + (why == null ? "<red>.</red>" : " <gray>: <white>" + Text.escape(why) + "</white>")
                 + " " + what, null);
     }
@@ -1586,7 +1586,7 @@ public final class ClaimManager implements Listener {
         }
         save();
         tellOwner(r.owner(), "<prefix><gray>" + Text.escape(by.getName()) + " a annulé la demande de territoire (" + r.size()
-                + " chunk(s)) : crédits rendus.", null);
+                + " chunk" + Text.s(r.size()) + ") : crédits rendus.", null);
     }
 
     private void refundRequest(Request r) {
@@ -1687,8 +1687,8 @@ public final class ClaimManager implements Listener {
         plugin.getLogger().info("Territoire perso de " + playerName(uuid) + " fusionné dans la faction " + faction.name() + " (" + moved + " chunk(s)).");
         Player p = Bukkit.getPlayer(uuid);
         if (p != null) {
-            Text.send(p, "<prefix><#ffd27f>✦</#ffd27f> <gray>Ton territoire perso (<white>" + moved + "</white> chunk(s), <white>" + (cr == null ? 0 : cr)
-                    + "</white> crédit(s)) rejoint " + faction.tag() + "<gray>.");
+            Text.send(p, "<prefix><#ffd27f>✦</#ffd27f> <gray>Ton territoire perso (<white>" + moved + "</white> chunk" + Text.s(moved) + ", <white>" + (cr == null ? 0 : cr)
+                    + "</white> crédit" + Text.s(cr == null ? 0 : cr) + ") rejoint " + faction.tag() + "<gray>.");
         }
     }
 
@@ -1865,7 +1865,7 @@ public final class ClaimManager implements Listener {
         int total = Math.max(1, seconds) * 2;
         int[] run = {0};
         String tag = ownerTag(r.owner());
-        viewer.showTitle(Title.title(Text.mm("<#ffd27f>⚑ Demande " + r.id()), Text.mm(tag + " <gray>· <white>" + r.size() + "</white> chunk(s) en doré"),
+        viewer.showTitle(Title.title(Text.mm("<#ffd27f>⚑ Demande " + r.id()), Text.mm(tag + " <gray>· <white>" + r.size() + "</white> chunk" + Text.s(r.size()) + " en doré"),
                 Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2200), Duration.ofMillis(600))));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.4f);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -1911,7 +1911,7 @@ public final class ClaimManager implements Listener {
             }
             if (n % 2 == 0) {
                 int left = (total - n) / 2;
-                viewer.sendActionBar(Text.mm("<#ffd27f>⚑ " + r.id() + "</#ffd27f> " + tag + " <gray>· <white>" + r.size() + "</white> chunk(s) <#ffd27f>■</#ffd27f>"
+                viewer.sendActionBar(Text.mm("<#ffd27f>⚑ " + r.id() + "</#ffd27f> " + tag + " <gray>· <white>" + r.size() + "</white> chunk" + Text.s(r.size()) + " <#ffd27f>■</#ffd27f>"
                         + (own.isEmpty() ? "" : " <gray>· son territoire <#7bed9f>■</#7bed9f>") + (others.isEmpty() ? "" : " <gray>· autres <#ff5e62>■</#ff5e62>")
                         + " <dark_gray>· " + left + " s"));
             }

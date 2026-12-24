@@ -254,7 +254,7 @@ public final class HomeManager implements Listener {
             return move(p, p.getUniqueId(), existing);
         }
         if (o.homes.size() >= limit(p)) {
-            return "Tu as déjà " + o.homes.size() + " home(s), le maximum. Supprime-en un (/delhome <nom>) ou déplace-en un (/sethome <nom>).";
+            return "Tu as déjà " + o.homes.size() + " home" + Text.s(o.homes.size()) + ", le maximum. Supprime-en un (/delhome <nom>) ou déplace-en un (/sethome <nom>).";
         }
         Home h = new Home(slug(name), name);
         h.moveTo(here);

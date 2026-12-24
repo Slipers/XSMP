@@ -865,8 +865,10 @@ public final class Dungeons implements Listener {
         int coins = (int) Math.round(run.coinsFor(f) * k);
         pay(run, f, coins);
         int n = loot.stream().mapToInt(ItemStack::getAmount).sum();
-        Text.send(p, "<prefix><#ffd35c>+" + coins + " " + Cosmetics.COIN + "</#ffd35c> <gray>et</gray> <white>" + n + " objets</white>"
-                + (run.settings().loadout().lent() ? " <gray>(ils t'attendent à la sortie)" : "") + (today > FULL_WINS ? " <dark_gray>· butin réduit, " + FULL_WINS + " victoires déjà faites aujourd'hui" : ""));
+        Text.send(p, "<prefix><#ffd35c>+" + coins + " " + Cosmetics.COIN + "</#ffd35c>"
+                + (n == 0 ? "" : " <gray>et</gray> <white>" + n + (n > 1 ? " objets</white>" : " objet</white>")
+                + (run.settings().loadout().lent() ? (n > 1 ? " <gray>(ils t'attendent à la sortie)" : " <gray>(il t'attend à la sortie)") : ""))
+                + (today > FULL_WINS ? " <dark_gray>· butin réduit, " + FULL_WINS + " victoires déjà faites aujourd'hui" : ""));
         records.save();
         doom.found(p, shards);
         if (relic) {

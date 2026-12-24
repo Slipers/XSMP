@@ -52,7 +52,7 @@ public final class DeathCommand implements TabExecutor {
                 + Locations.dimension(death.getWorld()) + ")</" + dimColor + "></white> " + Locations.copyButton(coords));
         if (death.getWorld().equals(player.getWorld())) {
             long distance = Math.round(player.getLocation().distance(death));
-            Text.send(player, "<dark_gray>  » <gray>À <white>" + distance + "</white> blocs <gold><bold>" + Locations.arrow(player, death));
+            Text.send(player, "<dark_gray>  » <gray>À <white>" + distance + "</white> bloc" + Text.s(distance) + " <gold><bold>" + Locations.arrow(player, death));
         } else {
             Text.send(player, "<dark_gray>  » <gray>Dans une autre dimension que toi.");
         }

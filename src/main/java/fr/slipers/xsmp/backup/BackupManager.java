@@ -234,10 +234,10 @@ public final class BackupManager {
 
     public static String human(long bytes) {
         if (bytes >= 1L << 30) {
-            return String.format("%.1f Go", bytes / (double) (1L << 30));
+            return String.format(java.util.Locale.FRANCE, "%.1f Go", bytes / (double) (1L << 30));
         }
         if (bytes >= 1L << 20) {
-            return String.format("%.1f Mo", bytes / (double) (1L << 20));
+            return String.format(java.util.Locale.FRANCE, "%.1f Mo", bytes / (double) (1L << 20));
         }
         return Math.max(1, bytes / 1024) + " Ko";
     }

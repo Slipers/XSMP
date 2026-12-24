@@ -61,7 +61,7 @@ public final class HomesMenu extends Screen {
             text("<gray>" + list.size() + " / " + (limit >= HomeManager.HARD_MAX ? "∞" : limit) + " homes <dark_gray>• <gray>clique sur un home pour y aller.",
                     "<dark_gray>Raccourcis : <gray>/home <nom> <dark_gray>• <gray>/sethome <nom> <dark_gray>• <gray>/delhome <nom>");
         } else {
-            text("<gray>" + list.size() + " home(s) de <white>" + Text.escape(hm.ownerName(owner)) + "</white>.",
+            text("<gray>" + list.size() + " home" + Text.s(list.size()) + " de <white>" + Text.escape(hm.ownerName(owner)) + "</white>.",
                     "<dark_gray>Clic : y aller, le déplacer là où tu es, le renommer, le supprimer.");
         }
         if (list.isEmpty()) {
@@ -96,13 +96,13 @@ public final class HomesMenu extends Screen {
         if (self() && admin()) {
             button(Icon.of(Material.PLAYER_HEAD), "<" + GOLD + ">Homes des joueurs ▸", List.of(
                     "<gray>Réglages et homes de tout le monde :", "<gray>y aller, déplacer, renommer, supprimer.",
-                    "<dark_gray>" + homes().total() + " home(s) au total", "", "<yellow>▸ Clic pour ouvrir"),
+                    "<dark_gray>" + homes().total() + " home" + Text.s(homes().total()) + " au total", "", "<yellow>▸ Clic pour ouvrir"),
                     () -> new HomesAdminMenu(plugin, viewer, 0).open());
         }
         if (!self() && admin() && !list.isEmpty()) {
-            button(Icon.item("barrier"), "<red>Supprimer tous ses homes", List.of("<gray>Supprime les " + list.size() + " home(s) de", "<gray>" + Text.escape(hm.ownerName(owner)) + "."),
-                    () -> confirm("Supprimer tous les homes ?", List.of("<gray>Les <white>" + list.size() + " home(s)</white> de <white>" + Text.escape(hm.ownerName(owner))
-                            + "</white>", "<gray>seront <red>définitivement</red> supprimés."), "<red>Tout supprimer", () -> {
+            button(Icon.item("barrier"), "<red>Supprimer tous ses homes", List.of("<gray>Supprime " + (list.size() > 1 ? "les " + list.size() + " homes de" : "le home de"), "<gray>" + Text.escape(hm.ownerName(owner)) + "."),
+                    () -> confirm("Supprimer tous les homes ?", List.of((list.size() > 1 ? "<gray>Les <white>" + list.size() + " homes</white> de <white>" : "<gray>Le <white>home</white> de <white>") + Text.escape(hm.ownerName(owner))
+                            + "</white>", list.size() > 1 ? "<gray>seront <red>définitivement</red> supprimés." : "<gray>sera <red>définitivement</red> supprimé."), "<red>Tout supprimer", () -> {
                         String error = hm.deleteAll(owner);
                         HomesAdminMenu menu = new HomesAdminMenu(plugin, viewer, 0);
                         if (error != null) {
