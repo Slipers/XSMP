@@ -203,4 +203,42 @@ public enum Loadout {
     public static boolean isLent(ItemStack i) {
         return i != null && !i.isEmpty() && i.hasItemMeta() && i.getItemMeta().getPersistentDataContainer().has(LENT);
     }
+
+    /** Ce que coûte la classe prêtée à cette difficulté, en diamants, pris à l'entrée (0 : son propre équipement, ou gratuit dans la config). */
+    public int fee(Difficulty d, org.bukkit.configuration.Configuration config) {
+        return lent() && config.getBoolean("donjons.classes-pretees-payantes", true) ? 2 << d.ordinal() : 0;
+    }
+
+    /** Un vrai diamant, sans rien de spécial dessus. */
+    private static boolean diamond(ItemStack i) {
+        return i != null && i.getType() == Material.DIAMOND && !i.hasItemMeta();
+    }
+
+    /** Ses diamants, dans son sac (pas dans son armure ni au curseur). */
+    public static int diamonds(Player p) {
+        int n = 0;
+        for (ItemStack i : p.getInventory().getStorageContents()) {
+            if (diamond(i)) {
+                n += i.getAmount();
+            }
+        }
+        return n;
+    }
+
+    /** Lui prend {@code n} diamants ; faux (et rien de pris) s'il n'en a pas assez. */
+    public static boolean takeDiamonds(Player p, int n) {
+        if (diamonds(p) < n) {
+            return false;
+        }
+        ItemStack[] all = p.getInventory().getStorageContents();
+        for (int i = 0; i < all.length && n > 0; i++) {
+            if (diamond(all[i])) {
+                int take = Math.min(n, all[i].getAmount());
+                n -= take;
+                all[i] = all[i].getAmount() == take ? null : all[i].asQuantity(all[i].getAmount() - take);
+            }
+        }
+        p.getInventory().setStorageContents(all);
+        return true;
+    }
 }

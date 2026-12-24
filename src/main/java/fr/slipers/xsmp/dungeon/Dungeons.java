@@ -49,6 +49,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -59,6 +60,7 @@ import org.bukkit.generator.LimitedRegion;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
@@ -127,6 +129,10 @@ public final class Dungeons implements Listener {
     /** Le plan de chaque donjon ouvert, par place (X / {@link #SPACING}) : le monde le peint en créant ses tronçons. */
     private final Map<Integer, CompletableFuture<Blueprint>> plans = new ConcurrentHashMap<>();
     private final Map<UUID, Keep> keeps = new HashMap<>();
+    /** Les diamants payés pour une classe prêtée, rendus si le donjon ne commence pas. */
+    private final Map<UUID, Integer> paid = new HashMap<>();
+    /** Sur un objet à lui, son usure à l'entrée du donjon : il est remis dans cet état à la sortie. */
+    private static final org.bukkit.NamespacedKey WORN = new org.bukkit.NamespacedKey("xsmp", "donjon_usure");
     private final Map<UUID, Invite> invites = new HashMap<>();
     private final Map<UUID, Pending> pending = new HashMap<>();
     /** Le plugin déplace lui-même ce joueur : ses téléportations passent. */
@@ -363,6 +369,9 @@ public final class Dungeons implements Listener {
     /** Crée un donjon pour ce joueur et invite les autres. Renvoie la raison si c'est impossible. */
     public String create(Player p, DungeonRun.Settings s, Collection<UUID> guests) {
         String no = stopped(p);
+        if (no == null) {
+            no = unpaid(p, s);
+        }
         if (no != null) {
             return no;
         }
@@ -466,8 +475,18 @@ public final class Dungeons implements Listener {
         if (!run.waits()) {
             return "Ce donjon a déjà commencé.";
         }
+        no = unpaid(p, run.settings());
+        if (no != null) {
+            return no;
+        }
         depart(p, run);
         return null;
+    }
+
+    /** Il n'a pas de quoi payer la classe prêtée (null : il a assez de diamants, ou il vient avec ses affaires). */
+    private String unpaid(Player p, DungeonRun.Settings s) {
+        int fee = s.loadout().fee(s.difficulty(), plugin.getConfig());
+        return Loadout.diamonds(p) >= fee ? null : "Une classe prêtée en " + s.difficulty().label.toLowerCase(Locale.ROOT) + " coûte " + fee + " diamants : tu en as " + Loadout.diamonds(p) + ".";
     }
 
     private void fromLobby(JsonObject b) {
@@ -546,15 +565,25 @@ public final class Dungeons implements Listener {
             return "Ce donjon a déjà commencé.";
         }
         p.closeInventory(); // ce qu'il tenait au curseur retourne dans son sac, avant qu'on mette ce sac de côté
+        int fee = run.settings().loadout().fee(run.settings().difficulty(), plugin.getConfig());
+        if (!Loadout.takeDiamonds(p, fee)) { // pris avant de mettre son sac de côté : il ne les retrouve pas à la sortie
+            return unpaid(p, run.settings());
+        }
         Keep keep = Keep.of(p, run.settings().loadout().lent(), plugin.worldMenus().home(p));
         Keep hall = halls.keep(p);
         if (hall != null) {
             keep.from(hall);
         } else if (Keep.exists(id)) {
+            refund(p, fee);
             return "Tes affaires te sont rendues : réessaie dans un instant.";
         }
         if (!keep.save()) {
+            refund(p, fee);
             return "Impossible de mettre tes affaires de côté : le donjon n'a pas démarré.";
+        }
+        if (fee > 0) {
+            paid.put(id, fee);
+            Text.send(p, "<prefix><gray>Classe prêtée : <aqua>" + fee + " diamants</aqua> payés. Rendus si le donjon ne commence pas.");
         }
         invites.remove(id);
         keeps.put(id, keep);
@@ -568,6 +597,12 @@ public final class Dungeons implements Listener {
         p.leaveVehicle();
         a.start();
         return null;
+    }
+
+    private void refund(Player p, int fee) {
+        if (fee > 0) {
+            plugin.give(p, new ItemStack(org.bukkit.Material.DIAMOND, fee));
+        }
     }
 
     /** Son arrivée a échoué : il rentre. */
@@ -644,6 +679,10 @@ public final class Dungeons implements Listener {
                 i.remove();
             }
         }
+        Integer fee = paid.remove(id);
+        if (fee != null && keep != null && run.waits()) {
+            keep.loot.add(new ItemStack(org.bukkit.Material.DIAMOND, fee)); // parti avant le début : il est remboursé
+        }
         run.hideBar(p);
         run.forget(id);
         if (keep != null) {
@@ -661,6 +700,7 @@ public final class Dungeons implements Listener {
     void drop(UUID id, DungeonRun run) {
         inside.remove(id, run);
         keeps.remove(id);
+        paid.remove(id);
         interrupt(id);
         run.forget(id);
     }
@@ -681,6 +721,13 @@ public final class Dungeons implements Listener {
         }
         p.setGameMode(keep.mode); // celui d'avant, même s'il est passé par une salle entre-temps
         purge(p);
+        boolean fixed = mend(p);
+        for (ItemStack i : keep.loot) {
+            fixed |= mend(i) == 2;
+        }
+        if (fixed) {
+            Text.send(p, "<prefix><gray>Ton équipement est réparé.");
+        }
         Location back = keep.back();
         if (back == null || isDungeonWorld(back.getWorld())) {
             back = p.getRespawnLocation() != null ? p.getRespawnLocation() : Bukkit.getWorlds().getFirst().getSpawnLocation().add(0.5, 0, 0.5);
@@ -737,6 +784,68 @@ public final class Dungeons implements Listener {
         }
     }
 
+    /** Remet ses objets dans l'état où ils étaient à l'entrée du donjon. Vrai si l'un d'eux s'était usé. */
+    private static boolean mend(Player p) {
+        ItemStack[] all = p.getInventory().getContents();
+        int done = 0;
+        boolean changed = false;
+        for (ItemStack i : all) {
+            int m = mend(i);
+            changed |= m > 0;
+            done = Math.max(done, m);
+        }
+        if (changed) {
+            p.getInventory().setContents(all);
+        }
+        return done == 2 | mend(p.getItemOnCursor()) == 2;
+    }
+
+    /** 0 : rien à faire ; 1 : il ne s'était pas usé ; 2 : il est réparé. */
+    static int mend(ItemStack it) {
+        if (it == null || it.isEmpty() || !it.hasItemMeta() || !(it.getItemMeta() instanceof Damageable d) || !d.getPersistentDataContainer().has(WORN)) {
+            return 0;
+        }
+        int before = d.getPersistentDataContainer().getOrDefault(WORN, PersistentDataType.INTEGER, 0);
+        boolean worn = d.getDamage() > before;
+        d.setDamage(Math.min(d.getDamage(), before)); // réparé par Raccommodage entre-temps : on n'y touche pas
+        d.getPersistentDataContainer().remove(WORN);
+        it.setItemMeta(d);
+        return worn ? 2 : 1;
+    }
+
+    /**
+     * Ses propres objets s'usent dans un donjon, mais ne cassent pas, et sont réparés à la sortie : on note leur usure à
+     * l'entrée la première fois qu'ils s'usent.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onWear(PlayerItemDamageEvent event) {
+        ItemStack it = event.getItem();
+        if (Loadout.isLent(it) || !(it.getItemMeta() instanceof Damageable d)) {
+            return;
+        }
+        boolean tagged = d.getPersistentDataContainer().has(WORN);
+        if (!inside.containsKey(event.getPlayer().getUniqueId())) {
+            if (tagged) { // sorti autrement (jeté, donné) : il ne sera plus réparé
+                it.editMeta(m -> m.getPersistentDataContainer().remove(WORN));
+            }
+            return;
+        }
+        int max = d.hasMaxDamage() ? d.getMaxDamage() : it.getType().getMaxDurability();
+        if (max <= 0) {
+            return;
+        }
+        int now = d.getDamage();
+        if (!tagged) {
+            it.editMeta(m -> m.getPersistentDataContainer().set(WORN, PersistentDataType.INTEGER, now));
+        }
+        int room = max - 1 - now;
+        if (room <= 0) {
+            event.setCancelled(true);
+        } else if (event.getDamage() > room) {
+            event.setDamage(room);
+        }
+    }
+
     /** Un joueur resté « dans un donjon » (plantage, arrêt, déconnexion trop longue) : tout lui est rendu. */
     private void recover(Player p) {
         if (!p.isOnline() || inside.containsKey(p.getUniqueId())) {
@@ -748,6 +857,7 @@ public final class Dungeons implements Listener {
             Text.send(p, "<prefix><gray>Te revoilà où tu étais avant d'y entrer, avec tes affaires.");
         } else {
             purge(p);
+            mend(p);
             DungeonRun.clearAttributes(p);
             if (isDungeonWorld(p.getWorld())) {
                 Location l = p.getRespawnLocation();
@@ -763,6 +873,7 @@ public final class Dungeons implements Listener {
 
     void started(DungeonRun run) {
         invites.values().removeIf(i -> i.run() == run);
+        run.fighters.keySet().forEach(paid::remove); // c'est parti : plus de remboursement
         boolean solo = run.fighters.size() == 1;
         for (DungeonRun.Fighter f : run.fighters.values()) {
             if (solo) {

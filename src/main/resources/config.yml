@@ -567,6 +567,8 @@ donjons:
   # Donjons ouverts en même temps, et joueurs au plus dans chacun
   max-en-meme-temps: 4
   joueurs-max: 5
+  # Une classe prêtée (Chevalier, Rôdeur, Mage) coûte des diamants à l'entrée : 2 en Facile, 4, 8, 16 en Cauchemar
+  classes-pretees-payantes: true
 
 # ── Mini-jeux du lobby (/minijeux) : Spleef, TNT Run, parkour, élytres ──
 minijeux:

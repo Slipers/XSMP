@@ -284,12 +284,14 @@ final class DungeonWizard {
             back(0, "<gray>Revenir au choix du mode.", exit);
         }
         if (records() != null) { // au SMP
-            hub.button(-1.0, -0.755, 0.62, 0.11, 0.225, "Classement", "<gray>Les meilleurs explorateurs du serveur.", () -> {
+            // Classement, Recettes, Armure de Doom, Musée : une rangée centrée, à intervalles égaux
+            hub.button(-1.22, -0.755, 0.6, 0.11, 0.225, "Classement", "<gray>Les meilleurs explorateurs du serveur.", () -> {
                 ranking = true;
                 go(step);
             });
-            hub.mainButton(0, -0.755, 1.05, Color.fromRGB(0x3dff8e), "Armure de Doom", "<gray>Une armure d'un autre monde, à reconstruire morceau par morceau.", hub::startDoom);
-            hub.button(1.0, -0.755, 0.62, 0.11, 0.225, "Musée", "<gray>Le nom des premiers à avoir trouvé chaque objet rare.\n<white>" + plugin.museum().foundCount() + "</white> <gray>sur " + plugin.museum().size() + " découverts.", () -> {
+            hub.button(-0.54, -0.755, 0.6, 0.11, 0.225, "Recettes", "<gray>Ce qui se fabrique avec le butin des donjons.", hub::startRecipes);
+            hub.mainButton(0.3, -0.755, 1.0, Color.fromRGB(0x3dff8e), "Armure de Doom", "<gray>Une armure d'un autre monde, à reconstruire morceau par morceau.", hub::startDoom);
+            hub.button(1.12, -0.755, 0.6, 0.11, 0.225, "Musée", "<gray>Le nom des premiers à avoir trouvé chaque objet rare.\n<white>" + plugin.museum().foundCount() + "</white> <gray>sur " + plugin.museum().size() + " découverts.", () -> {
                 plugin.worldMenus().forceClose(viewer);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> {
                     String no = viewer.isOnline() ? plugin.dungeons().halls().visit(viewer, fr.slipers.xsmp.dungeon.Halls.Hall.MUSEUM) : null;
@@ -336,9 +338,14 @@ final class DungeonWizard {
         Loadout[] all = Loadout.values();
         for (int i = 0; i < all.length; i++) {
             Loadout l = all[i];
-            card(i, icon(l), rgb(l.color), l == Loadout.PERSO ? "Le mien" : l.label, l.lent() ? "Classe prêtée" : "Tes affaires", 0,
-                    "<gray>" + l.description + (l.lent() ? "\n<gray>Ton inventaire est mis de côté et rendu à la sortie. S'améliore à chaque salle."
-                            : "\n<gray>Tu ne perds rien si tu tombes à zéro cœur."), pr.loadout == l, () -> {
+            int fee = l.fee(pr.difficulty, plugin.getConfig());
+            card(i, icon(l), rgb(l.color), l == Loadout.PERSO ? "Le mien" : l.label, fee > 0 ? "<aqua>" + fee + " diamants" : l.lent() ? "Classe prêtée" : "Tes affaires", 0,
+                    "<gray>" + l.description + (l.lent() ? "\n<gray>" + (fee > 0 ? "Coûte <aqua>" + fee + " diamants</aqua>, pris à l'entrée. " : "") + "Ton inventaire est mis de côté et rendu à la sortie."
+                            : "\n<gray>Ce qui s'use est réparé à la sortie. Tu ne perds rien si tu tombes à zéro cœur."), pr.loadout == l, () -> {
+                        if (records() != null && Loadout.diamonds(viewer) < fee) { // au SMP : on voit son sac
+                            hub.bar("Il te faut " + fee + " diamants pour cette classe.");
+                            return;
+                        }
                         pr.loadout = l;
                         next();
                     });

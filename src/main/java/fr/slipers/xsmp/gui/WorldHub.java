@@ -116,6 +116,7 @@ final class WorldHub extends WorldMenu {
             stopTyping();
             creating = false;
             doomPage = null;
+            recipePage = null;
             dropEmotes();
             sliding = 0; // un nouvel onglet ne finit pas le glissement de l'ancien
             tab = t;
@@ -200,6 +201,12 @@ final class WorldHub extends WorldMenu {
                 if (doomPage != null) {
                     doomPage.draw(() -> {
                         doomPage = null;
+                        pickSound();
+                        render();
+                    });
+                } else if (recipePage != null) {
+                    recipePage.draw(() -> {
+                        recipePage = null;
                         pickSound();
                         render();
                     });
@@ -521,8 +528,19 @@ final class WorldHub extends WorldMenu {
     /** La page de l'armure de Doom, quand elle est ouverte (onglet Donjons du SMP). */
     private DoomPage doomPage;
 
+    /** La page des recettes, quand elle est ouverte (onglet Donjons du SMP). */
+    private RecipePage recipePage;
+
+    void startRecipes() {
+        tab = Tab.DUNGEONS;
+        recipePage = new RecipePage(this, plugin, viewer);
+        sound(Sound.BLOCK_SMITHING_TABLE_USE, 0.4f, 1.2f);
+        render();
+    }
+
     void startDoom() {
         tab = Tab.DUNGEONS;
+        recipePage = null;
         doomPage = new DoomPage(this, plugin, viewer);
         sound(Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.5f, 0.7f);
         render();
