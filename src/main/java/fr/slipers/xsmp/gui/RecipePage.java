@@ -43,9 +43,9 @@ final class RecipePage {
         hub.pageTitle(0.69, "Recettes");
         String shard = "<#7fe9ff>Éclat d'éclipse\n<gray>Tombé de l'Arpenteur Spectral, au bout des donjons.";
         craft(-0.9, ICE, Relics.scythe(), "<gradient:#7fe9ff:#c79bff>Faux du Méridien</gradient>",
-                "<gray>Clic droit : le rayon du Méridien.", new String[]{"EEE", "E H", " B "}, shard, 0);
+                "<gray>Frappe d'un peu plus loin qu'une épée.\n<gray>Très rare dans les coffres, à partir de Difficile.", Relics.SCYTHE_SHAPE, shard, 0);
         craft(0.9, VIOLET, Relics.trophy(null), "<gradient:#7fe9ff:#c79bff>Trophée de l'Arpenteur</gradient>",
-                "<gray>À poser chez soi.", new String[]{" E ", "EAE", "DDD"}, shard, 1);
+                "<gray>À poser chez soi.", Relics.TROPHY_SHAPE, shard, 1);
         int first = hub.drawn();
         hub.text(0, -0.2, 0.02, Holo.tech("<gray>À la forge de la salle du trône"), 0.17);
         enter(first, 0, -0.2, 2);
@@ -95,7 +95,8 @@ final class RecipePage {
         hub.icon(x + 0.13, gy, "i_droite", WorldHub.OFF_TINT, 0.09);
         double rx = x + 0.5;
         hub.hot(rx, gy, 0.26, 0.26, WorldHub.DARK, WorldHub.DARK_HOVER, null, name + "\n" + use + "\n<dark_gray>À la table de craft.", null);
-        hub.item(rx, gy, 0.03, result, 0.15);
+        boolean blade = Relics.isScythe(result); // son modèle est plus large que haut et décentré : recalé dans sa case
+        hub.item(rx + (blade ? 0.076 : 0), gy + (blade ? 0.03 : 0), 0.03, result, blade ? 0.14 : 0.15);
         hub.text(rx, gy - 0.2, 0.02, Holo.tech("<#7587a8>Table de craft"), 0.13);
         enter(first, x, y, i);
     }

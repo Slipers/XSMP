@@ -33,11 +33,16 @@ final class Loot {
     /**
      * @param value ce que vaut ce donjon : ses manches × sa difficulté (réduit après les premières victoires du jour)
      * @param first première victoire de ce joueur : le trophée est assuré
+     * @param hard  en Difficile ou plus : la Faux peut tomber
      */
-    static List<ItemStack> roll(String name, double value, boolean first, boolean full) {
+    static List<ItemStack> roll(String name, double value, boolean first, boolean full, boolean hard) {
         ThreadLocalRandom r = ThreadLocalRandom.current();
         List<ItemStack> out = new ArrayList<>();
-        out.add(Relics.shards((int) Math.max(1, Math.min(12, Math.round(value / 4 + r.nextDouble() * 0.8)))));
+        // Des éclats au compte-gouttes : 3 au plus, il en faut 7 pour la Faux
+        int shards = (int) Math.min(3, Math.floor(value / 8 + r.nextDouble()));
+        if (shards > 0) {
+            out.add(Relics.shards(shards));
+        }
         int common = 2 + (int) Math.min(5, value / 5);
         int fine = 1 + (int) Math.min(5, value / 6 + r.nextDouble());
         for (int i = 0; i < common; i++) {
@@ -46,14 +51,14 @@ final class Loot {
         for (int i = 0; i < fine; i++) {
             out.add(pick(FINE, value));
         }
-        double rare = Math.min(0.85, value * 0.022);
+        double rare = Math.min(0.5, value * 0.015);
         if (full && r.nextDouble() < rare) {
             out.add(pick(RARE, value));
         }
         if (first || full && r.nextDouble() < Math.min(0.2, value * 0.006)) {
             out.add(Relics.trophy(name));
         }
-        if (full && r.nextDouble() < Math.min(0.2, value * 0.004)) {
+        if (full && hard && r.nextDouble() < Math.min(0.05, value * 0.0015)) {
             out.add(Relics.scythe());
         }
         return merge(out);

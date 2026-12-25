@@ -120,7 +120,20 @@ final class DungeonWizard {
     }
 
     private void next() {
-        go(step + 1);
+        int to = step + 1;
+        if (to == 4 && !lent()) { // pas de classes prêtées : chacun vient avec ses affaires
+            pr.loadout = Loadout.PERSO;
+            to = 5;
+        }
+        go(to);
+    }
+
+    private void previous() {
+        go(step == 5 && !lent() ? 3 : step - 1);
+    }
+
+    private boolean lent() {
+        return Loadout.offered(plugin.getConfig());
     }
 
     /** L'entrée d'un élément dessiné depuis {@code first} : il monte en fondu, un peu après le précédent. */
@@ -167,8 +180,9 @@ final class DungeonWizard {
         String[] icons = {"i_sablier", pr.difficulty == null ? "i_crane" : icon(pr.difficulty), pr.loadout == null ? "i_sac" : icon(pr.loadout)};
         String[] values = {step > 2 ? "<white>" + rounds(pr.rounds) : null, step > 3 ? pr.difficulty.colored() : null, step > 4 ? pr.loadout.colored() : null};
         String[] names = {"Manches", "Difficulté", "Équipement"};
-        for (int i = 0; i < 3; i++) {
-            double ry = y - 0.31 - i * 0.092;
+        int rows = lent() ? 3 : 2;
+        for (int i = 0; i < rows; i++) {
+            double ry = y - 0.31 - (i + (3 - rows) / 2.0) * 0.092;
             int to = i + 2;
             boolean set = values[i] != null;
             if (set) {
@@ -181,25 +195,27 @@ final class DungeonWizard {
         if (!Double.isNaN(posterFrom)) {
             hub.appear(texts, x, y - 0.35, 0, -0.05, 1, 3);
         }
-        back(x, "<gray>Étape précédente.", () -> go(step - 1));
+        back(x, "<gray>Étape précédente.", this::previous);
     }
 
-    /** Les cinq étapes, au-dessus des choix : un clic retourne à une étape déjà passée. */
+    /** Les étapes (quatre sans classes prêtées), au-dessus des choix : un clic retourne à une étape déjà passée. */
     private void stepper() {
         double y = 0.475;
-        double gap = 0.44;
+        int[] shown = lent() ? new int[]{1, 2, 3, 4, 5} : new int[]{1, 2, 3, 5};
+        double gap = 0.44 * 4 / (shown.length - 1);
         hub.bar(RIGHT, y - 0.025, 2.38, 0.2, 0.003, "info", WorldHub.PANEL, null);
-        for (int i = 0; i < STEPS.length; i++) {
-            int n = i + 1;
-            double x = RIGHT + (i - 2) * gap;
+        for (int i = 0; i < shown.length; i++) {
+            int n = shown[i];
+            String label = STEPS[n - 1];
+            double x = RIGHT + (i - (shown.length - 1) / 2.0) * gap;
             if (i > 0) {
                 hub.rect(x - gap / 2, y, gap - 0.13, 0.006, 0.01, n <= step ? pr.lair.rgb() : WorldHub.LINE);
             }
             boolean done = n < step;
             hub.sprite(x, y, 0.012, done ? "pas_fait" : n == step ? "pas_ici" : "pas_apres", n <= step ? pr.lair.rgb() : WorldHub.OFF_TINT, 1);
-            hub.text(x, y - 0.075, 0.02, Holo.tech((n == step ? "<white>" : done ? "<gray>" : "<#5a6b8c>") + STEPS[i]), 0.15);
+            hub.text(x, y - 0.075, 0.02, Holo.tech((n == step ? "<white>" : done ? "<gray>" : "<#5a6b8c>") + label), 0.15);
             if (done) {
-                hub.hotArea(x, y - 0.02, gap - 0.06, 0.16, null, "<gray>Revenir à : <white>" + STEPS[i].toLowerCase(Locale.FRENCH) + "</white>.", () -> go(n));
+                hub.hotArea(x, y - 0.02, gap - 0.06, 0.16, null, "<gray>Revenir à : <white>" + label.toLowerCase(Locale.FRENCH) + "</white>.", () -> go(n));
             }
         }
     }
@@ -326,6 +342,7 @@ final class DungeonWizard {
             Records r = records();
             Records.Best b = r == null ? null : r.best(new DungeonRun.Settings(pr.lair, pr.rounds, d, Loadout.PERSO));
             card(i, icon(d), rgb(d.color), d.label, "Butin ×" + String.format(Locale.FRANCE, "%.1f", d.loot()), i + 1, tips[i]
+                    + (lent() ? "" : "\n<dark_gray>Avec tes affaires : ce qui s'use est réparé à la sortie.")
                     + (b == null ? "" : "\n<gray>Record : <white>" + (pr.rounds == 0 ? "manche " + b.value() : Records.time(b.value())) + "</white> <dark_gray>(" + Text.escape(b.names()) + ")"),
                     pr.difficulty == d, () -> {
                         pr.difficulty = d;

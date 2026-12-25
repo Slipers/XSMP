@@ -145,7 +145,7 @@ public final class DungeonCommand implements TabExecutor {
         return switch (args.length) {
             case 2 -> XsmpCommand.filter(List.of("5", "10", "15", "0"), args[1]);
             case 3 -> XsmpCommand.filter(Stream.of(Difficulty.values()).map(Difficulty::key).toList(), args[2]);
-            case 4 -> XsmpCommand.filter(Stream.of(Loadout.values()).map(Loadout::key).toList(), args[3]);
+            case 4 -> XsmpCommand.filter(Stream.of(Loadout.values()).filter(l -> !l.lent() || Loadout.offered(plugin.getConfig())).map(Loadout::key).toList(), args[3]);
             default -> List.of();
         };
     }

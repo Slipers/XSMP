@@ -367,7 +367,10 @@ public final class Dungeons implements Listener {
     }
 
     /** Crée un donjon pour ce joueur et invite les autres. Renvoie la raison si c'est impossible. */
-    public String create(Player p, DungeonRun.Settings s, Collection<UUID> guests) {
+    public String create(Player p, DungeonRun.Settings asked, Collection<UUID> guests) {
+        // Sans classes prêtées (un vieux menu du lobby, une commande) : il vient avec ses affaires
+        DungeonRun.Settings s = asked.loadout().lent() && !Loadout.offered(plugin.getConfig())
+                ? new DungeonRun.Settings(asked.lair(), asked.rounds(), asked.difficulty(), Loadout.PERSO) : asked;
         String no = stopped(p);
         if (no == null) {
             no = unpaid(p, s);
@@ -946,7 +949,7 @@ public final class Dungeons implements Listener {
         if (today <= FULL_WINS) {
             plugin.factions().bonus(p, 2 * rounds, "donjon");
         }
-        List<ItemStack> loot = Loot.roll(p.getName(), value, first, today <= FULL_WINS);
+        List<ItemStack> loot = Loot.roll(p.getName(), value, first, today <= FULL_WINS, d.compareTo(Difficulty.DIFFICILE) >= 0);
         var doom = plugin.doom();
         int shards = today <= FULL_WINS || first ? doom.drop(run.settings(), first) : 0;
         if (shards > 0) {

@@ -204,6 +204,11 @@ public enum Loadout {
         return i != null && !i.isEmpty() && i.hasItemMeta() && i.getItemMeta().getPersistentDataContainer().has(LENT);
     }
 
+    /** Les classes prêtées sont-elles proposées ? Non par défaut : on vient avec ses affaires, le butin se mérite. */
+    public static boolean offered(org.bukkit.configuration.Configuration config) {
+        return config.getBoolean("donjons.classes-pretees", false);
+    }
+
     /** Ce que coûte la classe prêtée à cette difficulté, en diamants, pris à l'entrée (0 : son propre équipement, ou gratuit dans la config). */
     public int fee(Difficulty d, org.bukkit.configuration.Configuration config) {
         return lent() && config.getBoolean("donjons.classes-pretees-payantes", true) ? 2 << d.ordinal() : 0;

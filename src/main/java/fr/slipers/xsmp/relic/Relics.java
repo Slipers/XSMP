@@ -1,30 +1,23 @@
 package fr.slipers.xsmp.relic;
 
 import fr.slipers.xsmp.XSMPPlugin;
-import fr.slipers.xsmp.boss.Creature;
-import fr.slipers.xsmp.boss.Creatures;
-import fr.slipers.xsmp.boss.Fx;
 import fr.slipers.xsmp.rig.Rig;
 import fr.slipers.xsmp.util.Text;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -33,6 +26,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
@@ -42,7 +36,6 @@ import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
@@ -56,8 +49,8 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Le butin de l'Arpenteur Spectral : les Éclats d'éclipse, la Faux du Méridien (une arme au modèle 3D, avec un rayon au
- * clic droit) et le trophée, une statuette à poser chez soi. Le trophée posé est un bloc invisible avec son modèle ; on le
+ * Le butin de l'Arpenteur Spectral : les Éclats d'éclipse, la Faux du Méridien (une arme au modèle 3D, qui frappe d'un
+ * peu plus loin) et le trophée, une statuette à poser chez soi. Le trophée posé est un bloc invisible avec son modèle ; on le
  * récupère d'un clic gauche, seulement là où on a le droit de casser.
  */
 public final class Relics implements Listener {
@@ -69,10 +62,9 @@ public final class Relics implements Listener {
     private static final String SHARD = "eclat";
     private static final String SCYTHE = "faux";
     private static final String TROPHY = "trophee";
-    /** Recharge du rayon de la Faux. */
-    private static final int BEAM_COOLDOWN = 15 * 20;
-    private static final double BEAM_RANGE = 14;
-    private static final double BEAM_DAMAGE = 9;
+    /** Les recettes (E : éclat). La Faux en demande 7 : elle se mérite. */
+    public static final String[] SCYTHE_SHAPE = {"EEE", "EHE", "EBE"};
+    public static final String[] TROPHY_SHAPE = {" E ", "EAE", "DDD"};
 
     private final XSMPPlugin plugin;
     private final NamespacedKey scytheRecipe;
@@ -89,13 +81,13 @@ public final class Relics implements Listener {
         Bukkit.removeRecipe(trophyRecipe);
         RecipeChoice shard = new RecipeChoice.ExactChoice(shards(1));
         ShapedRecipe s = new ShapedRecipe(scytheRecipe, scythe());
-        s.shape("EEE", "E H", " B ");
+        s.shape(SCYTHE_SHAPE);
         s.setIngredient('E', shard);
         s.setIngredient('H', Material.NETHERITE_HOE);
         s.setIngredient('B', Material.BREEZE_ROD);
         Bukkit.addRecipe(s);
         ShapedRecipe t = new ShapedRecipe(trophyRecipe, trophy(null));
-        t.shape(" E ", "EAE", "DDD");
+        t.shape(TROPHY_SHAPE);
         t.setIngredient('E', shard);
         t.setIngredient('A', Material.AMETHYST_BLOCK);
         t.setIngredient('D', Material.POLISHED_DEEPSLATE);
@@ -113,6 +105,31 @@ public final class Relics implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         event.getPlayer().discoverRecipes(List.of(scytheRecipe, trophyRecipe));
+        for (ItemStack i : event.getPlayer().getInventory().getContents()) {
+            refresh(i);
+        }
+    }
+
+    /** Une Faux d'avant la 2.2.4 parlait encore de son rayon : sa description est remise à jour quand on la prend en main. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHold(PlayerItemHeldEvent event) {
+        refresh(event.getPlayer().getInventory().getItem(event.getNewSlot()));
+    }
+
+    private static void refresh(ItemStack i) {
+        if (!isScythe(i)) {
+            return;
+        }
+        ItemMeta m = i.getItemMeta();
+        List<Component> lore = scytheLore();
+        if (!lore.equals(m.lore())) {
+            m.lore(lore);
+            i.setItemMeta(m);
+        }
+    }
+
+    private static List<Component> scytheLore() {
+        return List.of(Text.noItalic(Text.mm("<dark_gray>L'arme de l'Arpenteur Spectral")));
     }
 
     // ───────────────────────────── Objets ─────────────────────────────
@@ -137,7 +154,7 @@ public final class Relics implements Listener {
         ItemMeta m = i.getItemMeta();
         m.itemName(Text.mm("<gradient:#7fe9ff:#c79bff>Faux du Méridien</gradient>"));
         m.setItemModel(new NamespacedKey("xsmp", "objet/faux/root"));
-        m.lore(List.of(Text.noItalic(Text.mm("<gray>Clic droit : <white>rayon du Méridien")), Text.noItalic(Text.mm("<dark_gray>L'arme de l'Arpenteur Spectral"))));
+        m.lore(scytheLore());
         m.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(new NamespacedKey("minecraft", "base_attack_damage"), 8, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         m.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(new NamespacedKey("minecraft", "base_attack_speed"), -2.6, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         m.addAttributeModifier(Attribute.ENTITY_INTERACTION_RANGE, new AttributeModifier(new NamespacedKey("xsmp", "allonge"), 0.75, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
@@ -226,53 +243,6 @@ public final class Relics implements Listener {
             if (isShard(i) || isTrophy(i)) {
                 event.getInventory().setResult(null);
                 return;
-            }
-        }
-    }
-
-    // ───────────────────────────── Rayon de la Faux ─────────────────────────────
-
-    @EventHandler(priority = EventPriority.HIGH)
-    public void onUse(PlayerInteractEvent event) {
-        Player p = event.getPlayer();
-        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK
-                || !isScythe(p.getInventory().getItemInMainHand()) || event.useItemInHand() == Event.Result.DENY) {
-            return;
-        }
-        if (event.getClickedBlock() != null && event.getClickedBlock().getType().isInteractable() && !p.isSneaking()) {
-            return;
-        }
-        if (p.getCooldown(Material.NETHERITE_SWORD) > 0 || p.getCooldown(p.getInventory().getItemInMainHand()) > 0) {
-            return;
-        }
-        p.setCooldown(p.getInventory().getItemInMainHand(), BEAM_COOLDOWN);
-        beam(p);
-    }
-
-    private void beam(Player p) {
-        Location eye = p.getEyeLocation();
-        World w = eye.getWorld();
-        Vector dir = eye.getDirection();
-        RayTraceResult wall = w.rayTraceBlocks(eye, dir, BEAM_RANGE, FluidCollisionMode.NEVER, true);
-        double reach = wall == null ? BEAM_RANGE : wall.getHitPosition().distance(eye.toVector());
-        Vector from = eye.toVector().add(dir.clone().multiply(0.8)).add(new Vector(0, -0.25, 0));
-        Vector to = eye.toVector().add(dir.clone().multiply(reach));
-        Fx.line(w, from, to, Fx.dust(0x7fe9ff, 1.6), 0.22);
-        Fx.line(w, from, to, Fx.dust(0xffffff, 0.7), 0.3);
-        w.spawnParticle(Particle.END_ROD, to.toLocation(w), 14, 0.15, 0.15, 0.15, 0.08);
-        w.playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.5f, 1.7f);
-        w.playSound(eye, Sound.ITEM_TRIDENT_RETURN, 1f, 0.7f);
-        p.swingMainHand();
-        for (Entity e : w.getNearbyEntities(eye, reach + 2, reach + 2, reach + 2, e -> e instanceof LivingEntity && e != p && !e.isDead())) {
-            Vector c = e.getBoundingBox().getCenter().subtract(eye.toVector());
-            double along = c.dot(dir);
-            double wide = 0.55 + Math.max(e.getBoundingBox().getWidthX(), e.getHeight()) / 2;
-            if (along > 0 && along < reach + 0.5 && c.subtract(dir.clone().multiply(along)).length() < wide) {
-                Creature boss = Creatures.of(e);
-                if (boss != null) {
-                    ((LivingEntity) e).setNoDamageTicks(0);
-                }
-                ((LivingEntity) e).damage(BEAM_DAMAGE, p);
             }
         }
     }
