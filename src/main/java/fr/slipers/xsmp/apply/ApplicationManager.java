@@ -100,7 +100,17 @@ public final class ApplicationManager implements Listener {
     private final boolean remote;
     private volatile boolean remoteEnabled;
     private volatile int remoteRulesDelay = -1;
+    /** Lobby : ce que le SMP dit de chacun ({@code SEEN} : déjà venu au SMP, sans dossier). Gardé sur le disque. */
     private final Map<UUID, com.google.gson.JsonObject> remoteStates = new ConcurrentHashMap<>();
+    /** Lobby : le SMP a donné sa liste, donc un joueur absent de {@link #remoteStates} est un nouveau. */
+    private volatile boolean remoteKnown;
+    private volatile String remoteYaml = "";
+    /** Lobby : le dernier état annoncé à chaque joueur (et la note de l'équipe), pour ne le dire qu'une fois. */
+    private final Map<UUID, String> told = new ConcurrentHashMap<>();
+    /** Lobby : ce qu'il faut dire à un joueur que le SMP renvoie ici, dès qu'il est arrivé. */
+    private final Map<UUID, String> whys = new ConcurrentHashMap<>();
+    /** SMP : le lobby n'est pas à jour, et personne n'est là pour porter le message : au prochain joueur. */
+    private volatile boolean lobbyLate = true;
 
     public ApplicationManager(XSMPPlugin plugin) {
         this.plugin = plugin;
@@ -323,6 +333,59 @@ public final class ApplicationManager implements Listener {
                     snapshots.put(id, Snapshot.load(s));
                 }
             }
+        }
+        if (remote) {
+            loadRemote();
+        }
+    }
+
+    private java.nio.file.Path remoteFile() {
+        return plugin.getDataFolder().toPath().resolve("candidatures-smp.json");
+    }
+
+    /** Lobby : le formulaire et les états reçus du SMP avant le redémarrage (il est peut-être vide, donc muet). */
+    private void loadRemote() {
+        java.nio.file.Path file = remoteFile();
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+            YamlConfiguration y = new YamlConfiguration();
+            y.loadFromString(o.get("yaml").getAsString());
+            questions = new ArrayList<>(Question.load(y, "questions"));
+            remoteYaml = o.get("yaml").getAsString();
+            remoteEnabled = o.get("enabled").getAsBoolean();
+            remoteRulesDelay = o.get("rulesDelay").getAsInt();
+            remoteKnown = o.get("known").getAsBoolean();
+            remoteStates.clear();
+            o.getAsJsonObject("states").entrySet().forEach(e -> remoteStates.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject()));
+            told.clear();
+            o.getAsJsonObject("told").entrySet().forEach(e -> told.put(UUID.fromString(e.getKey()), e.getValue().getAsString()));
+        } catch (Exception e) {
+            plugin.getLogger().warning("candidatures-smp.json illisible, le SMP le renverra : " + e.getMessage());
+        }
+    }
+
+    private void saveRemote() {
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("enabled", remoteEnabled);
+        o.addProperty("rulesDelay", remoteRulesDelay);
+        o.addProperty("known", remoteKnown);
+        o.addProperty("yaml", remoteYaml);
+        com.google.gson.JsonObject states = new com.google.gson.JsonObject();
+        remoteStates.forEach((id, st) -> states.add(id.toString(), st));
+        o.add("states", states);
+        com.google.gson.JsonObject said = new com.google.gson.JsonObject();
+        told.forEach((id, s) -> said.addProperty(id.toString(), s));
+        o.add("told", said);
+        try {
+            java.nio.file.Path tmp = remoteFile().resolveSibling("candidatures-smp.json.tmp");
+            java.nio.file.Files.createDirectories(tmp.getParent());
+            java.nio.file.Files.writeString(tmp, o.toString());
+            java.nio.file.Files.move(tmp, remoteFile(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Impossible d'enregistrer candidatures-smp.json : " + e.getMessage());
         }
     }
 
@@ -626,14 +689,16 @@ public final class ApplicationManager implements Listener {
                     if (app != null) {
                         pushState(app);
                     } else {
-                        // Pas de dossier ici : nouveau joueur (il devra candidater), ou admin (exempté)
-                        com.google.gson.JsonObject st = new com.google.gson.JsonObject();
-                        st.addProperty("player", id.toString());
-                        st.addProperty("status", Bukkit.getOfflinePlayer(id).isOp() ? "EXEMPT" : "NONE");
-                        net.toPlayer(id, "apply-state", st);
+                        tellLobby(id, noFile(Bukkit.getOfflinePlayer(id)), null);
                     }
                 }));
                 Bukkit.getScheduler().runTaskLater(plugin, this::pushForm, 100L);
+                // Le premier joueur qui arrive (le réseau ne répond qu'à travers lui) met le lobby à jour
+                net.onChange(() -> {
+                    if (lobbyLate) {
+                        pushForm();
+                    }
+                });
             }
         }
         if (remote) {
@@ -654,11 +719,32 @@ public final class ApplicationManager implements Listener {
         return !remote && net != null && net.active() && net.hasLobby();
     }
 
-    /** SMP : envoie le formulaire (et l'interrupteur) au lobby. */
+    /** Une fois sa candidature envoyée (ou le règlement refusé), le candidat quitte le serveur : sans lobby où attendre. */
+    public boolean disconnects() {
+        return !remote && !lobbyGate();
+    }
+
+    /** SMP : un message peut partir pour le lobby maintenant (sinon tout lui sera redit au prochain joueur). */
+    private boolean lobbyReachable() {
+        if (remote) {
+            return false;
+        }
+        if (!lobbyGate() || Bukkit.getOnlinePlayers().isEmpty()) {
+            lobbyLate = true;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * SMP : envoie au lobby le formulaire, l'interrupteur et l'état de chacun. Avec ça, le lobby sait seul qui doit
+     * candidater, même quand le SMP est vide (sans joueur, un serveur ne peut ni recevoir de question ni y répondre).
+     */
     public void pushForm() {
-        if (!lobbyGate()) {
+        if (!lobbyReachable()) {
             return;
         }
+        lobbyLate = false;
         YamlConfiguration yml = new YamlConfiguration();
         List<Map<String, Object>> list = new ArrayList<>();
         questions.forEach(q -> list.add(q.serialize()));
@@ -667,16 +753,55 @@ public final class ApplicationManager implements Listener {
         b.addProperty("enabled", enabled());
         b.addProperty("rulesDelay", rulesDelay());
         b.addProperty("yaml", yml.saveToString());
+        com.google.gson.JsonObject states = new com.google.gson.JsonObject();
+        for (OfflinePlayer o : Bukkit.getOfflinePlayers()) {
+            states.add(o.getUniqueId().toString(), noFile(o));
+        }
+        for (OfflinePlayer o : Bukkit.getOperators()) {
+            states.add(o.getUniqueId().toString(), noFile(o));
+        }
+        for (Application app : apps.values()) {
+            states.add(app.uuid().toString(), stateOf(app));
+        }
+        b.add("states", states);
         plugin.network().toServer("@lobby", "apply-form", b, true);
     }
 
-    /** SMP : l'état de sa candidature, pour le joueur où qu'il soit (le lobby l'affiche dans Jouer). */
-    private void pushState(Application app) {
-        if (!lobbyGate()) {
+    /**
+     * Sans dossier : admin (exempté), déjà vraiment joué au SMP (peut-être un admin par ses permissions : il essaie), ou
+     * nouveau. Un nouveau renvoyé au lobby n'a passé que quelques secondes ici.
+     */
+    private static com.google.gson.JsonObject noFile(OfflinePlayer o) {
+        com.google.gson.JsonObject st = new com.google.gson.JsonObject();
+        st.addProperty("status", o.isOp() ? "EXEMPT" : o.hasPlayedBefore() && o.getStatistic(org.bukkit.Statistic.PLAY_ONE_MINUTE) > 60 * 20 ? "SEEN" : "NONE");
+        return st;
+    }
+
+    /**
+     * SMP : donne au lobby l'état d'un joueur ; gardé par le proxy si le lobby est vide. Un message au joueur lui-même se
+     * perdrait : il est encore ici quand on l'envoie, et une fois parti il n'y a peut-être plus personne pour le porter.
+     * {@code why} : ce que le lobby lui dit à son arrivée.
+     */
+    private void tellLobby(UUID id, com.google.gson.JsonObject state, String why) {
+        if (!lobbyReachable()) {
             return;
         }
+        state.addProperty("player", id.toString());
+        if (why != null) {
+            state.addProperty("why", why);
+        } else if (Bukkit.getPlayer(id) != null) {
+            state.addProperty("here", true); // il est au SMP, qui le lui dit lui-même
+        }
+        plugin.network().toServer("@lobby", "apply-state", state, true);
+    }
+
+    /** SMP : l'état de sa candidature, pour le lobby (qui l'affiche dans Jouer). */
+    private void pushState(Application app) {
+        tellLobby(app.uuid(), stateOf(app), null);
+    }
+
+    private static com.google.gson.JsonObject stateOf(Application app) {
         com.google.gson.JsonObject b = new com.google.gson.JsonObject();
-        b.addProperty("player", app.uuid().toString());
         b.addProperty("status", Bukkit.getOfflinePlayer(app.uuid()).isOp() ? "EXEMPT" : app.status().name());
         if (app.number() != null) {
             b.addProperty("number", app.number());
@@ -692,7 +817,7 @@ public final class ApplicationManager implements Listener {
         if (app.publicNote() != null) {
             b.addProperty("note", app.publicNote());
         }
-        plugin.network().toPlayer(app.uuid(), "apply-state", b);
+        return b;
     }
 
     /** SMP : pas encore accepté, alors qu'il y a un lobby : il y retourne pour candidater (rien de son stuff ne bouge). */
@@ -703,28 +828,36 @@ public final class ApplicationManager implements Listener {
                 o.hidePlayer(plugin, p);
             }
         }
-        Application app = apps.get(id);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) {
                 return;
             }
+            if (!mustApply(p)) { // accepté entre-temps
+                for (Player o : Bukkit.getOnlinePlayers()) {
+                    if (!isWaiting(o)) {
+                        o.showPlayer(plugin, p);
+                    }
+                }
+                return;
+            }
+            Application app = apps.computeIfAbsent(id, k -> new Application(id, p.getName()));
+            if (app.status() == Application.Status.PENDING) {
+                // Remplie au lobby pendant que le SMP était vide : elle vient d'arriver avec lui, il en voit le suivi
+                enterWaiting(p);
+                return;
+            }
+            saveData();
+            // Avant son départ, et par lui : une fois parti, le SMP peut être vide, et ne plus rien pouvoir dire
             pushForm();
+            tellLobby(id, stateOf(app), "<prefix><gray>Pour rejoindre le SMP, remplis ta candidature : onglet <white>Jouer</white>, bouton <white>Candidater</white>.");
             plugin.network().connect(p, "@lobby");
         }, 10L);
+        // Le lobby ne l'a pas pris : il candidate ici, en salle d'attente, au lieu de jouer sans être accepté
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (app != null) {
-                pushState(app);
-            } else {
-                com.google.gson.JsonObject b = new com.google.gson.JsonObject();
-                b.addProperty("player", id.toString());
-                b.addProperty("status", "NONE");
-                plugin.network().toPlayer(id, "apply-state", b);
+            if (p.isOnline() && mustApply(p) && !isWaiting(p)) {
+                enterWaiting(p);
             }
-            String why = app != null && app.status() == Application.Status.PENDING
-                    ? "<gray>Ta candidature <white>#" + app.number() + "</white> est en attente : tu entreras dès qu'un admin l'aura acceptée."
-                    : "<gray>Pour rejoindre le SMP, remplis ta candidature : onglet <white>Jouer</white>, bouton <white>Candidater</white>.";
-            plugin.network().notice(id, "<prefix>" + why);
-        }, 40L);
+        }, 200L);
     }
 
     /** SMP : une candidature remplie au lobby. Même traitement qu'une candidature envoyée d'ici. */
@@ -790,28 +923,81 @@ public final class ApplicationManager implements Listener {
             List<Question> list = new ArrayList<>(Question.load(y, "questions"));
             Bukkit.getScheduler().runTask(plugin, () -> {
                 questions = list;
+                remoteYaml = b.get("yaml").getAsString();
                 remoteEnabled = b.get("enabled").getAsBoolean();
                 remoteRulesDelay = b.has("rulesDelay") ? b.get("rulesDelay").getAsInt() : -1;
+                if (b.has("states")) {
+                    readStates(b.getAsJsonObject("states"));
+                }
+                saveRemote();
+                if (plugin.worldMenus() != null) {
+                    Bukkit.getOnlinePlayers().forEach(plugin.worldMenus()::refreshDuels);
+                }
             });
         } catch (Exception e) {
             plugin.getLogger().warning("Formulaire de candidature du SMP illisible : " + e.getMessage());
         }
     }
 
+    /** Lobby : l'état de tout le monde au SMP. Une candidature tout juste envoyée d'ici, qu'il n'a pas encore reçue, reste. */
+    private void readStates(com.google.gson.JsonObject states) {
+        Map<UUID, com.google.gson.JsonObject> next = new java.util.HashMap<>();
+        states.entrySet().forEach(e -> next.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject()));
+        remoteStates.forEach((id, st) -> {
+            com.google.gson.JsonObject now = next.get(id);
+            String status = now == null ? "NONE" : now.get("status").getAsString();
+            if (st.has("sent") && !status.equals("PENDING") && !status.equals("ACCEPTED")) {
+                next.put(id, st);
+            }
+        });
+        remoteStates.keySet().retainAll(next.keySet());
+        remoteStates.putAll(next);
+        remoteKnown = true;
+    }
+
     /** Lobby : l'état de la candidature d'un joueur, donné par le SMP. */
     private void remoteState(com.google.gson.JsonObject b) {
         UUID id = UUID.fromString(b.get("player").getAsString());
         Bukkit.getScheduler().runTask(plugin, () -> {
-            com.google.gson.JsonObject before = remoteStates.put(id, b);
-            String status = b.get("status").getAsString();
-            String was = before == null ? null : before.get("status").getAsString();
+            if (b.has("why")) {
+                whys.put(id, b.remove("why").getAsString());
+            }
+            if (b.remove("here") != null) {
+                told.put(id, b.get("status").getAsString() + "\n" + (b.has("note") ? b.get("note").getAsString() : ""));
+            }
+            remoteStates.put(id, b);
+            saveRemote();
             Player p = Bukkit.getPlayer(id);
             if (p == null) {
-                return;
+                return; // pas encore arrivé, ou absent : dit à son arrivée
             }
-            if (!status.equals(was)) {
+            tell(p);
+            if (plugin.worldMenus() != null) {
+                plugin.worldMenus().refreshDuels(p);
+            }
+        });
+    }
+
+    /** Lobby : lui dit ce qui a changé pour sa candidature depuis la dernière fois, et pourquoi le SMP l'a renvoyé ici. */
+    private void tell(Player p) {
+        UUID id = p.getUniqueId();
+        String why = whys.remove(id);
+        com.google.gson.JsonObject b = remoteStates.get(id);
+        if (b != null) {
+            String status = b.get("status").getAsString();
+            String note = b.has("note") ? b.get("note").getAsString() : "";
+            String before = told.put(id, status + "\n" + note);
+            String was = before == null ? null : before.substring(0, before.indexOf('\n'));
+            String wasNote = before == null ? "" : before.substring(before.indexOf('\n') + 1);
+            if (before == null || !status.equals(was) || !note.equals(wasNote)) {
+                saveRemote();
+            }
+            if (why == null && !status.equals(was)) {
                 switch (status) {
                     case "ACCEPTED" -> {
+                        if (was == null) {
+                            return; // un ancien, accepté depuis longtemps : rien de neuf
+                        }
                         Text.send(p, "<prefix><" + GREEN + "><bold>Candidature acceptée !</bold></" + GREEN + "> <gray>Bienvenue : tu peux rejoindre le SMP (onglet <white>Jouer</white>).");
                         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
                     }
@@ -829,13 +1015,14 @@ public final class ApplicationManager implements Listener {
                     default -> {
                     }
                 }
-            } else if (b.has("note") && (before == null || !b.get("note").equals(before.get("note")))) {
-                Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> <white>" + Text.escape(b.get("note").getAsString()));
             }
-            if (plugin.worldMenus() != null) {
-                plugin.worldMenus().refreshDuels(p);
+            if (!note.isEmpty() && !note.equals(wasNote)) {
+                Text.send(p, "<prefix><" + BLUE + ">✦</" + BLUE + "> <white>" + Text.escape(note));
             }
-        });
+        }
+        if (why != null) {
+            Text.send(p, why);
+        }
     }
 
     /** Ce que le bouton du SMP affiche au lobby pour ce joueur : null = rien de spécial (« Rejoindre »). */
@@ -848,12 +1035,16 @@ public final class ApplicationManager implements Listener {
         }
         com.google.gson.JsonObject st = remoteStates.get(p.getUniqueId());
         if (st == null) {
-            return null; // inconnu : il essaie, et le SMP le renvoie ici s'il doit candidater
+            if (!remoteKnown) {
+                return null; // le SMP n'a encore rien dit : il essaie, et le SMP le renvoie ici s'il doit candidater
+            }
+            st = new com.google.gson.JsonObject(); // inconnu du SMP : un nouveau
+            st.addProperty("status", "NONE");
         }
         String status = st.get("status").getAsString();
         String number = st.has("number") ? " <white>#" + st.get("number").getAsString() + "</white>" : "";
         switch (status) {
-            case "ACCEPTED", "EXEMPT" -> {
+            case "ACCEPTED", "EXEMPT", "SEEN" -> {
                 return null;
             }
             case "PENDING" -> {
@@ -863,8 +1054,8 @@ public final class ApplicationManager implements Listener {
                         () -> plugin.network().connect(p, "@survie"));
             }
             case "REFUSED" -> {
-                if (!st.get("canReapply").getAsBoolean()) {
-                    long at = st.has("reapplyAt") ? st.get("reapplyAt").getAsLong() : Application.NEVER;
+                long at = st.has("reapplyAt") ? st.get("reapplyAt").getAsLong() : Application.NEVER;
+                if (at == Application.NEVER || at > System.currentTimeMillis()) { // le délai court aussi sans nouvelles du SMP
                     String when = at == Application.NEVER ? "\n<gray>Pas de nouvelle candidature possible."
                             : "\n<gray>Nouvelle candidature possible plus tard.";
                     String reason = st.has("reason") ? "\n<white>" + Text.escape(st.get("reason").getAsString()) : "";
@@ -913,8 +1104,11 @@ public final class ApplicationManager implements Listener {
         com.google.gson.JsonObject st = new com.google.gson.JsonObject();
         st.addProperty("player", p.getUniqueId().toString());
         st.addProperty("status", "PENDING");
+        st.addProperty("sent", true);
         remoteStates.put(p.getUniqueId(), st);
-        p.closeDialog();
+        told.put(p.getUniqueId(), "PENDING\n");
+        saveRemote();
+        Screen.closeFor(p);
         Text.send(p, "<prefix><" + GREEN + ">Candidature envoyée !</" + GREEN + "> <gray>Un admin va la lire : tu seras prévenu ici dès qu'il aura décidé.");
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
         if (plugin.worldMenus() != null) {
@@ -930,7 +1124,7 @@ public final class ApplicationManager implements Listener {
         }
         com.google.gson.JsonObject b = new com.google.gson.JsonObject();
         b.addProperty("player", p.getUniqueId().toString());
-        b.addProperty("form", questions.isEmpty());
+        b.addProperty("form", questions.isEmpty() || !remoteKnown);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline()) {
                 net.toServer("@survie", "apply-ask", b, false);
@@ -1359,7 +1553,7 @@ public final class ApplicationManager implements Listener {
         saveData();
         if (remote) {
             // Au lobby : pas d'expulsion, la candidature est simplement annulée
-            p.closeDialog();
+            Screen.closeFor(p);
             Text.send(p, "<prefix><gold>Règlement refusé : candidature annulée.</gold> <gray>Tu peux la recommencer quand tu veux (onglet Jouer).");
             return;
         }
@@ -1555,6 +1749,7 @@ public final class ApplicationManager implements Listener {
             }
         }
         setFaction(app, faction);
+        pushState(app);
         Player p = Bukkit.getPlayer(uuid);
         if (p != null && isWaiting(p)) {
             release(p, false);
@@ -1600,6 +1795,7 @@ public final class ApplicationManager implements Listener {
         app.restart();
         app.faction(null);
         saveData();
+        pushState(app);
         Player p = Bukkit.getPlayer(app.uuid());
         if (p != null && enabled() && !exempt(p)) {
             enterWaiting(p);
@@ -1609,6 +1805,7 @@ public final class ApplicationManager implements Listener {
     public void delete(Application app) {
         apps.remove(app.uuid());
         saveData();
+        tellLobby(app.uuid(), noFile(Bukkit.getOfflinePlayer(app.uuid())), null);
     }
 
     /**
@@ -1620,10 +1817,10 @@ public final class ApplicationManager implements Listener {
             // Il reste en salle d'attente (stuff mis de côté) jusqu'à son départ ; lobby injoignable : déconnecté
             String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(screen).strip();
             Screen.closeFor(p);
+            Application app = apps.get(p.getUniqueId());
+            tellLobby(p.getUniqueId(), app == null ? noFile(p) : stateOf(app), "<prefix><gray>" + Text.escape(plain.replaceAll("\\s*\\n+\\s*", " ")));
             plugin.network().connect(p, "@lobby");
-            UUID id = p.getUniqueId();
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                plugin.network().notice(id, "<prefix><gray>" + Text.escape(plain.replaceAll("\\s*\\n+\\s*", " ")));
                 if (p.isOnline()) {
                     p.kick(screen);
                 }
@@ -1674,6 +1871,11 @@ public final class ApplicationManager implements Listener {
         UUID id = p.getUniqueId();
         if (remote) {
             askRemote(p);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline()) {
+                    tell(p);
+                }
+            }, 40L);
             return;
         }
         Application app = apps.get(id);

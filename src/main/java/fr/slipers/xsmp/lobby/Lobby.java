@@ -86,7 +86,8 @@ public final class Lobby implements Listener {
     /** Commandes permises à tous au lobby ; les autres (celles du SMP) sont réservées aux admins. */
     private static final Set<String> ALLOWED = Set.of("msg", "tell", "w", "m", "r", "reply", "ami", "amis", "friend", "friends",
             "ignore", "ignorer", "lobby", "hub", "serveur", "serveurs", "smp", "server", "servers", "reglement", "help", "list",
-            "duel", "duels", "defi", "defier", "1v1", "quitter", "menu", "donjon", "donjons", "dungeon", "minijeux", "minijeu", "mj");
+            "duel", "duels", "defi", "defier", "1v1", "quitter", "menu", "donjon", "donjons", "dungeon", "minijeux", "minijeu", "mj",
+            "candidature", "cand", "apply");
 
     /**
      * Série des mondes du lobby (voir {@link VoidWorlds}) : toujours créés vides depuis la 2.1.2. Ceux d'avant, sans

@@ -115,6 +115,9 @@ public final class DungeonCommand implements TabExecutor {
         if (leader == null) {
             return "Cette invitation n'est plus valable.";
         }
+        if (plugin.applications() != null && plugin.applications().gate(p) != null) {
+            return "Il faut d'abord être accepté sur le SMP.";
+        }
         com.google.gson.JsonObject b = new com.google.gson.JsonObject();
         b.addProperty("id", p.getUniqueId().toString());
         b.addProperty("leader", leader.toString());

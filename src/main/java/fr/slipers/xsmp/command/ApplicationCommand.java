@@ -39,6 +39,16 @@ public final class ApplicationCommand implements TabExecutor {
             admin(sender, args);
             return true;
         }
+        if (plugin.lobby() != null && apps.gate(p) != null) {
+            // Au lobby : le formulaire en cours, son suivi ou le refus, comme le bouton du menu
+            ApplicationManager.Gate gate = apps.gate(p);
+            if (gate.action() != null) {
+                gate.action().run();
+            } else {
+                Text.send(p, "<prefix>" + gate.tip());
+            }
+            return true;
+        }
         String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         String arg = args.length > 1 ? args[1] : "";
         if (!apps.isWaiting(p)) {

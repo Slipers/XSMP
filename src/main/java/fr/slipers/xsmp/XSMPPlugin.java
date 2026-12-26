@@ -223,6 +223,7 @@ public final class XSMPPlugin extends JavaPlugin {
             pm.registerEvents(new fr.slipers.xsmp.util.VoidWorlds(this), this);
             lobby = new fr.slipers.xsmp.lobby.Lobby(this);
             pm.registerEvents(lobby, this);
+            pm.registerEvents(applications, this); // le formulaire du SMP se remplit ici
         } else {
         // SMP seulement
         pm.registerEvents(new AccessListener(this), this);
@@ -296,6 +297,7 @@ public final class XSMPPlugin extends JavaPlugin {
         }
         if (!smp) {
             lobby.start();
+            applications.start(); // écoute le SMP : le formulaire, et qui est accepté
         } else {
             if (hotFrom != null && hotFrozen) {
                 access.adoptFreeze();

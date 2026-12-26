@@ -361,7 +361,7 @@ public abstract class ApplyScreen extends Screen {
                         });
                     }
                     button(Icon.item("barrier"), "<red>✖ Je refuse", () -> confirm("Refuser le règlement ?", List.of(
-                            "<gray>Sans accepter le règlement, tu ne peux pas", "<gray>rejoindre le serveur : tu seras déconnecté",
+                            "<gray>Sans accepter le règlement, tu ne peux pas", "<gray>rejoindre le serveur : " + (apps().disconnects() ? "tu seras déconnecté" : "la candidature s'arrête"),
                             "<gray>et tes réponses seront effacées."), "<red>Je refuse", () -> {
                         if (mode.preview()) {
                             Ask again = new Ask(plugin, viewer, mode, questionId, fromRecap, null);
@@ -450,7 +450,8 @@ public abstract class ApplyScreen extends Screen {
             }
             boolean incomplete = missing;
             button(Icon.gui("icon/checkmark"), GREEN + "<bold>✔ Envoyer", List.of(
-                    "<gray>Les admins seront prévenus.", "<gray>Tu seras déconnecté en attendant leur réponse."), () -> {
+                    "<gray>Les admins seront prévenus.", apps().disconnects() ? "<gray>Tu seras déconnecté en attendant leur réponse."
+                            : "<gray>Tu attendras leur réponse au lobby."), () -> {
                 if (incomplete) {
                     ApplyScreen first = next(plugin, viewer, mode);
                     first.flash("<gold>Réponds d'abord à toutes les questions.");
@@ -461,8 +462,10 @@ public abstract class ApplyScreen extends Screen {
                     done("Aperçu : ici, la candidature serait envoyée aux admins.");
                     return;
                 }
-                confirm("Envoyer ta candidature ?", List.of("<gray>Les admins seront prévenus et tu seras déconnecté",
-                        "<gray>en attendant leur réponse. Reconnecte-toi quand tu", "<gray>veux pour voir où elle en est."),
+                confirm("Envoyer ta candidature ?", apps().disconnects()
+                        ? List.of("<gray>Les admins seront prévenus et tu seras déconnecté",
+                        "<gray>en attendant leur réponse. Reconnecte-toi quand tu", "<gray>veux pour voir où elle en est.")
+                        : List.of("<gray>Les admins seront prévenus. Tu attends leur réponse", "<gray>au lobby : tu y seras prévenu dès qu'ils ont décidé."),
                         GREEN + "<bold>✔ Envoyer", () -> apps().submit(viewer));
             });
             if (!list.isEmpty()) {

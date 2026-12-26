@@ -56,6 +56,17 @@ final class NetworkCommand implements TabExecutor {
         }
         if (toLobby) {
             net.stay(p); // il a choisi d'y aller : pas de retour automatique
+        } else {
+            // Au lobby, pas encore accepté sur le SMP : comme le bouton du menu, le formulaire (ou le suivi)
+            var gate = plugin.applications() == null ? null : plugin.applications().gate(p);
+            if (gate != null) {
+                if (gate.action() != null) {
+                    gate.action().run();
+                } else {
+                    Text.send(p, "<prefix>" + gate.tip());
+                }
+                return true;
+            }
         }
         Text.send(p, "<prefix><gray>Direction <white>" + Text.escape(target.display()) + "</white>...");
         net.connect(p, target.name());

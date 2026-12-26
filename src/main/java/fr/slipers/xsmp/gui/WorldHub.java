@@ -1620,6 +1620,10 @@ final class WorldHub extends WorldMenu {
         if (elsewhere != null && !elsewhere.equals(plugin.network().self())) {
             String where = Text.escape(plugin.network().display(elsewhere));
             button(x, y, cw, "Le rejoindre (" + where + ")", "<gray>Aller sur " + where + ", là où est " + n + ".", () -> {
+                if (plugin.applications() != null && plugin.applications().gate(viewer) != null) {
+                    bar("Il faut d'abord être accepté sur le SMP.");
+                    return;
+                }
                 sound(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.2f);
                 plugin.network().connect(viewer, elsewhere);
             });
