@@ -26,8 +26,8 @@ public final class RitualBook {
         /** Réglages par défaut pour les paliers, les gardiens et le passage. */
         public Settings(String item, int creditsPerItem, int chunkCost, int members, boolean nightOnly) {
             this(item, creditsPerItem, chunkCost, members, nightOnly,
-                    List.of("32 × Lingot de fer", "32 × Lingot d'or", "16 × Diamant", "32 × Diamant", "4 × Lingot de netherite",
-                            "8 × Lingot de netherite", "16 × Lingot de netherite"), 1, true, 24);
+                    List.of("32 × Lingot de fer", "64 × Lingot de fer", "128 × Lingot de fer", "256 × Lingot de fer",
+                            "512 × Lingot de fer", "1024 × Lingot de fer", "32 × Diamant"), RitualTiers.CREDITS, true, 24);
         }
     }
 
@@ -72,14 +72,14 @@ public final class RitualBook {
             StringBuilder tiers = new StringBuilder(H + "Les paliers</bold></dark_purple>\n\nPuis l'autel demande :\n");
             int shown = Math.min(7, s.tiers().size());
             for (int i = 0; i < shown; i++) {
-                tiers.append(SOFT).append(i + 1).append(".</dark_gray> ").append(Text.escape(s.tiers().get(i))).append('\n');
+                tiers.append(SOFT).append(i + 1).append(".</dark_gray> ").append(Text.escape(s.tiers().get(i).replace(" × ", "× "))).append('\n');
             }
             if (s.tiers().size() > shown) {
                 tiers.append(SOFT).append("…\n");
             }
             tiers.append(GOLD).append('+').append(s.creditsPerTier()).append(" crédit").append(s.creditsPerTier() > 1 ? "s" : "").append(" chacun.</#8a5a00>");
             pages.add(tiers.toString());
-            pages.add("Au-delà du dernier palier, la quantité double à chaque fois.\n\nLes paliers s'offrent à " + GOLD + "n'importe quel autel</#8a5a00> "
+            pages.add("Après le dernier palier, l'offrande reste la même.\n\nLes paliers s'offrent à " + GOLD + "n'importe quel autel</#8a5a00> "
                     + "qui les entend encore. À plusieurs, vos offrandes s'additionnent" + (s.battle() ? ", et chacune se défend comme l'étoile" : "") + ".\n\n"
                     + SOFT + "Tes paliers : /claim.");
         }

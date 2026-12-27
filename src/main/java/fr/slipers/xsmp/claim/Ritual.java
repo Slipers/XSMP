@@ -44,6 +44,7 @@ import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
@@ -183,10 +184,10 @@ public final class Ritual implements Listener {
 
     /** Crédits donnés par chaque palier après l'Étoile. */
     public int creditsPerTier() {
-        return Math.max(0, Math.min(10_000, cfg().getInt("claims.ritual.credits-per-tier", 1)));
+        return Math.max(0, Math.min(10_000, cfg().getInt("claims.ritual.credits-per-tier", RitualTiers.CREDITS)));
     }
 
-    /** Les paliers après l'Étoile (claims.ritual.tiers ; au-delà du dernier, sa quantité double à chaque fois). */
+    /** Les paliers après l'Étoile (claims.ritual.tiers ; au-delà du dernier, il est redemandé). */
     public List<RitualTiers.Offering> tiers() {
         return RitualTiers.parse(cfg().getStringList("claims.ritual.tiers"), creditsPerTier());
     }
@@ -1412,6 +1413,22 @@ public final class Ritual implements Listener {
         }
     }
 
+    /** Deux tas se rejoignent avant d'arriver sur l'autel : c'est l'autre qui compte. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMerge(ItemMergeEvent event) {
+        UUID thrower = tracked.remove(event.getEntity().getUniqueId());
+        Long since = trackedSince.remove(event.getEntity().getUniqueId());
+        if (thrower != null && since != null) {
+            tracked.put(event.getTarget().getUniqueId(), thrower);
+            trackedSince.put(event.getTarget().getUniqueId(), since);
+        }
+    }
+
+    /** Une offrande posée sur un autel, en attendant le reste : le nettoyage du sol n'y touche pas. */
+    public boolean onAltar(Item item) {
+        return !altars.isEmpty() && offeringMaterial(item.getItemStack().getType()) && daisAltar(item.getLocation()) != null;
+    }
+
     /** L'Étoile ou l'objet d'un palier (les autres objets jetés près de l'autel sont ignorés). */
     private boolean offeringMaterial(Material m) {
         if (m == item()) {
@@ -1477,6 +1494,9 @@ public final class Ritual implements Listener {
             sum += i.getItemStack().getAmount();
         }
         if (sum < o.amount()) {
+            for (Item i : pool) {
+                i.setTicksLived(1); // les gros paliers se posent en plusieurs piles : 5 minutes de plus à chaque ajout
+            }
             Location l = item.getLocation();
             l.getWorld().spawnParticle(Particle.ENCHANT, l, 12, 0.3, 0.3, 0.3, 0.5);
             l.getWorld().playSound(l, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.6f + 0.8f * sum / o.amount());

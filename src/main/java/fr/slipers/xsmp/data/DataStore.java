@@ -49,6 +49,7 @@ public final class DataStore {
     private volatile boolean cleanupEvery10;
     private volatile boolean duelMaps;
     private volatile boolean duelBot15;
+    private volatile boolean ritualTiers;
     /** Joueurs en vanish (gardé à la déconnexion et au redémarrage). */
     private final java.util.Set<UUID> vanished = ConcurrentHashMap.newKeySet();
 
@@ -122,6 +123,7 @@ public final class DataStore {
         cleanupEvery10 = yaml.getBoolean("migrations.cleanup-10-min", false);
         duelMaps = yaml.getBoolean("migrations.duel-maps", false);
         duelBot15 = yaml.getBoolean("migrations.duel-bot-15-s", false);
+        ritualTiers = yaml.getBoolean("migrations.paliers-fer", false);
 
         if (fresh) {
             save();
@@ -162,6 +164,7 @@ public final class DataStore {
         yaml.set("migrations.cleanup-10-min", cleanupEvery10);
         yaml.set("migrations.duel-maps", duelMaps);
         yaml.set("migrations.duel-bot-15-s", duelBot15);
+        yaml.set("migrations.paliers-fer", ritualTiers);
         try {
             yaml.save(file);
         } catch (IOException e) {
@@ -288,6 +291,15 @@ public final class DataStore {
     /** Le bot des 2 contre 2 après 15 s a-t-il déjà été appliqué une fois (2.1.11) ? */
     public boolean duelBot15() {
         return duelBot15;
+    }
+
+    /** Les paliers du rituel en fer ont-ils déjà été appliqués une fois (2.2.6) ? */
+    public boolean ritualTiers() {
+        return ritualTiers;
+    }
+
+    public void setRitualTiers() {
+        ritualTiers = true;
     }
 
     public void setDuelBot15() {

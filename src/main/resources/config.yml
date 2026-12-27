@@ -480,18 +480,18 @@ claims:
     # Le « Traité de l'Arpenteur » est donné une fois à chaque joueur
     book: true
     # Après l'Étoile, chaque nouveau rituel demande le palier suivant (MATIÈRE:quantité), dans l'ordre.
-    # Au-delà du dernier, sa quantité double à chaque fois. Les membres présents peuvent additionner leurs objets.
+    # Après le dernier, il est redemandé tel quel. Les membres présents peuvent additionner leurs objets.
     # Suivi : /claim -> Paliers du rituel ; un admin peut remettre un territoire à l'Étoile (/xsmp -> Claims -> faction).
     tiers:
       - IRON_INGOT:32
-      - GOLD_INGOT:32
-      - DIAMOND:16
+      - IRON_INGOT:64
+      - IRON_INGOT:128
+      - IRON_INGOT:256
+      - IRON_INGOT:512
+      - IRON_INGOT:1024
       - DIAMOND:32
-      - NETHERITE_INGOT:4
-      - NETHERITE_INGOT:8
-      - NETHERITE_INGOT:16
     # Crédits de territoire donnés par chaque palier
-    credits-per-tier: 1
+    credits-per-tier: 2
     # Gardiens de l'autel : 3 vagues défendent chaque offrande (morts, gardiens d'acier, L'Arpenteur Spectral),
     # selon le nombre de membres présents. Si tous tombent ou s'éloignent, l'offrande est perdue.
     battle: true

@@ -891,7 +891,7 @@ public final class ClaimsAdminMenu extends Screen {
             List<RitualTiers.Offering> tiers = ritual.tiers();
             String tierList = String.join(", ", tiers.stream().map(o -> o.item().name() + ":" + o.amount()).toList());
             button(Icon.of(Material.DIAMOND), "<white>Paliers après l'Étoile <gray>(" + tiers.size() + ")", List.of(
-                    "<gray>Ce que l'autel demande ensuite, dans l'ordre.", "<gray>Au-delà du dernier, la quantité double.",
+                    "<gray>Ce que l'autel demande ensuite, dans l'ordre.", "<gray>Après le dernier, il est redemandé tel quel.",
                     "", "<yellow>▸ Clic pour modifier"), () -> askText("Paliers du rituel", List.of(
                     "<gray>Une offrande par palier, séparées par des virgules :", "<white>MATIÈRE:quantité <dark_gray>(ex. IRON_INGOT:32, DIAMOND:16)",
                     "<dark_gray>Vide = paliers par défaut."), tierList, 600, 4, s -> {
@@ -911,7 +911,7 @@ public final class ClaimsAdminMenu extends Screen {
                 return null;
             }));
             configNumber(Icon.of(Material.IRON_INGOT), "<white>Crédits par palier", List.of("<gray>Crédits donnés par chaque palier", "<gray>après l'Étoile."),
-                    "claims.ritual.credits-per-tier", 1, 0, 64, 1, " cr.", null);
+                    "claims.ritual.credits-per-tier", RitualTiers.CREDITS, 0, 64, 1, " cr.", null);
             configToggle(Icon.of(Material.IRON_SWORD), "<white>Gardiens de l'autel", "claims.ritual.battle", true,
                     List.of("<gray>3 vagues de mobs défendent chaque", "<gray>offrande (perdue si tous tombent).", "<gray>La 3e : L'Arpenteur Spectral."), null);
             configNumber(Icon.of(Material.ZOMBIE_HEAD), "<white>Taille des vagues", List.of("<gray>Nombre de mobs des vagues, en %.",

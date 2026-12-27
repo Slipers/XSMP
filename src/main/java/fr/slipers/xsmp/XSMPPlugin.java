@@ -135,6 +135,7 @@ public final class XSMPPlugin extends JavaPlugin {
         cleanupEvery10Once();
         duelMapsOnce();
         duelBot15Once();
+        ritualTiersOnce();
         discord.start();
         backups = new BackupManager(this);
         access = new AccessManager(this);
@@ -549,6 +550,35 @@ public final class XSMPPlugin extends JavaPlugin {
         data.save();
     }
 
+    /**
+     * Passage à la 2.2.6 : les paliers du rituel vont de 32 à 1024 lingots de fer, puis 32 diamants, et donnent 2 crédits.
+     * Une seule fois, et seulement pour les réglages restés ceux d'origine.
+     */
+    private void ritualTiersOnce() {
+        if (data.ritualTiers()) {
+            return;
+        }
+        boolean changed = false;
+        if (getConfig().getStringList("claims.ritual.tiers").equals(fr.slipers.xsmp.claim.RitualTiers.OLD_DEFAULT)) {
+            getConfig().set("claims.ritual.tiers", fr.slipers.xsmp.claim.RitualTiers.DEFAULT);
+            getConfig().setComments("claims.ritual.tiers", java.util.List.of(
+                    "Après l'Étoile, chaque nouveau rituel demande le palier suivant (MATIÈRE:quantité), dans l'ordre.",
+                    "Après le dernier, il est redemandé tel quel. Les membres présents peuvent additionner leurs objets.",
+                    "Suivi : /claim -> Paliers du rituel ; un admin peut remettre un territoire à l'Étoile (/xsmp -> Claims -> faction)."));
+            changed = true;
+        }
+        if (getConfig().getInt("claims.ritual.credits-per-tier", 1) == 1) {
+            getConfig().set("claims.ritual.credits-per-tier", fr.slipers.xsmp.claim.RitualTiers.CREDITS);
+            changed = true;
+        }
+        if (changed) {
+            saveConfig();
+            getLogger().info("Rituel : nouveaux paliers (32 à 1024 lingots de fer, puis 32 diamants), 2 crédits chacun.");
+        }
+        data.setRitualTiers();
+        data.save();
+    }
+
     // ───────────────────────────── Réseau : lobby ou survie ─────────────────────────────
 
     /** Rôle de ce serveur ; null au tout premier lancement, tant qu'un admin n'a pas choisi. */
@@ -697,7 +727,16 @@ public final class XSMPPlugin extends JavaPlugin {
      * Donne ces objets à ce joueur ; ce qui ne rentre pas tombe à ses pieds. S'il joue un donjon avec un équipement prêté, ils
      * l'attendent à la sortie.
      */
-    public void give(Player p, ItemStack... items) {
+    public void give(Player p, ItemStack... all) {
+        // En piles normales : un tas de 1024 lingots au sol ne pourrait pas être enregistré avec le monde
+        java.util.List<ItemStack> piles = new java.util.ArrayList<>();
+        for (ItemStack item : all) {
+            int max = item == null ? 0 : item.getMaxStackSize();
+            for (int left = item == null ? 0 : item.getAmount(); left > 0; left -= max) {
+                piles.add(left <= max && left == item.getAmount() ? item : item.asQuantity(Math.min(max, left)));
+            }
+        }
+        ItemStack[] items = piles.toArray(ItemStack[]::new);
         if (dungeons != null && dungeons.hold(p, 0, items)) {
             return;
         }

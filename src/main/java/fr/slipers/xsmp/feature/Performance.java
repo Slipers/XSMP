@@ -535,14 +535,15 @@ public final class Performance implements Listener {
         }
     }
 
-    /** Supprime les objets et orbes d'XP au sol (sauf ceux tout juste lâchés ou renommés). */
+    /** Supprime les objets et orbes d'XP au sol (sauf ceux tout juste lâchés, renommés, ou posés en offrande sur un autel). */
     public int sweep() {
         long spareTicks = cleanupSpare() * 20L;
         int items = 0;
         int orbs = 0;
         for (World w : Bukkit.getWorlds()) {
             for (Item item : w.getEntitiesByClass(Item.class)) {
-                if (item.getTicksLived() < spareTicks || item.getItemStack().hasData(io.papermc.paper.datacomponent.DataComponentTypes.CUSTOM_NAME)) {
+                if (item.getTicksLived() < spareTicks || item.getItemStack().hasData(io.papermc.paper.datacomponent.DataComponentTypes.CUSTOM_NAME)
+                        || plugin.ritual() != null && plugin.ritual().onAltar(item)) {
                     continue;
                 }
                 item.remove();

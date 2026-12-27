@@ -66,7 +66,7 @@ public final class RitualTiersMenu extends Screen {
                     mark + "<white>" + name + "</white> <gray>— " + Text.escape(o.label()) + " <dark_gray>(+" + o.credits() + " cr.)"
                             + (s < stage ? " " + GREEN + "franchi" : s == stage ? " " + GOLD + "à offrir" : ""));
         }
-        text("<dark_gray>Au-delà du palier " + tiers + ", la quantité double à chaque fois.");
+        text("<dark_gray>Après le palier " + tiers + ", l'autel redemande toujours la même offrande.");
         if (!admin) {
             return;
         }

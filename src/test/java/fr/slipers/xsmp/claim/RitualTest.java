@@ -123,6 +123,19 @@ class RitualTest {
     }
 
     @Test
+    void tiersGoUpInIronThenStayAt32Diamonds() {
+        assertEquals(List.of("IRON_INGOT:32", "IRON_INGOT:64", "IRON_INGOT:128", "IRON_INGOT:256", "IRON_INGOT:512", "IRON_INGOT:1024", "DIAMOND:32"),
+                RitualTiers.DEFAULT);
+        assertEquals(2, RitualTiers.CREDITS);
+        List<RitualTiers.Offering> tiers = List.of(new RitualTiers.Offering(1, Material.IRON_INGOT, 1024, 2), new RitualTiers.Offering(2, Material.DIAMOND, 32, 2));
+        assertTrue(RitualTiers.at(0, tiers, Material.NETHER_STAR, 32).star());
+        assertEquals(1024, RitualTiers.at(1, tiers, Material.NETHER_STAR, 32).amount());
+        for (int stage : new int[]{2, 3, 10, 500}) {
+            assertEquals(new RitualTiers.Offering(stage, Material.DIAMOND, 32, 2), RitualTiers.at(stage, tiers, Material.NETHER_STAR, 32));
+        }
+    }
+
+    @Test
     void ruinsStayInTheDiscKeepTheDaisAndNeverOverlap() {
         for (int wear = 1; wear <= AltarStructure.MAX_WEAR; wear++) {
             List<AltarStructure.RuinPiece> ruins = AltarStructure.worn(wear);
